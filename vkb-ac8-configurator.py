@@ -52,7 +52,9 @@ DIAGRAM_KEYS = (
     "gladiator", "stecs",
     "gladiator-lh", "gunfighter-mcg", "ota-lh",
     "stecs-stem", "stecs-atem",
-    "gnx-thq", "gnx-sem", "gnx-fsm-ga",
+    "gnx-thq", "gnx-thq-ww2", "gnx-sem", "gnx-fsm-ga",
+    "gladiator-f14", "gunfighter-f14",
+    "gladiator-kg12", "gunfighter-kg12",
 )
 DIAGRAM_IMAGES = {}
 for _k in DIAGRAM_KEYS:
@@ -994,6 +996,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>
             <option value="gladiator_scg_lh">Gladiator EVO (SCG Left)</option>
             <option value="gunfighter_mcg">Gunfighter Mk.III/IV (MCG Pro/Ult)</option>
+            <option value="gladiator_f14">Gladiator EVO (F-14 Combat Edition)</option>
+            <option value="gunfighter_f14">Gunfighter Mk.III/IV (F-14 Combat Edition)</option>
+            <option value="gladiator_kg12">Gladiator EVO (WWII Combat / KG12)</option>
+            <option value="gunfighter_kg12">Gunfighter Mk.III/IV (WWII Combat / KG12)</option>
           </select>
         </label>
         <label class="hw-model-field">Throttle Hardware
@@ -1002,6 +1008,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="stecs_max">STECS Standard / Max (+ STEM &amp; ATEM)</option>
             <option value="ota_left">Gladiator EVO Omni Throttle (SCG L)</option>
             <option value="gnx_thq">GNX THQ (Throttle Quadrant)</option>
+            <option value="gnx_thq_ww2">GNX THQ WWII (Throttle Quadrant)</option>
             <option value="gnx_sem">GNX SEM (Side Extension Module)</option>
           </select>
         </label>
@@ -1011,6 +1018,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="trudder">VKB T-Rudder Pedals Mk.IV/V</option>
             <option value="gnx_sem_aux">GNX SEM (Aux Module)</option>
             <option value="gnx_thq_aux">GNX THQ (Aux Module)</option>
+            <option value="gnx_thq_ww2_aux">GNX THQ WWII (Aux Module)</option>
             <option value="gnx_fsm_ga">GNX FSM-GA (Autopilot Panel)</option>
           </select>
         </label>
@@ -1432,6 +1440,65 @@ const DIAGRAM_SLOT_DEFAULTS = {
     ALT_SEL_PUSH: { type: "btn", btn: "20" }, ALT_SEL_R: { type: "btn", btn: "21" }, ALT_SEL_L: { type: "btn", btn: "22" },
     VS_ENC_UP: { type: "btn", btn: "23" }, VS_ENC_DN: { type: "btn", btn: "24" },
   },
+  "gnx-thq-ww2": {
+    AX_L: { type: "axis", axis: "ABS_X" }, AX_C: { type: "axis", axis: "ABS_Y" }, AX_R: { type: "axis", axis: "ABS_Z" },
+    ABUT_A1: { type: "btn", btn: "1" }, ABUT_A2: { type: "btn", btn: "2" },
+    ABUT_A3: { type: "btn", btn: "3" }, ABUT_A4: { type: "btn", btn: "4" },
+    BBUT_B1: { type: "btn", btn: "5" }, BBUT_B2: { type: "btn", btn: "6" },
+    CBUT_C1: { type: "btn", btn: "7" }, CBUT_C2: { type: "btn", btn: "8" },
+    WW2_ButRed: { type: "btn", btn: "9" }, WW2_ButBlack: { type: "btn", btn: "10" },
+    WW2_Rocker_Up: { type: "btn", btn: "11" }, WW2_Rocker_Down: { type: "btn", btn: "12" },
+    WW2_Front_Left: { type: "btn", btn: "13" }, WW2_Front_Right: { type: "btn", btn: "14" },
+  },
+  "gunfighter-f14": {
+    AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+    AX_TWIST: { type: "axis", axis: "ABS_RZ" }, AX_DLC: { type: "axis", axis: "ABS_RX" },
+    MT_A: { type: "btn", btn: "1" }, MT_B: { type: "btn", btn: "2" },
+    WPN_OFF: { type: "btn", btn: "3" }, WPN_GUN: { type: "btn", btn: "4" },
+    WPN_SW: { type: "btn", btn: "5" }, WPN_SP: { type: "btn", btn: "6" }, WPN_PUSH: { type: "btn", btn: "7" },
+    WPN_REL: { type: "btn", btn: "8" }, DLC_PUSH: { type: "btn", btn: "9" },
+    PADDLE: { type: "btn", btn: "10" }, NWS: { type: "btn", btn: "11" }, STEP: { type: "btn", btn: "12" },
+    A1_A: { type: "btn", btn: "13" },
+    A1_B: { type: "hat_dir", dir: "UP" }, A1_C: { type: "hat_dir", dir: "DOWN" },
+    A1_D: { type: "hat_dir", dir: "LEFT" }, A1_E: { type: "hat_dir", dir: "RIGHT" },
+  },
+  "gladiator-f14": {
+    AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+    AX_TWIST: { type: "axis", axis: "ABS_RZ" }, AX_DLC: { type: "axis", axis: "ABS_RX" },
+    AX_THROTTLE: { type: "axis", axis: "ABS_Z" },
+    MT_A: { type: "btn", btn: "1" }, MT_B: { type: "btn", btn: "2" },
+    WPN_OFF: { type: "btn", btn: "3" }, WPN_GUN: { type: "btn", btn: "4" },
+    WPN_SW: { type: "btn", btn: "5" }, WPN_SP: { type: "btn", btn: "6" }, WPN_PUSH: { type: "btn", btn: "7" },
+    WPN_REL: { type: "btn", btn: "8" }, DLC_PUSH: { type: "btn", btn: "9" },
+    PADDLE: { type: "btn", btn: "10" }, NWS: { type: "btn", btn: "11" }, STEP: { type: "btn", btn: "12" },
+    A1_A: { type: "btn", btn: "13" },
+    A1_B: { type: "hat_dir", dir: "UP" }, A1_C: { type: "hat_dir", dir: "DOWN" },
+    A1_D: { type: "hat_dir", dir: "LEFT" }, A1_E: { type: "hat_dir", dir: "RIGHT" },
+    EN1_A: { type: "btn", btn: "23" }, EN1_B: { type: "btn", btn: "24" },
+    SW1_A: { type: "btn", btn: "25" }, SW1_B: { type: "btn", btn: "26" },
+    BASE_B: { type: "btn", btn: "27" }, BASE_A: { type: "btn", btn: "28" }, BASE_C: { type: "btn", btn: "29" },
+  },
+  "gunfighter-kg12": {
+    AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+    AX_TWIST: { type: "axis", axis: "ABS_RZ" },
+    KG_TRIG: { type: "btn", btn: "1" }, KG_SAFE: { type: "btn", btn: "2" },
+    KG_BOMB: { type: "btn", btn: "3" }, KG_SIDE: { type: "btn", btn: "4" }, KG_PINKY: { type: "btn", btn: "5" },
+    A1_A: { type: "btn", btn: "6" },
+    A1_B: { type: "hat_dir", dir: "UP" }, A1_C: { type: "hat_dir", dir: "DOWN" },
+    A1_D: { type: "hat_dir", dir: "LEFT" }, A1_E: { type: "hat_dir", dir: "RIGHT" },
+  },
+  "gladiator-kg12": {
+    AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+    AX_TWIST: { type: "axis", axis: "ABS_RZ" }, AX_THROTTLE: { type: "axis", axis: "ABS_Z" },
+    KG_TRIG: { type: "btn", btn: "1" }, KG_SAFE: { type: "btn", btn: "2" },
+    KG_BOMB: { type: "btn", btn: "3" }, KG_SIDE: { type: "btn", btn: "4" }, KG_PINKY: { type: "btn", btn: "5" },
+    A1_A: { type: "btn", btn: "6" },
+    A1_B: { type: "hat_dir", dir: "UP" }, A1_C: { type: "hat_dir", dir: "DOWN" },
+    A1_D: { type: "hat_dir", dir: "LEFT" }, A1_E: { type: "hat_dir", dir: "RIGHT" },
+    EN1_A: { type: "btn", btn: "23" }, EN1_B: { type: "btn", btn: "24" },
+    SW1_A: { type: "btn", btn: "25" }, SW1_B: { type: "btn", btn: "26" },
+    BASE_B: { type: "btn", btn: "27" }, BASE_A: { type: "btn", btn: "28" }, BASE_C: { type: "btn", btn: "29" },
+  },
 };
 
 const HARDWARE_MODELS = {
@@ -1446,6 +1513,22 @@ const HARDWARE_MODELS = {
   gunfighter_mcg: {
     slot: "stick", mode: "diagram", diagram: "gunfighter-mcg",
     name: "Gunfighter Mk.III/IV (MCG Ultimate / Pro)", tabLabel: "Gunfighter MCG",
+  },
+  gladiator_f14: {
+    slot: "stick", mode: "diagram", diagram: "gladiator-f14",
+    name: "Gladiator EVO (F-14 Combat Edition)", tabLabel: "Gladiator F-14",
+  },
+  gunfighter_f14: {
+    slot: "stick", mode: "diagram", diagram: "gunfighter-f14",
+    name: "Gunfighter Mk.III/IV (F-14 Combat Edition)", tabLabel: "Gunfighter F-14",
+  },
+  gladiator_kg12: {
+    slot: "stick", mode: "diagram", diagram: "gladiator-kg12",
+    name: "Gladiator EVO (WWII Combat / KG12)", tabLabel: "Gladiator WWII",
+  },
+  gunfighter_kg12: {
+    slot: "stick", mode: "diagram", diagram: "gunfighter-kg12",
+    name: "Gunfighter Mk.III/IV (WWII Combat / KG12)", tabLabel: "Gunfighter WWII",
   },
   stecs_mini: {
     slot: "throttle", mode: "diagram", diagram: "stecs",
@@ -1463,6 +1546,10 @@ const HARDWARE_MODELS = {
   gnx_thq: {
     slot: "throttle", mode: "diagram", diagram: "gnx-thq",
     name: "GNX THQ (Throttle Quadrant)", tabLabel: "GNX THQ",
+  },
+  gnx_thq_ww2: {
+    slot: "throttle", mode: "diagram", diagram: "gnx-thq-ww2",
+    name: "GNX THQ WWII (Throttle Quadrant)", tabLabel: "GNX THQ WWII",
   },
   gnx_sem: {
     slot: "throttle", mode: "diagram", diagram: "gnx-sem",
@@ -1496,6 +1583,10 @@ const HARDWARE_MODELS = {
   gnx_thq_aux: {
     slot: "aux", mode: "diagram", diagram: "gnx-thq",
     name: "GNX THQ (Aux Module)", tabLabel: "GNX THQ (Aux)",
+  },
+  gnx_thq_ww2_aux: {
+    slot: "aux", mode: "diagram", diagram: "gnx-thq-ww2",
+    name: "GNX THQ WWII (Aux Module)", tabLabel: "GNX THQ WWII (Aux)",
   },
   gnx_fsm_ga: {
     slot: "aux", mode: "diagram", diagram: "gnx-fsm-ga",

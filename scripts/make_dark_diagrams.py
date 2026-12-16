@@ -25,6 +25,11 @@ SPECS = (
     ("vkb-gnx-thq.png", "vkb-gnx-thq-dark.png", (544, 395, 1104, 898), 18),
     ("vkb-gnx-sem.png", "vkb-gnx-sem-dark.png", (542, 369, 1106, 864), 18),
     ("vkb-gnx-fsm-ga.png", "vkb-gnx-fsm-ga-dark.png", (544, 496, 1106, 934), 18),
+    ("vkb-gnx-thq-ww2.png", "vkb-gnx-thq-ww2-dark.png", [(89, 176, 423, 665), (544, 395, 1106, 898)], 18),
+    ("vkb-gladiator-f14.png", "vkb-gladiator-f14-dark.png", (558, 286, 1092, 958), 22),
+    ("vkb-gunfighter-f14.png", "vkb-gunfighter-f14-dark.png", (558, 286, 1092, 958), 22),
+    ("vkb-gladiator-kg12.png", "vkb-gladiator-kg12-dark.png", (558, 286, 1092, 958), 22),
+    ("vkb-gunfighter-kg12.png", "vkb-gunfighter-kg12-dark.png", (558, 286, 1092, 958), 22),
 )
 
 BG = (13, 19, 32)       # #0d1320
@@ -68,13 +73,16 @@ NEUTRAL_LUT = _build_neutral_lut()
 
 
 def make_dark(src_path: pathlib.Path, dst_path: pathlib.Path,
-              box: tuple[int, int, int, int], radius: int) -> None:
+              box, radius: int) -> None:
     src = Image.open(src_path).convert("RGB")
     w, h = src.size
+    boxes = box if isinstance(box, list) else [box]
 
-    # Build rounded spotlight mask for the center hardware photo
+    # Build rounded spotlight mask for the center hardware photo(s)
     mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
+    mdraw = ImageDraw.Draw(mask)
+    for b in boxes:
+        mdraw.rounded_rectangle(b, radius=radius, fill=255)
 
     dark_img = Image.new("RGB", (w, h))
     card_img = Image.new("RGB", (w, h))
@@ -111,13 +119,19 @@ def make_dark(src_path: pathlib.Path, dst_path: pathlib.Path,
     card_img.putdata(card_out)
 
     combined = Image.composite(card_img, dark_img, mask)
-    ImageDraw.Draw(combined).rounded_rectangle(box, radius=radius, outline=CARD_BORDER, width=2)
+    cdraw = ImageDraw.Draw(combined)
+    for b in boxes:
+        cdraw.rounded_rectangle(b, radius=radius, outline=CARD_BORDER, width=2)
     combined.save(dst_path, optimize=True)
     print(f"wrote {dst_path.name} ({w}x{h})")
 
 
 def main() -> int:
+    import sys
+    only = set(sys.argv[1:])
     for src_name, dst_name, box, radius in SPECS:
+        if only and dst_name not in only and src_name not in only:
+            continue
         make_dark(ROOT / src_name, ROOT / dst_name, box, radius)
     return 0
 

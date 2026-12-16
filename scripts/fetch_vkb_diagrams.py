@@ -55,6 +55,10 @@ PDF_SOURCES = {
         "https://cdn.shopify.com/s/files/1/0808/7827/2731/files/"
         "VKB-FSM-GA-v1.0.pdf"
     ),
+    "gnx-thq-ww2": (
+        "https://cdn.shopify.com/s/files/1/0808/7827/2731/files/"
+        "VKB-THQ-WW2-v1.0.pdf"
+    ),
 }
 
 
@@ -153,10 +157,12 @@ def pair_widgets(widgets: list[tuple[str, tuple[float, float, float, float]]]) -
 
         if best_idx is not None:
             used_badges.add(best_idx)
-            _, (bx0, _by0, bx1, _by1) = badges[best_idx]
+            b_name, (bx0, _by0, bx1, _by1) = badges[best_idx]
             bx_pct = round((bx0 / PDF_W) * 100.0, 2)
             bw_pct = round(((bx1 - bx0) / PDF_W) * 100.0, 2)
             slot_id = canonical_slot_id(w_name)
+            if b_name.endswith("_1") and b_name[:-2] != slot_id:
+                slot_id = b_name[:-2]
         else:
             unpaired_wides += 1
             bx_pct = None
