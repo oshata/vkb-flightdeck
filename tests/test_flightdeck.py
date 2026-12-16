@@ -87,6 +87,12 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn('id="tab-hw"', html)
         self.assertIn('id="hw-bench-wrap"', html)
         self.assertIn('/hardware?api=/api/hw', html)
+        self.assertIn('id="tools-menu"', html)
+        self.assertIn('popover', html)
+        self.assertIn('id="modal-dialog"', html)
+        self.assertIn('id="tuning-panel"', html)
+        self.assertIn('role="tablist"', html)
+        self.assertIn('id="arm-banner"', html)
 
         status, meta = self._req("/api/meta")
         self.assertEqual(status, 200)

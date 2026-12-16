@@ -10,25 +10,25 @@
       color-scheme: dark light;
 
       --bg-light: #f6f8fa;
-      --bg-dark: #0d1117;
+      --bg-dark: #0a0f18;
       --panel-light: #ffffff;
-      --panel-dark: #161b22;
+      --panel-dark: #111826;
       --panel2-light: #eef2f6;
-      --panel2-dark: #11151b;
+      --panel2-dark: #0d1320;
       --line-light: #d0d7de;
-      --line-dark: #242c37;
+      --line-dark: #1f2b3e;
       --fg-light: #1f2328;
-      --fg-dark: #d7dee8;
+      --fg-dark: #e6edf6;
       --dim-light: #59636e;
-      --dim-dark: #8b98a9;
+      --dim-dark: #8c9bb0;
       --acc-light: #0969da;
-      --acc-dark: #4cc2ff;
+      --acc-dark: #38bdf8;
       --ok-light: #1a7f37;
-      --ok-dark: #7ee787;
+      --ok-dark: #34d399;
       --warn-light: #9a6700;
-      --warn-dark: #e3a008;
+      --warn-dark: #fbbf24;
       --err-light: #cf222e;
-      --err-dark: #f85149;
+      --err-dark: #f87171;
 
       --bg: var(--bg-dark);
       --panel: var(--panel-dark);
@@ -40,8 +40,8 @@
       --ok: var(--ok-dark);
       --warn: var(--warn-dark);
       --err: var(--err-dark);
-      --scroll-track: #11151b;
-      --scroll-thumb: #3b4656;
+      --scroll-track: #0d1320;
+      --scroll-thumb: #334155;
 
       @media (prefers-color-scheme: light) {
         --bg: var(--bg-light);
@@ -69,8 +69,8 @@
         --ok: light-dark(var(--ok-light), var(--ok-dark));
         --warn: light-dark(var(--warn-light), var(--warn-dark));
         --err: light-dark(var(--err-light), var(--err-dark));
-        --scroll-track: light-dark(#eaeef2, #11151b);
-        --scroll-thumb: light-dark(#959da5, #3b4656);
+        --scroll-track: light-dark(#eaeef2, #0d1320);
+        --scroll-thumb: light-dark(#959da5, #334155);
       }
 
       --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
@@ -87,8 +87,15 @@
       font: 14px/1.5 var(--sans);
       -webkit-font-smoothing: antialiased;
     }
-    body.embedded header.topbar { padding: 8px 14px; }
-    body.embedded main { padding: 12px 14px 36px; }
+    body.embedded header.topbar {
+      padding: 8px 14px;
+      background: var(--panel);
+    }
+    body.embedded .brand > span:first-child { display: none; }
+    body.embedded .controls-bar { margin-left: 0; }
+    body.embedded main { padding: 12px 14px 32px; }
+    pre.code, .mono, td.mono { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
     header.topbar {
       position: sticky;
@@ -639,6 +646,18 @@
               </label>
               <button type="button" class="btn primary" id="df-run-btn">Run Diff</button>
             </div>
+            <div id="df-diff-wrap" class="table-wrapper" hidden style="margin-bottom:10px; max-block-size:210px;">
+              <table class="responsive">
+                <thead>
+                  <tr>
+                    <th>Offset</th>
+                    <th>Device</th>
+                    <th>File</th>
+                  </tr>
+                </thead>
+                <tbody id="df-diff-tbody"></tbody>
+              </table>
+            </div>
             <pre id="df-out" class="code">No diff run yet.</pre>
           </div>
 
@@ -698,7 +717,10 @@
 
           <div id="mask-panels" class="mask-panels"></div>
 
-          <h3>Dry-Run §4 Frame Preview</h3>
+          <h3>
+            <span>Dry-Run §4 Frame Preview</span>
+            <button type="button" class="btn small" id="mk-copy-btn">Copy Frame</button>
+          </h3>
           <pre id="mk-preview-out" class="code">Loading preview...</pre>
         </div>
       </div>
@@ -858,7 +880,10 @@
             <label class="check"><input type="checkbox" data-cfg-bool="advance_addr_per_chunk"> Advance HDR+4 per chunk</label>
             <label class="check"><input type="checkbox" data-cfg-bool="verify_reply_crc"> Verify reply CRC-16</label>
           </div>
-          <h3>Resolved §10.1 INI Snapshot</h3>
+          <h3>
+            <span>Resolved §10.1 INI Snapshot</span>
+            <button type="button" class="btn small" id="cfg-copy-ini-btn">Copy INI</button>
+          </h3>
           <pre id="cfg-ini-out" class="code"></pre>
         </div>
       </div>
@@ -1320,8 +1345,12 @@
             body.name = $("df-backup").value;
           }
           const res = await api("/api/diff", { method: "POST", body: JSON.stringify(body) });
+          const diffWrap = $("df-diff-wrap");
+          const diffTbody = $("df-diff-tbody");
+          diffTbody.textContent = "";
           const lines = [];
           if (res.identical) {
+            diffWrap.hidden = true;
             lines.push(`IDENTICAL over ${res.file_len} byte(s) at 0x${res.addr.toString(16).padStart(4, "0")}`);
           } else {
             lines.push(
@@ -1329,8 +1358,21 @@
               `first at ${res.first_diff_offset != null ? "+0x" + res.first_diff_offset.toString(16).padStart(4, "0") : "length mismatch"} ` +
               `(device=${res.device_len} B, file=${res.file_len} B)`
             );
+            diffWrap.hidden = res.diffs.length === 0;
             for (const d of res.diffs) {
-              lines.push(`  ${d.offset_hex}: device=${d.device_byte} file=${d.file_byte}`);
+              const tr = document.createElement("tr");
+              const add = (lbl, txt, color) => {
+                const td = document.createElement("td");
+                td.setAttribute("data-label", lbl);
+                td.className = "mono";
+                if (color) td.style.color = color;
+                td.textContent = txt;
+                tr.appendChild(td);
+              };
+              add("Offset", d.offset_hex, "var(--dim)");
+              add("Device", `0x${d.device_byte}`, "var(--warn)");
+              add("File", `0x${d.file_byte}`, "var(--acc)");
+              diffTbody.appendChild(tr);
             }
           }
           lines.push("", "--- device ---", res.device_hexdump, "", "--- file ---", res.file_hexdump);
@@ -1825,6 +1867,19 @@
           setStatus(err.message, "err");
         }
       });
+
+      async function copyPreText(id, label) {
+        const text = $(id).textContent || "";
+        if (!text.trim()) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus(`Copied ${label} to clipboard.`, "ok");
+        } catch {
+          setStatus(`Copy failed (clipboard blocked).`, "warn");
+        }
+      }
+      $("mk-copy-btn").addEventListener("click", () => copyPreText("mk-preview-out", "frame preview"));
+      $("cfg-copy-ini-btn").addEventListener("click", () => copyPreText("cfg-ini-out", "INI snapshot"));
 
       refreshState().catch((err) => setStatus(err.message, "err"));
     })();

@@ -453,160 +453,399 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
 <title>VKB FlightDeck</title>
 <style>
   :root {
-    --bg: #0f172a; --card: #1e293b; --panel: #0b1220; --border: #334155;
-    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+    color-scheme: dark;
+    --bg: #0a0f18; --card: #111826; --panel: #0d1320; --border: #1f2b3e;
+    --text: #e6edf6; --muted: #8c9bb0; --accent: #38bdf8;
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+    --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    accent-color: var(--accent);
+    scrollbar-color: #334155 #0d1320;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 12px 16px; }
-  .wrap { max-width: 1700px; margin: 0 auto; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-  h1 { font-size: 18px; margin: 0; }
-  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    padding: 0 16px 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1720px; margin: 0 auto; }
+
+  /* Sticky 3-zone header */
+  header.topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--panel) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    margin: 0 -16px 10px;
+    padding: 8px 16px;
+  }
+  .topbar-inner {
+    max-width: 1720px; margin: 0 auto;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .brand-zone { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  .brand-title svg { color: var(--accent); flex-shrink: 0; }
+
+  /* Accessible single-row tablist */
+  .tablist {
+    display: flex; align-items: center; gap: 2px; overflow-x: auto;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 2px 4px;
+  }
+  .tablist [role="tab"] {
+    position: relative; flex: none; cursor: pointer;
+    background: transparent; border: 0; border-radius: 6px;
+    color: var(--muted); font: 600 12.5px/1.3 var(--sans);
+    padding: 6px 12px; white-space: nowrap;
+  }
+  .tablist [role="tab"]:hover { color: var(--text); background: rgba(56, 189, 248, 0.08); }
+  .tablist [role="tab"][aria-selected="true"] { color: var(--accent); }
+  .tablist [role="tab"][aria-selected="true"]::after {
+    content: ""; position: absolute; inset: auto 8px 0;
+    border-block-end: 3px solid var(--accent);
+  }
+
   .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  button, select.bar-sel { cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; }
-  button.primary { background: var(--accent); color: #082f49; border-color: var(--accent); }
-  button.tab.active { background: #0c4a6e; border-color: var(--accent); color: var(--accent); }
-  button:hover { filter: brightness(1.1); }
-  .bar { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
-  .tuning { gap: 12px; justify-content: flex-start; }
-  .tuning label { display: flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; cursor: pointer; }
-  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 11px; background: #0c4a6e; color: var(--accent); transition: all 0.1s; }
-  .pill.active { background: #fde047; color: #451a03; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.75); }
-  .pill.ok { background: #14532d; color: #86efac; }
-  .pill.bad { background: #7f1d1d; color: #fecaca; }
-  .pill.warn { background: #78350f; color: #fde68a; }
-  .chk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .chk-item { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
-  .chk-item.bound { background: #14532d; border-color: #22c55e; color: #bbf7d0; }
-  .sheet-wrap { background: #fff; border-radius: 10px; overflow-x: auto; border: 2px solid var(--border); box-shadow: 0 10px 25px rgba(0,0,0,0.35); }
+  button, select.bar-sel {
+    cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 6px 10px; border-radius: 7px; font: 600 12px/1.3 var(--sans);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover, select.bar-sel:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #061826; border-color: var(--accent); font-weight: 700; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.small { padding: 4px 8px; font-size: 11.5px; }
+  button.danger { background: var(--bad); color: #190404; border-color: var(--bad); }
+  button.toggle.active { background: #0c4a6e; border-color: var(--accent); color: var(--accent); }
+  button.layer-shift { background: rgba(251, 191, 36, 0.16); border-color: var(--warn); color: var(--warn); }
+
+  .dirty-dot {
+    display: none; width: 7px; height: 7px; border-radius: 999px; background: #061826;
+    box-shadow: 0 0 0 2px var(--warn);
+  }
+  button.dirty .dirty-dot { display: inline-block; }
+
+  /* Native popover tools menu */
+  .menu-popover {
+    margin: 0; padding: 6px; min-width: 220px;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+  .menu-popover:popover-open { display: grid; gap: 2px; }
+  .menu-heading {
+    font: 700 10.5px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); padding: 6px 8px 3px;
+  }
+  .menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+  .menu-item {
+    width: 100%; justify-content: flex-start; text-align: left;
+    background: transparent; border: 0; border-radius: 6px; padding: 7px 10px;
+    font-weight: 500;
+  }
+  .menu-item:hover { background: rgba(56, 189, 248, 0.12); border-color: transparent; }
+  .menu-item.danger-text { color: var(--bad); }
+  .menu-item.danger-text:hover { background: rgba(248, 113, 113, 0.14); }
+
+  .bar {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; margin-bottom: 8px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 11px;
+    background: #0c4a6e; color: var(--accent); font-variant-numeric: tabular-nums;
+  }
+  .pill.active { background: #fde047; color: #451a03; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75); }
+  .pill.ok { background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35); }
+  .pill.bad { background: rgba(248, 113, 113, 0.14); color: var(--bad); border: 1px solid rgba(248, 113, 113, 0.35); }
+  .pill.warn { background: rgba(251, 191, 36, 0.14); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.35); }
+
+  .chk-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .chk-item {
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+  }
+  .chk-item.bound { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
+  .xbox-bar { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .xbox-bar strong { color: var(--text); }
+
+  /* Structured 2-column Flight Tuning Panel */
+  .tuning-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 10px; margin-bottom: 8px;
+  }
+  .panel-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+  }
+  .panel-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .toggle-chips { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+  .toggle-chips label {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .curve-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .sliders-grid {
+    flex: 1; min-width: 220px; display: grid; gap: 5px;
+  }
+  .slider-row {
+    display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600;
+  }
+  .slider-row input[type="range"] { width: 100%; margin: 0; }
+  .slider-val { font-family: var(--mono); font-size: 11.5px; color: var(--accent); text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Axis Monitor */
+  .axis-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px; width: 100%; font-family: var(--mono); font-size: 11.5px;
+  }
+  .axis-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px;
+  }
+  .axis-card-top { display: flex; justify-content: space-between; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  .axis-meter {
+    position: relative; height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .axis-meter-fill { height: 100%; background: var(--accent); transition: width 0.06s linear; }
+  .axis-meter-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(230, 237, 246, 0.35); }
+
+  /* Shift / Arm banners */
+  .shift-banner {
+    background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.5);
+    color: var(--warn); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between;
+  }
+  .arm-banner {
+    background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent);
+    color: var(--text); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
+  }
+
+  .sheet-wrap {
+    background: #fff; border-radius: 10px; overflow-x: auto;
+    border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  }
   .sheet-wrap.both { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--border); }
   .sheet-wrap.both .sheet { min-width: 620px; background-color: #fff; }
   .sheet { position: relative; width: 100%; min-width: 820px; aspect-ratio: 792 / 612; background-size: 100% 100%; background-repeat: no-repeat; }
   .pdf-select {
     position: absolute; font-size: clamp(9px, 0.92vw, 12px); font-weight: 600;
-    color: #0f172a; background: rgba(255, 255, 255, 0.92);
+    color: #0f172a; background: rgba(255, 255, 255, 0.93);
     border: 1px solid rgba(15, 23, 42, 0.28); border-radius: 3px;
     padding: 0 2px; cursor: pointer; outline: none;
   }
   .pdf-select:focus { border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35); z-index: 10; }
-  .pdf-select.assigned { background: rgba(224, 242, 254, 0.96); border-color: #0284c7; color: #0c4a6e; }
-  .pdf-select.kb { background: rgba(243, 232, 255, 0.96); border-color: #9333ea; color: #581c87; }
+  .pdf-select.assigned { background: rgba(224, 242, 254, 0.97); border-color: #0284c7; color: #0c4a6e; }
+  .pdf-select.kb { background: rgba(243, 232, 255, 0.97); border-color: #9333ea; color: #581c87; }
   .pdf-select.held { background: #fef08a !important; border-color: #d97706 !important; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.75); z-index: 20; }
   .btn-badge {
     position: absolute; font-size: clamp(8px, 0.78vw, 10px); font-weight: 700;
-    color: #334155; background: rgba(241, 245, 249, 0.9);
+    color: #334155; background: rgba(241, 245, 249, 0.92);
     border: 1px dashed rgba(100, 116, 139, 0.55); border-radius: 3px;
     display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none;
   }
   .btn-badge:hover { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
   .btn-badge.armed { background: #fef08a; border-color: #d97706; color: #78350f; }
   .btn-badge.held { background: #fde047 !important; border-color: #b45309 !important; color: #451a03 !important; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.75); z-index: 21; }
-  .xbox-bar { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
-  .xbox-bar strong { color: var(--text); }
-  .toast { position: fixed; bottom: 18px; right: 18px; background: var(--ok); color: #052e16; font-weight: 700; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 50; }
+
+  /* Native modal dialog */
+  dialog:modal {
+    overscroll-behavior: contain;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+    width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(2, 6, 23, 0.7); }
+  dialog h1 { margin: 0 0 8px; font-size: 16px; }
+  dialog p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  dialog .dlg-input, dialog .dlg-select {
+    width: 100%; margin-bottom: 14px; padding: 8px 10px;
+    font: 13px/1.4 var(--mono); color: var(--text);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+  }
+  dialog .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; z-index: 60;
+    background: var(--ok); color: #042419; font-weight: 700; font-size: 13px;
+    padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    display: none;
+  }
+  .toast.warn { background: var(--warn); color: #2b1800; }
   @media print {
     body { background: #fff; padding: 0; }
-    header, .bar, .toast { display: none !important; }
+    header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .toast, #hw-bench-wrap { display: none !important; }
     .sheet-wrap { border: none; box-shadow: none; }
     .sheet { min-width: 0; width: 100%; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>VKB FlightDeck</h1>
-      <div class="sub">Hold STECS <code>SYS+START</code> (B1+B2) 1s in-game to pause/resume virtual pad. Click any <code>B#</code> badge + press a physical button to re-link.</div>
-    </div>
-    <div class="actions">
-      <button id="tab-stick" class="tab active">Gladiator EVO R</button>
-      <button id="tab-throttle" class="tab">STECS Mini</button>
-      <button id="tab-both" class="tab">Both</button>
-      <button id="tab-hw" class="tab" title="USB HID protocol bench (scan, backup/diff/restore, section masks, capture analyser)">Hardware Bench</button>
-      <button id="btn-layer" class="tab" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
-      <button id="btn-axes-mon" class="tab">Axis Monitor</button>
-      <select id="profile-select" class="bar-sel"><option value="">Load Profile…</option></select>
-      <button id="btn-save-profile">Save Profile…</button>
-      <button id="btn-del-profile">Delete Profile</button>
-      <button id="btn-export">Export JSON</button>
-      <button id="btn-import">Import JSON</button>
-      <button id="btn-print">Print / PDF</button>
-      <button id="btn-steam">Copy Steam Launch</button>
-      <input id="import-file" type="file" accept=".json,application/json" style="display:none;" />
-      <button id="btn-pause">Pause Virtual Pad</button>
-      <button id="btn-clear">Clear All</button>
-      <button id="btn-reset">Reset Defaults</button>
-      <button id="btn-save" class="primary">Save &amp; Apply</button>
-    </div>
-  </header>
-
-  <div class="bar tuning hotas-only">
-    <div style="display:flex;align-items:center;gap:6px;">
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-zone">
+      <div class="brand-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="2"/>
+        </svg>
+        <span>VKB FlightDeck</span>
+      </div>
       <span id="bridge-pill" class="pill bad">Bridge: Stopped</span>
-      <button id="btn-bridge">Start Bridge</button>
+      <button id="btn-bridge" type="button" class="small">Start Bridge</button>
     </div>
-    <label>
-      Mode:
-      <select id="opt-mode" class="bar-sel">
-        <option value="xbox">Xbox 360 + Keyboard (Recommended)</option>
-        <option value="thrustmaster">Thrustmaster T.Flight HOTAS (uhid)</option>
-      </select>
-    </label>
-    <label title="Hide raw VKB devices from Steam/Proton so AC8 only sees the clean virtual pad">
-      <input type="checkbox" id="opt-grab" /> Grab Raw VKB
-    </label>
-    <label title="Keep LT=0 when throttle is at 0%-4% idle">
-      <input type="checkbox" id="opt-cutoff" /> Menu-Safe 0%
-    </label>
-    <label title="Auto-engage High-G Turn (LT+RT) when pulling Pitch >85% while throttling/braking">
-      <input type="checkbox" id="opt-smarthg" /> Smart High-G
-    </label>
-    <label><input type="checkbox" id="opt-invy" /> Inv Pitch</label>
-    <label><input type="checkbox" id="opt-invry" /> Inv CamY</label>
-    <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
-  </div>
 
-  <div class="bar tuning hotas-only">
-    <svg id="curve-svg" width="54" height="36" viewBox="0 0 54 36" style="background:var(--panel);border:1px solid var(--border);border-radius:6px;flex-shrink:0;">
-      <line x1="0" y1="36" x2="54" y2="0" stroke="#334155" stroke-width="1" stroke-dasharray="2 2"/>
-      <path id="curve-path" d="" fill="none" stroke="#38bdf8" stroke-width="2"/>
-    </svg>
-    <label>Deadzone: <input type="range" id="opt-dz" min="0" max="0.15" step="0.01" style="width:70px;" /><span id="lbl-dz">4%</span></label>
-    <label>Expo: <input type="range" id="opt-expo" min="1.0" max="2.5" step="0.05" style="width:70px;" /><span id="lbl-expo">1.25</span></label>
-    <label>Twist Cut: <input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" style="width:65px;" /><span id="lbl-twist">30%</span></label>
-    <label>Throttle Ctr: <input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" style="width:65px;" /><span id="lbl-tcenter">50%</span></label>
-    <label>Deadband: <input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" style="width:65px;" /><span id="lbl-tdb">5%</span></label>
-  </div>
+    <div class="tablist" role="tablist" aria-label="Workspace views">
+      <button id="tab-stick" type="button" role="tab" aria-selected="true" tabindex="0">Gladiator EVO R</button>
+      <button id="tab-throttle" type="button" role="tab" aria-selected="false" tabindex="-1">STECS Mini</button>
+      <button id="tab-both" type="button" role="tab" aria-selected="false" tabindex="-1">Side-by-Side</button>
+      <button id="tab-hw" type="button" role="tab" aria-selected="false" tabindex="-1"
+              title="USB HID protocol bench (scan, backup/diff/restore, section masks, capture analyser)">Hardware Bench</button>
+    </div>
 
+    <div class="actions">
+      <select id="profile-select" class="bar-sel" aria-label="Load profile"><option value="">Load Profile…</option></select>
+      <button id="btn-tools" type="button" popovertarget="tools-menu" aria-haspopup="menu">Tools ▾</button>
+      <div id="tools-menu" popover class="menu-popover" role="menu" aria-label="FlightDeck tools">
+        <div class="menu-heading">Profiles</div>
+        <button id="btn-save-profile" type="button" class="menu-item" role="menuitem">Save Profile…</button>
+        <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
+        <button id="btn-export" type="button" class="menu-item" role="menuitem">Export JSON</button>
+        <button id="btn-import" type="button" class="menu-item" role="menuitem">Import JSON…</button>
+        <div class="menu-sep"></div>
+        <div class="menu-heading">Bridge &amp; Game</div>
+        <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
+        <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
+        <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
+        <div class="menu-sep"></div>
+        <div class="menu-heading">Reset</div>
+        <button id="btn-clear" type="button" class="menu-item danger-text" role="menuitem">Clear All Bindings…</button>
+        <button id="btn-reset" type="button" class="menu-item danger-text" role="menuitem">Reset Defaults…</button>
+      </div>
+      <input id="import-file" type="file" accept=".json,application/json" style="display:none;" />
+      <button id="btn-save" type="button" class="primary" title="Save &amp; Apply (Ctrl+S)">
+        <span class="dirty-dot" aria-hidden="true"></span>
+        <span>Save &amp; Apply</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
   <div class="bar hotas-only">
-    <div>
-      <strong>Hardware:</strong>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
     </div>
     <div class="chk-row" id="checklist"></div>
-    <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
+      <button id="btn-tuning" type="button" class="toggle small active">Tuning</button>
+      <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
+    </div>
   </div>
 
-  <div class="bar" id="axis-monitor" style="display:none; flex-direction:column; align-items:stretch; gap:6px;">
-    <div style="font-weight:700;">Live Raw Axis Diagnostics (spot uncalibrated axes or jitter):</div>
-    <div id="axis-monitor-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; font-family:ui-monospace,monospace; font-size:11px;"></div>
+  <div id="shift-banner" class="shift-banner hotas-only">
+    <span>SHIFT LAYER ACTIVE — Changes here apply only while holding your Shift modifier button.</span>
+    <span style="font-family:var(--mono);font-size:11px;">Hold STECS SYS+START (B1+B2) 1s in-game to pause virtual pad</span>
+  </div>
+
+  <div id="arm-banner" class="arm-banner hotas-only">
+    <span id="arm-text">Armed — press a physical button on your device to link it.</span>
+    <button id="btn-disarm" type="button" class="small">Cancel (Esc)</button>
+  </div>
+
+  <div id="tuning-panel" class="tuning-grid hotas-only">
+    <div class="panel-card">
+      <div class="panel-title"><span>Output &amp; Flight Assists</span></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">Mode
+          <select id="opt-mode" class="bar-sel" style="margin-left:6px;">
+            <option value="xbox">Xbox 360 + Keyboard (Recommended)</option>
+            <option value="thrustmaster">Thrustmaster T.Flight HOTAS (uhid)</option>
+          </select>
+        </label>
+      </div>
+      <div class="toggle-chips">
+        <label title="Hide raw VKB devices from Steam/Proton so AC8 only sees the clean virtual pad">
+          <input type="checkbox" id="opt-grab" /> Grab Raw VKB
+        </label>
+        <label title="Keep LT=0 when throttle is at 0%-4% idle">
+          <input type="checkbox" id="opt-cutoff" /> Menu-Safe 0%
+        </label>
+        <label title="Auto-engage High-G Turn (LT+RT) when pulling Pitch >85% while throttling/braking">
+          <input type="checkbox" id="opt-smarthg" /> Smart High-G
+        </label>
+        <label><input type="checkbox" id="opt-invy" /> Inv Pitch</label>
+        <label><input type="checkbox" id="opt-invry" /> Inv CamY</label>
+        <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-title"><span>Response Curve &amp; Deadzones</span></div>
+      <div class="curve-row">
+        <svg id="curve-svg" width="140" height="84" viewBox="0 0 140 84"
+             style="background:var(--panel);border:1px solid var(--border);border-radius:8px;flex-shrink:0;">
+          <rect id="dz-rect" x="0" y="0" width="6" height="84" fill="rgba(251, 191, 36, 0.14)"/>
+          <line x1="0" y1="42" x2="140" y2="42" stroke="#1f2b3e" stroke-width="1"/>
+          <line x1="70" y1="0" x2="70" y2="84" stroke="#1f2b3e" stroke-width="1"/>
+          <line x1="0" y1="84" x2="140" y2="0" stroke="#334155" stroke-width="1" stroke-dasharray="3 3"/>
+          <path id="curve-path" d="" fill="none" stroke="#38bdf8" stroke-width="2.25" stroke-linecap="round"/>
+        </svg>
+        <div class="sliders-grid">
+          <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.15" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
+          <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="1.0" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
+          <label class="slider-row"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
+          <label class="slider-row"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
+          <label class="slider-row"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar" id="axis-monitor" style="display:none; flex-direction:column; align-items:stretch; gap:8px;">
+    <div style="font-weight:700; font-size:12px;">Live Raw Axis Diagnostics (spot uncalibrated axes or center jitter):</div>
+    <div id="axis-monitor-grid" class="axis-grid"></div>
   </div>
 
   <div class="sheet-wrap" id="sheet-wrap">
     <div id="sheet-stick" class="sheet" style="background-image:url('/img/gladiator.png');"></div>
     <div id="sheet-throttle" class="sheet" style="background-image:url('/img/stecs.png'); display:none;"></div>
   </div>
-  <div id="hw-bench-wrap" style="display:none; margin-top:6px;">
+  <div id="hw-bench-wrap" style="display:none; margin-top:4px;">
     <iframe id="hw-bench-frame" title="VKB Hardware Protocol Bench"
             data-src="/hardware?api=/api/hw&amp;embed=1&amp;theme=dark"
-            style="width:100%; height:calc(100vh - 135px); min-height:680px; border:1px solid var(--border); border-radius:10px; background:#0d1117;"></iframe>
+            style="width:100%; height:calc(100vh - 96px); min-height:700px; border:1px solid var(--border); border-radius:10px; background:#0a0f18;"></iframe>
   </div>
 </div>
-<div id="toast" class="toast">Saved &amp; Applied!</div>
+
+<dialog id="modal-dialog" aria-labelledby="modal-title">
+  <h1 id="modal-title">Confirm</h1>
+  <p id="modal-message"></p>
+  <input id="modal-input" class="dlg-input" type="text" hidden />
+  <select id="modal-select" class="dlg-select" hidden></select>
+  <form method="dialog">
+    <div class="dlg-actions">
+      <button id="modal-cancel" type="submit" value="cancel" autofocus>Cancel</button>
+      <button id="modal-ok" type="submit" value="ok" class="primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
 
 <script>
 const BUTTON_ACTIONS = [
@@ -770,6 +1009,59 @@ let cfg = {};
 let armedSlot = null;
 let lastTs = 0;
 let editLayer = "normal";
+let activeView = "stick";
+let isDirty = false;
+let toastTimer = null;
+
+function setDirty(dirty) {
+  isDirty = dirty;
+  document.getElementById("btn-save").classList.toggle("dirty", dirty);
+}
+
+function updateArmBanner() {
+  const b = document.getElementById("arm-banner");
+  if (!armedSlot) { b.style.display = "none"; return; }
+  document.getElementById("arm-text").textContent =
+    `Armed ${armedSlot.side.toUpperCase()} slot "${armedSlot.slotId}" — press the physical button on your device to link it.`;
+  b.style.display = "flex";
+}
+
+function showModal({ title, message, okLabel = "Confirm", danger = false, inputDefault = null, selectOptions = null }) {
+  const dlg = document.getElementById("modal-dialog");
+  const inp = document.getElementById("modal-input");
+  const sel = document.getElementById("modal-select");
+  const okBtn = document.getElementById("modal-ok");
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-message").textContent = message;
+  okBtn.textContent = okLabel;
+  okBtn.className = danger ? "danger" : "primary";
+
+  inp.hidden = inputDefault === null;
+  if (inputDefault !== null) inp.value = inputDefault;
+
+  sel.hidden = !selectOptions;
+  sel.textContent = "";
+  if (selectOptions) {
+    for (const optVal of selectOptions) {
+      const o = document.createElement("option");
+      o.value = optVal; o.textContent = optVal;
+      sel.appendChild(o);
+    }
+  }
+
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => {
+      const rv = dlg.returnValue;
+      dlg.returnValue = "";
+      if (rv !== "ok") { resolve(null); return; }
+      if (inputDefault !== null) resolve(inp.value.trim() || null);
+      else if (selectOptions) resolve(sel.value || null);
+      else resolve(true);
+    }, { once: true });
+    dlg.showModal();
+    if (inputDefault !== null) inp.focus();
+  });
+}
 
 function getSlotMeta(side, slotId) {
   return (cfg.pdf_slots && cfg.pdf_slots[side] && cfg.pdf_slots[side][slotId]) || null;
@@ -801,11 +1093,13 @@ function setSlotValue(side, slotId, val) {
     if (!cfg.pdf_slots[side]) cfg.pdf_slots[side] = {};
     cfg.pdf_slots[side][slotId] = { type: "pending", pending_action: val };
     armedSlot = { side, slotId };
+    updateArmBanner();
+    setDirty(true);
     showToast(`Now press the physical button on your ${side} to link it!`);
     renderAll();
     return;
   }
-  if (meta.type === "pending") { meta.pending_action = val; return; }
+  if (meta.type === "pending") { meta.pending_action = val; setDirty(true); return; }
   if (meta.type === "btn") {
     const bmap = getBtnMap(side);
     if (val === "NONE") delete bmap[meta.btn];
@@ -816,6 +1110,7 @@ function setSlotValue(side, slotId, val) {
   } else if (meta.type === "hat_dir") {
     cfg[side].hat = val.startsWith("DPAD") ? "DPAD" : "NONE";
   }
+  setDirty(true);
   renderChecklist();
 }
 
@@ -874,6 +1169,7 @@ function renderSheet(side, boxes, container) {
         document.querySelectorAll(".btn-badge.armed").forEach(b => b.classList.remove("armed"));
         armedSlot = { side, slotId };
         badge.classList.add("armed");
+        updateArmBanner();
         showToast(`Armed ${slotId} — press physical button on ${side}`);
       });
       container.appendChild(badge);
@@ -905,16 +1201,18 @@ function drawCurve() {
   const s = cfg.settings || {};
   const dz = Number(s.deadzone ?? 0.04);
   const expo = Number(s.expo ?? 1.25);
+  const W = 140, H = 84;
+  document.getElementById("dz-rect").setAttribute("width", (dz * W).toFixed(1));
   let pts = [];
-  for (let i = 0; i <= 27; i++) {
-    const x = i / 27;
+  for (let i = 0; i <= 35; i++) {
+    const x = i / 35;
     let y = 0;
     if (x >= dz) {
       const m = Math.min(1, (x - dz) / Math.max(1e-6, 1 - dz));
       y = Math.pow(m, expo);
     }
-    const px = (x * 54).toFixed(1);
-    const py = (36 - y * 36).toFixed(1);
+    const px = (x * W).toFixed(1);
+    const py = (H - y * H).toFixed(1);
     pts.push((i === 0 ? "M" : "L") + px + "," + py);
   }
   document.getElementById("curve-path").setAttribute("d", pts.join(" "));
@@ -954,21 +1252,19 @@ function renderAll() {
   renderSheet("throttle", STECS_BOXES, document.getElementById("sheet-throttle"));
 }
 
-function showToast(msg) {
+function showToast(msg, warn = false) {
   const t = document.getElementById("toast");
-  t.textContent = msg; t.style.display = "block";
-  setTimeout(() => t.style.display = "none", 2200);
+  t.textContent = msg;
+  t.className = "toast" + (warn ? " warn" : "");
+  t.style.display = "block";
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = "none"; }, 2400);
 }
 
 function updatePauseBtn(paused) {
   const b = document.getElementById("btn-pause");
-  if (paused) {
-    b.textContent = "Resume Virtual Pad";
-    b.style.background = "#991b1b"; b.style.borderColor = "#ef4444";
-  } else {
-    b.textContent = "Pause Virtual Pad";
-    b.style.background = ""; b.style.borderColor = "";
-  }
+  b.textContent = paused ? "Resume Virtual Pad" : "Pause Virtual Pad";
+  b.classList.toggle("danger-text", paused);
 }
 
 function updateBridgeUI(running, paused, grabbed, mode) {
@@ -989,60 +1285,86 @@ async function refreshProfiles() {
   const res = await fetch("/api/profiles");
   const names = await res.json();
   const sel = document.getElementById("profile-select");
-  sel.innerHTML = '<option value="">Load Profile…</option>';
+  sel.textContent = "";
+  const first = document.createElement("option");
+  first.value = ""; first.textContent = "Load Profile…";
+  sel.appendChild(first);
   for (const n of names) {
     const o = document.createElement("option");
     o.value = n; o.textContent = n; sel.appendChild(o);
   }
+  return names;
 }
 
 async function load() {
   const res = await fetch("/api/config");
   cfg = await res.json();
+  setDirty(false);
+  updateArmBanner();
   renderAll();
   refreshProfiles();
 }
 
-document.getElementById("opt-mode").addEventListener("change", e => { cfg.settings.output_mode = e.target.value; });
-document.getElementById("opt-grab").addEventListener("change", e => { cfg.settings.grab = e.target.checked; });
-document.getElementById("opt-cutoff").addEventListener("change", e => { cfg.settings.throttle_idle_cutoff = e.target.checked; });
-document.getElementById("opt-smarthg").addEventListener("change", e => { cfg.settings.smart_high_g = e.target.checked; });
-document.getElementById("opt-invy").addEventListener("change", e => { cfg.settings.invert_y = e.target.checked; });
-document.getElementById("opt-invry").addEventListener("change", e => { cfg.settings.invert_ry = e.target.checked; });
-document.getElementById("opt-invthr").addEventListener("change", e => { cfg.settings.invert_throttle = e.target.checked; });
+document.getElementById("opt-mode").addEventListener("change", e => { cfg.settings.output_mode = e.target.value; setDirty(true); });
+document.getElementById("opt-grab").addEventListener("change", e => { cfg.settings.grab = e.target.checked; setDirty(true); });
+document.getElementById("opt-cutoff").addEventListener("change", e => { cfg.settings.throttle_idle_cutoff = e.target.checked; setDirty(true); });
+document.getElementById("opt-smarthg").addEventListener("change", e => { cfg.settings.smart_high_g = e.target.checked; setDirty(true); });
+document.getElementById("opt-invy").addEventListener("change", e => { cfg.settings.invert_y = e.target.checked; setDirty(true); });
+document.getElementById("opt-invry").addEventListener("change", e => { cfg.settings.invert_ry = e.target.checked; setDirty(true); });
+document.getElementById("opt-invthr").addEventListener("change", e => { cfg.settings.invert_throttle = e.target.checked; setDirty(true); });
 document.getElementById("opt-dz").addEventListener("input", e => {
   cfg.settings.deadzone = parseFloat(e.target.value);
   document.getElementById("lbl-dz").textContent = Math.round(cfg.settings.deadzone * 100) + "%";
+  setDirty(true);
   drawCurve();
 });
 document.getElementById("opt-expo").addEventListener("input", e => {
   cfg.settings.expo = parseFloat(e.target.value);
   document.getElementById("lbl-expo").textContent = cfg.settings.expo.toFixed(2);
+  setDirty(true);
   drawCurve();
 });
 document.getElementById("opt-twist").addEventListener("input", e => {
   cfg.settings.twist_threshold = parseFloat(e.target.value);
   document.getElementById("lbl-twist").textContent = Math.round(cfg.settings.twist_threshold * 100) + "%";
+  setDirty(true);
 });
 document.getElementById("opt-tcenter").addEventListener("input", e => {
   cfg.settings.throttle_center = parseFloat(e.target.value);
   document.getElementById("lbl-tcenter").textContent = Math.round(cfg.settings.throttle_center * 100) + "%";
+  setDirty(true);
 });
 document.getElementById("opt-tdb").addEventListener("input", e => {
   cfg.settings.throttle_deadband = parseFloat(e.target.value);
   document.getElementById("lbl-tdb").textContent = Math.round(cfg.settings.throttle_deadband * 100) + "%";
+  setDirty(true);
 });
 
-function setViewMode(mode) {
+const VIEW_TABS = [
+  ["tab-stick", "stick"],
+  ["tab-throttle", "throttle"],
+  ["tab-both", "both"],
+  ["tab-hw", "hw"],
+];
+function setViewMode(mode, focusTab = false) {
+  activeView = mode;
   const wrap = document.getElementById("sheet-wrap");
   const st = document.getElementById("sheet-stick");
   const th = document.getElementById("sheet-throttle");
   const hwWrap = document.getElementById("hw-bench-wrap");
   const axisMon = document.getElementById("axis-monitor");
-  document.getElementById("tab-stick").classList.toggle("active", mode === "stick");
-  document.getElementById("tab-throttle").classList.toggle("active", mode === "throttle");
-  document.getElementById("tab-both").classList.toggle("active", mode === "both");
-  document.getElementById("tab-hw").classList.toggle("active", mode === "hw");
+  const tuningPanel = document.getElementById("tuning-panel");
+  const shiftBanner = document.getElementById("shift-banner");
+  const armBanner = document.getElementById("arm-banner");
+
+  for (const [id, m] of VIEW_TABS) {
+    const el = document.getElementById(id);
+    const on = m === mode;
+    el.setAttribute("aria-selected", on ? "true" : "false");
+    el.tabIndex = on ? 0 : -1;
+    if (on && focusTab) el.focus();
+  }
+
   const isHw = mode === "hw";
   document.querySelectorAll(".hotas-only").forEach(el => {
     el.style.display = isHw ? "none" : "";
@@ -1051,38 +1373,84 @@ function setViewMode(mode) {
   hwWrap.style.display = isHw ? "block" : "none";
   if (isHw) {
     axisMon.style.display = "none";
+    tuningPanel.style.display = "none";
+    shiftBanner.style.display = "none";
+    armBanner.style.display = "none";
     const frame = document.getElementById("hw-bench-frame");
     if (!frame.getAttribute("src")) {
       frame.setAttribute("src", frame.dataset.src);
     }
     return;
   }
+  tuningPanel.style.display = document.getElementById("btn-tuning").classList.contains("active") ? "grid" : "none";
+  axisMon.style.display = document.getElementById("btn-axes-mon").classList.contains("active") ? "flex" : "none";
+  shiftBanner.style.display = editLayer === "shift" ? "flex" : "none";
+  updateArmBanner();
   wrap.classList.toggle("both", mode === "both");
   st.style.display = (mode === "stick" || mode === "both") ? "block" : "none";
   th.style.display = (mode === "throttle" || mode === "both") ? "block" : "none";
 }
-document.getElementById("tab-stick").addEventListener("click", () => setViewMode("stick"));
-document.getElementById("tab-throttle").addEventListener("click", () => setViewMode("throttle"));
-document.getElementById("tab-both").addEventListener("click", () => setViewMode("both"));
-document.getElementById("tab-hw").addEventListener("click", () => setViewMode("hw"));
+
+VIEW_TABS.forEach(([id, mode], idx) => {
+  const el = document.getElementById(id);
+  el.addEventListener("click", () => setViewMode(mode));
+  el.addEventListener("keydown", (e) => {
+    let next = null;
+    if (e.key === "ArrowRight") next = VIEW_TABS[(idx + 1) % VIEW_TABS.length][1];
+    else if (e.key === "ArrowLeft") next = VIEW_TABS[(idx - 1 + VIEW_TABS.length) % VIEW_TABS.length][1];
+    else if (e.key === "Home") next = VIEW_TABS[0][1];
+    else if (e.key === "End") next = VIEW_TABS[VIEW_TABS.length - 1][1];
+    if (next) { e.preventDefault(); setViewMode(next, true); }
+  });
+});
+
 document.getElementById("btn-layer").addEventListener("click", () => {
   editLayer = editLayer === "normal" ? "shift" : "normal";
   const b = document.getElementById("btn-layer");
   b.textContent = editLayer === "shift" ? "Layer: SHIFT" : "Layer: Normal";
-  b.classList.toggle("active", editLayer === "shift");
+  b.classList.toggle("layer-shift", editLayer === "shift");
+  document.getElementById("shift-banner").style.display = (editLayer === "shift" && activeView !== "hw") ? "flex" : "none";
   renderAll();
 });
+document.getElementById("btn-tuning").addEventListener("click", () => {
+  const btn = document.getElementById("btn-tuning");
+  const show = !btn.classList.contains("active");
+  btn.classList.toggle("active", show);
+  document.getElementById("tuning-panel").style.display = show ? "grid" : "none";
+});
 document.getElementById("btn-axes-mon").addEventListener("click", () => {
-  const m = document.getElementById("axis-monitor");
-  const show = m.style.display === "none";
-  m.style.display = show ? "flex" : "none";
-  document.getElementById("btn-axes-mon").classList.toggle("active", show);
+  const btn = document.getElementById("btn-axes-mon");
+  const show = !btn.classList.contains("active");
+  btn.classList.toggle("active", show);
+  document.getElementById("axis-monitor").style.display = show ? "flex" : "none";
+});
+document.getElementById("btn-disarm").addEventListener("click", () => {
+  armedSlot = null;
+  document.querySelectorAll(".btn-badge.armed").forEach(b => b.classList.remove("armed"));
+  updateArmBanner();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && armedSlot) {
+    armedSlot = null;
+    document.querySelectorAll(".btn-badge.armed").forEach(b => b.classList.remove("armed"));
+    updateArmBanner();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    document.getElementById("btn-save").click();
+  }
 });
 
-document.getElementById("btn-save").addEventListener("click", async () => {
+function closeToolsPopover() {
+  const pop = document.getElementById("tools-menu");
+  if (pop && pop.matches(":popover-open")) pop.hidePopover();
+}
+
+async function saveCurrentConfig() {
   await fetch("/api/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(cfg) });
+  setDirty(false);
   showToast("Saved & Applied!");
-});
+}
+document.getElementById("btn-save").addEventListener("click", saveCurrentConfig);
 document.getElementById("btn-bridge").addEventListener("click", async () => {
   const res = await fetch("/api/bridge/toggle", { method: "POST" });
   const d = await res.json();
@@ -1090,19 +1458,36 @@ document.getElementById("btn-bridge").addEventListener("click", async () => {
   showToast(d.running ? "Bridge Started" : "Bridge Stopped");
 });
 document.getElementById("btn-pause").addEventListener("click", async () => {
+  closeToolsPopover();
   const res = await fetch("/api/pause", { method: "POST" });
   const d = await res.json();
   updatePauseBtn(d.paused);
-  showToast(d.paused ? "Virtual Pad Paused" : "Virtual Pad Resumed");
+  showToast(d.paused ? "Virtual Pad Paused" : "Virtual Pad Resumed", d.paused);
 });
 document.getElementById("btn-save-profile").addEventListener("click", async () => {
-  const name = prompt("Profile name (letters, numbers, - or _):", "ac8-custom");
+  closeToolsPopover();
+  const name = await showModal({
+    title: "Save Profile",
+    message: "Enter a profile name (letters, numbers, - or _):",
+    okLabel: "Save Profile",
+    inputDefault: "ac8-custom",
+  });
   if (!name) return;
   const res = await fetch("/api/profiles", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name, config: cfg }) });
-  if (res.ok) { await refreshProfiles(); showToast("Profile saved!"); }
+  if (res.ok) { await refreshProfiles(); showToast(`Profile "${name}" saved!`); }
+  else { showToast("Could not save profile", true); }
 });
 document.getElementById("btn-del-profile").addEventListener("click", async () => {
-  const name = prompt("Enter profile name to delete:");
+  closeToolsPopover();
+  const names = await refreshProfiles();
+  if (!names.length) { showToast("No saved profiles to delete", true); return; }
+  const name = await showModal({
+    title: "Delete Profile",
+    message: "Choose a saved profile to delete:",
+    okLabel: "Delete Profile",
+    danger: true,
+    selectOptions: names,
+  });
   if (!name) return;
   await fetch("/api/profiles/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
   await refreshProfiles(); showToast(`Deleted "${name}"`);
@@ -1111,16 +1496,20 @@ document.getElementById("profile-select").addEventListener("change", async e => 
   const name = e.target.value;
   if (!name) return;
   const res = await fetch("/api/profiles/load", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
-  if (res.ok) { cfg = await res.json(); renderAll(); showToast(`Loaded "${name}"`); }
+  if (res.ok) { cfg = await res.json(); setDirty(false); renderAll(); showToast(`Loaded "${name}"`); }
   e.target.value = "";
 });
 document.getElementById("btn-export").addEventListener("click", () => {
+  closeToolsPopover();
   const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "ac8-vkb-bindings.json"; a.click();
   URL.revokeObjectURL(a.href);
 });
-document.getElementById("btn-import").addEventListener("click", () => document.getElementById("import-file").click());
+document.getElementById("btn-import").addEventListener("click", () => {
+  closeToolsPopover();
+  document.getElementById("import-file").click();
+});
 document.getElementById("import-file").addEventListener("change", async e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -1129,12 +1518,14 @@ document.getElementById("import-file").addEventListener("change", async e => {
     if (!parsed.stick || !parsed.throttle) throw new Error("Missing stick/throttle keys");
     cfg = parsed;
     await fetch("/api/config", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(cfg) });
+    setDirty(false);
     renderAll(); showToast("Imported & Applied!");
-  } catch (err) { alert("Invalid config file: " + err.message); }
+  } catch (err) { showToast("Invalid config file: " + err.message, true); }
   e.target.value = "";
 });
-document.getElementById("btn-print").addEventListener("click", () => window.print());
+document.getElementById("btn-print").addEventListener("click", () => { closeToolsPopover(); window.print(); });
 document.getElementById("btn-steam").addEventListener("click", async () => {
+  closeToolsPopover();
   let cmd = '"/home/lrose/Dev/VKB FlightDeck/vkb-ac8-launch.sh" %command%';
   try {
     const res = await fetch("/api/meta");
@@ -1144,18 +1535,35 @@ document.getElementById("btn-steam").addEventListener("click", async () => {
     }
   } catch {}
   try { await navigator.clipboard.writeText(cmd); showToast("Copied Steam Launch Option!"); }
-  catch { prompt("Copy Steam Launch Option:", cmd); }
+  catch {
+    await showModal({ title: "Steam Launch Option", message: "Copy this into Steam Launch Options:", okLabel: "Done", inputDefault: cmd });
+  }
 });
-document.getElementById("btn-clear").addEventListener("click", () => {
-  if (!confirm("Clear all button and axis assignments? (Your current layout won't overwrite until Save & Apply)")) return;
+document.getElementById("btn-clear").addEventListener("click", async () => {
+  closeToolsPopover();
+  const ok = await showModal({
+    title: "Clear All Bindings",
+    message: "Clear all button and axis assignments? Your saved config stays untouched until you click Save & Apply.",
+    okLabel: "Clear All",
+    danger: true,
+  });
+  if (!ok) return;
   cfg.stick.buttons = {}; cfg.stick.axes = {}; cfg.stick.hat = "NONE";
   cfg.throttle.buttons = {}; cfg.throttle.axes = {}; cfg.throttle.hat = "NONE";
+  setDirty(true);
   renderAll();
 });
 document.getElementById("btn-reset").addEventListener("click", async () => {
-  if (!confirm("Reset all bindings to defaults? (Current config backed up as 'last-before-reset')")) return;
+  closeToolsPopover();
+  const ok = await showModal({
+    title: "Reset Defaults",
+    message: "Reset all bindings to defaults? Your current config is automatically backed up as 'last-before-reset'.",
+    okLabel: "Reset Defaults",
+    danger: true,
+  });
+  if (!ok) return;
   const res = await fetch("/api/reset", { method: "POST" });
-  cfg = await res.json(); renderAll(); refreshProfiles();
+  cfg = await res.json(); setDirty(false); renderAll(); refreshProfiles();
   showToast("Reset to defaults (backup saved)");
 });
 
@@ -1171,8 +1579,17 @@ setInterval(async () => {
       const pct = v => Math.round((v / 32767) * 100);
       const tpct = v => Math.round((v / 255) * 100);
       const btns = (x.buttons && x.buttons.length) ? x.buttons.join("+") : "none";
-      document.getElementById("xbox-readout").innerHTML =
-        `Out: <strong>LX:${pct(x.lx)}% LY:${pct(x.ly)}%</strong> | <strong>LT:${tpct(x.lt)}% RT:${tpct(x.rt)}%</strong> | Btns: <strong>${btns}</strong>`;
+      const ro = document.getElementById("xbox-readout");
+      ro.textContent = "";
+      const addPart = (lbl, val) => {
+        ro.append(lbl);
+        const s = document.createElement("strong");
+        s.textContent = val;
+        ro.appendChild(s);
+      };
+      addPart("Out: ", `LX:${pct(x.lx)}% LY:${pct(x.ly)}%`);
+      addPart(" | ", `LT:${tpct(x.lt)}% RT:${tpct(x.rt)}%`);
+      addPart(" | Btns: ", btns);
     }
 
     document.querySelectorAll(".pdf-select.held, .btn-badge.held").forEach(e => e.classList.remove("held"));
@@ -1208,14 +1625,40 @@ setInterval(async () => {
 
     if (data.axes_raw && document.getElementById("axis-monitor").style.display !== "none") {
       const grid = document.getElementById("axis-monitor-grid");
-      let html = "";
+      grid.textContent = "";
+      let count = 0;
       for (const side of ["stick", "throttle"]) {
         for (const [ax, info] of Object.entries(data.axes_raw[side] || {})) {
-          const pct = Math.round(((info.val - info.min) / Math.max(1, info.max - info.min)) * 100);
-          html += `<div style="background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 8px;"><strong>${side.toUpperCase()} ${ax}</strong>: ${info.val} <span style="color:var(--muted)">(${info.min}..${info.max}, ${pct}%)</span></div>`;
+          count += 1;
+          const pct = Math.max(0, Math.min(100, Math.round(((info.val - info.min) / Math.max(1, info.max - info.min)) * 100)));
+          const card = document.createElement("div");
+          card.className = "axis-card";
+          const top = document.createElement("div");
+          top.className = "axis-card-top";
+          const nameEl = document.createElement("strong");
+          nameEl.textContent = `${side.toUpperCase()} ${ax}`;
+          const valEl = document.createElement("span");
+          valEl.style.color = "var(--muted)";
+          valEl.textContent = `${info.val} (${pct}%)`;
+          top.append(nameEl, valEl);
+          const meter = document.createElement("div");
+          meter.className = "axis-meter";
+          const fill = document.createElement("div");
+          fill.className = "axis-meter-fill";
+          fill.style.width = `${pct}%`;
+          const mid = document.createElement("div");
+          mid.className = "axis-meter-mid";
+          meter.append(fill, mid);
+          card.append(top, meter);
+          grid.appendChild(card);
         }
       }
-      grid.innerHTML = html || "<span style='color:var(--muted)'>No axes detected yet</span>";
+      if (!count) {
+        const empty = document.createElement("span");
+        empty.style.color = "var(--muted)";
+        empty.textContent = "No axes detected yet";
+        grid.appendChild(empty);
+      }
     }
 
     if (data.ts && data.ts !== lastTs) {
@@ -1227,9 +1670,11 @@ setInterval(async () => {
         cfg.pdf_slots[armedSlot.side][armedSlot.slotId] = { type: "btn", btn: String(data.button) };
         if (pendingAction && pendingAction !== "NONE") getBtnMap(armedSlot.side)[String(data.button)] = pendingAction;
         const justArmed = armedSlot; armedSlot = null;
+        updateArmBanner();
+        setDirty(true);
         showToast(`Linked Btn ${data.button} to ${justArmed.slotId}`);
         renderAll();
-      } else if (!armedSlot && !document.getElementById("tab-both").classList.contains("active") && !document.getElementById("tab-hw").classList.contains("active")) {
+      } else if (!armedSlot && activeView !== "both" && activeView !== "hw") {
         if (data.device === "stick") setViewMode("stick");
         else if (data.device === "throttle") setViewMode("throttle");
       }
