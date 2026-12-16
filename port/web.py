@@ -40,6 +40,7 @@ from .config import Config, parse_block_mask
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink
 from .mock import MockLink
+from .nvram import inspect_nvram
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
 from .zconfig import parse_zconfig_ini, udev_rules_text
@@ -1132,6 +1133,35 @@ class WebState:
                 res["state"] = self._state_payload()
         return res
 
+    def inspect_nvram_req(self, body: dict) -> dict:
+        if body.get("data_b64"):
+            try:
+                blob = base64.b64decode(body["data_b64"], validate=True)
+            except Exception as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_b64", str(exc)) from exc
+        elif body.get("backup"):
+            p = _safe_child(self.backups_dir, body["backup"])
+            if not p.is_file():
+                raise ApiError(HTTPStatus.NOT_FOUND, "missing_backup",
+                               f"no such backup {body['backup']!r}")
+            blob = p.read_bytes()
+        else:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "missing_payload",
+                           "provide backup filename or data_b64")
+        ng = _parse_bool(body.get("ng", self.ng), name="ng")
+        key_hex = (body.get("rc4_key") or "").strip().replace(" ", "")
+        rc4_key: bytes | None = None
+        if key_hex:
+            try:
+                rc4_key = bytes.fromhex(key_hex)
+            except ValueError as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_key",
+                               f"invalid RC4 hex key: {exc}") from exc
+        try:
+            return inspect_nvram(blob, ng=ng, rc4_key=rc4_key)
+        except Exception as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "inspect_error", str(exc)) from exc
+
 
 def send_bytes(handler: BaseHTTPRequestHandler, status: int, content_type: str,
                data: bytes, extra_headers: dict[str, str] | None = None) -> None:
@@ -1271,6 +1301,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/captures/analyse": state.analyse_capture_req,
         "/monitor": state.monitor,
         "/zconfig/parse": state.parse_zconfig,
+        "/nvram/inspect": state.inspect_nvram_req,
     }
     fn = routes.get(sub)
     if fn is None:

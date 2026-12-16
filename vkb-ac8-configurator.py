@@ -1007,7 +1007,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="tab-aux" type="button" role="tab" aria-selected="false" tabindex="-1">Pedals / Aux</button>
       <button id="tab-both" type="button" role="tab" aria-selected="false" tabindex="-1">Side-by-Side</button>
       <button id="tab-hw" type="button" role="tab" aria-selected="false" tabindex="-1"
-              title="USB HID protocol bench (scan, backup/diff/restore, section masks, capture analyser)">Hardware Bench</button>
+              title="USB HID protocol bench [Experimental]: scan, backup/diff, NVRAM inspector, and experimental flash writes/masks/short commands">Hardware Bench [Experimental]</button>
     </div>
 
     <div class="actions">

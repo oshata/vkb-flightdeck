@@ -1,0 +1,57 @@
+# VKB Phase 2 NVRAM & `.cfg` Profile Layout Notes (Static RE)
+
+> Extracted from Ghidra decompilation of `VKBDevCfg-C.exe` v0.93.89 (`decompiled/*.c`).
+>
+> **Experimental Status:** Frame layouts, RC4 key handling, block sizes, and table base offsets below are Grade **A/B** from disassembly, while the exact inner struct fields of the Next-Gen tables (`+0x6c0`, `+0x800`, `+0x9e0`) remain Grade **C (Experimental)** until validated against a real controller backup dump. All flash write, restore, partial mask, and short-command operations remain gated behind `[Experimental]` warnings and explicit confirmation dialogs.
+
+## 1. Classic vs. Next-Gen (NG) Split (`DAT_00f081a3`)
+
+- **Classic NVRAM (`DAT_00f081a3 == 0`):**
+  - Parameter size is driven by `DAT_00f08dd4` (commonly `0x400` = 1024 B fallback in `ShortCMD_X` @ `0x4117xx` when `DAT_00f081a4 == 0`), stored around in-memory base `0xf08de8`.
+  - Reads (`sub_411e40.c`) and writes (`sub_41015c.c`) run in-place XOR encryption (`FUN_004e9a58`, logged as `"SYS_Encode"`) when `DAT_00f0897b != 0`, keyed by a 16-byte (`0x10`) CPUID-derived buffer `DAT_00f08b5e` populated by `ReadCPUID_N_times` (which requests `0x78` = 120 bytes via Engine B and checks CRC-32 via `FUN_004e9468`).
+- **Next-Gen NVRAM (`DAT_00f081a3 != 0` — Gladiator EVO / STECS / GNX / BlackBox Mk3):**
+  - `sub_41015c.c` explicitly clears `DAT_00f0897b = 0` — **profile blocks are NOT RC4-encrypted** on NG controllers.
+
+## 2. Cryptographic Routine (`sub_4e9a58.c`)
+
+`FUN_004e9a58(byte *buf, int len)` is standard **RC4**:
+1. Calls `FUN_004e99e8` (KSA over `local_108[256]` using the `DAT_00f08b5e` CPUID key).
+2. Loops `i = 1..255 mod 256`, `j = (j + S[i]) mod 256`, swaps `S[i], S[j]`, and XORs `*buf++ ^= S[(S[i] + S[j]) & 0xff]`.
+
+## 3. Next-Gen Two-Block Transfer Map (`sub_41015c.c`, `ShortCMD_X.c`, `btnWriteParamClick.c`)
+
+When reading or writing on Next-Gen hardware:
+1. **Block 0 (`PAR` / Global Parameters):**
+   - Device transfer address: `0x0000`
+   - Size: `DAT_00f08dd4` (commonly `0x0C00` = 3072 B, requested in `ShortCMD_X.c` line 178)
+   - Staging buffer in EXE: `0xf09de8` (`0xf08db8` pointer)
+   - Write skipped if mask bit `0x20` is set in `param_2`.
+2. **Block 1+ (`PROFILE` slot `N`):**
+   - Device transfer address: `N * 0x0C00 + DAT_00f08dd4` (`sub_41015c.c` line 182; `ShortCMD_X.c` line 183)
+   - Size: fixed **`0x0C00` (3072 bytes)** per profile slot
+   - Staging buffer in EXE: **`0xf0c5e8`** (`local_70 = DAT_00f08dd4 + 0xc00` in `btnWriteParamClick.c`)
+   - Write skipped if mask bit `0x10` is set in `param_2`.
+
+### Verified Sub-Tables Inside Each `0xC00` Next-Gen Profile Block (`ShortCMD_X.c` lines 257–266, `btnWriteParamClick.c` lines 191–201)
+
+| Relative Offset | Absolute VA | Byte Size | Notes / Destination | Confidence |
+| --- | --- | --- | --- | --- |
+| `+0x00C` | `0xf0c5f4` | `1` | Profile flags byte; bit `0` sets `DAT_00f08998` | **A** |
+| `+0x6C0..+0x7BF` | `0xf0cca8` | `0x100` (256 B) | Copied via `DAT_00f08ddc = 0x100` ↔ `0xf0f648` | **A** (layout) / **C** (fields) |
+| `+0x800..+0x97F` | `0xf0cde8` | `0x180` (384 B) | Copied via `DAT_00f08dd6 = 0x180` ↔ `0xf0f2e8` | **A** (layout) / **C** (fields) |
+| `+0x9E0..+0xBBF` | `0xf0cfc8` | `0x1E0` (480 B) | Copied via `DAT_00f08dda = 0x1e0` ↔ `0xf0f468` | **A** (layout) / **C** (fields) |
+
+## 4. Classic Layout Highlights (`ShortCMD_X.c` lines 218–244)
+
+| Relative Offset | Absolute VA | Notes | Confidence |
+| --- | --- | --- | --- |
+| `+0x002` | `0xf08dea` | Compatibility / device profile signature byte (`DAT_00f08194`) | **A** |
+| `+0x00B` | `0xf08df3` | Classic profile flags byte (bit `0` checked after read) | **A** |
+| `+0x00E` | `0xf08df6` | Extended flags byte (`(val & 0xc0) != 0` → `DAT_00f08998`) | **A** |
+| `+0x010` | `0xf08df8` | Mode byte (`bit 7` selects `'t'` vs `'g'` in `DAT_00f081de`) | **A** |
+| `+0x01D` | `0xf08e05` | Active profile byte (`DAT_00dab43c`) | **A** |
+| `+0x330..+0x3AF` | `0xf09118` | **8 × 16-byte axis descriptor records** (`byte[+2] & 0x1F` = sensor/source code) | **A** |
+
+## 5. Live LED Test Command (`Test_Leds_Packet_Setup.c` @ `0x423a98`)
+
+Up to `12` LED entries (`0x4d78 + i*6` for Classic, `0x4f58 + i*6` for NG) are packed into 4-byte wire slots `[led_id & 0x7f, ...]` whenever `(entry[3] & 0x10) != 0`, and dispatched via `ProfileIDChange()`.

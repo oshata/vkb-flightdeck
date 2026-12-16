@@ -43,6 +43,7 @@ from .crc import crc32_image
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink
 from .mock import MockLink
+from .nvram import inspect_nvram
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
 
@@ -306,6 +307,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="directory for tap/imported .jsonl captures")
     sp.add_argument("--backups-dir", default="backups",
                     help="directory for saved .bin backups and manifests")
+
+    sp = sub.add_parser("inspect-nvram",
+                        help="[Experimental] read-only Phase 2 NVRAM / .cfg layout inspector")
+    sp.add_argument("file", help="binary dump (.bin / .cfg) to inspect")
+    sp.add_argument("--rc4-key", dest="rc4_key", default=None,
+                    help="optional hex RC4 key for Classic encrypted NVRAM")
+    sp.add_argument("--json", action="store_true",
+                    help="print full inspection payload as JSON")
     return ap
 
 
@@ -920,11 +929,32 @@ def cmd_ui(a: argparse.Namespace, cfg: Config) -> int:
     )
 
 
+def cmd_inspect_nvram(a: argparse.Namespace, cfg: Config) -> int:
+    """[Experimental] Inspect static Phase 2 NVRAM / .cfg layout headers."""
+    with open(a.file, "rb") as fh:
+        blob = fh.read()
+    key = bytes.fromhex(a.rc4_key.replace(" ", "")) if a.rc4_key else None
+    res = inspect_nvram(blob, ng=bool(getattr(a, "ng", False)), rc4_key=key)
+    if a.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"experimental : {res['experimental']}")
+        print(f"layout       : {res['layout']} ({res['size']} B)")
+        print(f"sha256       : {res['sha256']}  crc32: {res['crc32']}")
+        if res["flags"]:
+            print(f"flags        : {res['flags']}")
+        for reg in res["regions"]:
+            print(f"region       : {reg['name']} @{reg['rel_offset']} ({reg['size']} B, nonzero={reg['nonzero']})")
+        for ax in res["axes_classic"]:
+            print(f"axis[{ax['index']}]      : @{ax['offset']} sensor_type={ax['sensor_type']}")
+    return 0
+
+
 HANDLERS = {"scan": cmd_scan, "sections": cmd_sections, "mask": cmd_mask,
             "partial": cmd_partial, "read": cmd_read, "write": cmd_write,
             "short": cmd_short, "analyse": cmd_analyse, "monitor": cmd_monitor,
             "backup": cmd_backup, "restore": cmd_restore, "diff": cmd_diff,
-            "ui": cmd_ui}
+            "ui": cmd_ui, "inspect-nvram": cmd_inspect_nvram}
 
 
 def main(argv: list[str] | None = None) -> int:

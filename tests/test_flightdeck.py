@@ -257,6 +257,41 @@ class UnifiedFlightDeckTests(unittest.TestCase):
                 },
             })
 
+    def test_nvram_endpoint_and_experimental_labels(self):
+        status, html_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        self.assertIn("Hardware Bench [Experimental]", html_bytes.decode("utf-8"))
+
+        status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")
+        self.assertEqual(status, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        for label in (
+            "Hardware (hidapi) [Experimental]",
+            "Restore [Experimental]",
+            "Send Partial Mask [Experimental]",
+            "Write Block [Experimental]",
+            "Send Short Cmd [Experimental]",
+            "Inspect NVRAM [Experimental]",
+            'id="btn-nvram-inspect"',
+        ):
+            self.assertIn(label, hw_html)
+
+        blob = bytearray(0xC00)
+        blob[0x00C] = 0x01
+        blob[0x6C0] = 0x55
+        blob[0x800] = 0xAA
+        blob[0x9E0] = 0x77
+        status, res = self._req("/api/hw/nvram/inspect", "POST", {
+            "data_b64": base64.b64encode(bytes(blob)).decode("ascii"),
+            "ng": True,
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(res["experimental"])
+        self.assertEqual(res["layout"], "nextgen_profile_3072")
+        self.assertTrue(res["flags"]["bit0_active"])
+        self.assertEqual([r["rel_offset"] for r in res["regions"]], ["0x6c0", "0x800", "0x9e0"])
+        self.assertEqual([r["nonzero"] for r in res["regions"]], [1, 1, 1])
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -495,6 +530,45 @@ class HotasBridgeModeTests(unittest.TestCase):
         rules = udev_rules_text()
         self.assertIn("231d", rules)
         self.assertIn("007e", rules)
+
+    def test_nvram_rc4_and_inspect_classic_and_ng(self):
+        from port.nvram import inspect_nvram, rc4_crypt
+
+        ct = rc4_crypt(b"Plaintext", b"Key")
+        self.assertEqual(ct.hex().upper(), "BBF316E8D940AF0AD3")
+        self.assertEqual(rc4_crypt(ct, b"Key"), b"Plaintext")
+
+        classic = bytearray(0x400)
+        classic[0x002] = 0x42
+        classic[0x00B] = 0x03
+        classic[0x01D] = 0x02
+        classic[0x330 + 2] = 0x07
+        enc = rc4_crypt(bytes(classic), b"CPUIDKEY12345678")
+        dec = inspect_nvram(enc, ng=False, rc4_key=b"CPUIDKEY12345678")
+        self.assertTrue(dec["experimental"])
+        self.assertTrue(dec["rc4_applied"])
+        self.assertEqual(dec["layout"], "classic_1024")
+        self.assertEqual(dec["flags"]["compat_sig_0x002"], 0x42)
+        self.assertEqual(dec["flags"]["active_profile_0x01d"], 2)
+        self.assertEqual(len(dec["axes_classic"]), 8)
+        self.assertEqual(dec["axes_classic"][0]["sensor_type"], 7)
+
+    def test_cli_inspect_nvram_subcommand(self):
+        import contextlib, io, tempfile
+        from port.cli import main as cli_main
+
+        blob = bytearray(0xC00)
+        blob[0x6C0] = 0x11
+        with tempfile.NamedTemporaryFile(suffix=".bin") as tf:
+            tf.write(blob)
+            tf.flush()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(["--ng", "inspect-nvram", tf.name, "--json"])
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out["layout"], "nextgen_profile_3072")
+            self.assertEqual(out["regions"][0]["nonzero"], 1)
 
 
 if __name__ == "__main__":
