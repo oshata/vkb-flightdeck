@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import evdev
@@ -33,6 +34,15 @@ BTN_BASE = ecodes.BTN_JOYSTICK
 BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if BIN_DIR not in sys.path:
     sys.path.insert(0, BIN_DIR)
+
+
+def _data_dir():
+    if os.environ.get("APPIMAGE") or not os.access(BIN_DIR, os.W_OK):
+        return os.path.join(
+            os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
+            "vkb-flightdeck",
+        )
+    return BIN_DIR
 
 from port.config import Config as HwConfig
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
@@ -935,9 +945,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <div class="menu-sep"></div>
-        <div class="menu-heading">Reset</div>
+        <div class="menu-heading">Reset &amp; App</div>
         <button id="btn-clear" type="button" class="menu-item danger-text" role="menuitem">Clear All Bindings…</button>
         <button id="btn-reset" type="button" class="menu-item danger-text" role="menuitem">Reset Defaults…</button>
+        <button id="btn-quit" type="button" class="menu-item danger-text" role="menuitem">Quit FlightDeck</button>
       </div>
       <input id="import-file" type="file" accept=".json,application/json" style="display:none;" />
       <button id="btn-save" type="button" class="primary" title="Save &amp; Apply (Ctrl+S)">
@@ -2605,6 +2616,16 @@ document.getElementById("btn-reset").addEventListener("click", async () => {
   cfg = await res.json(); setDirty(false); renderAll(); refreshProfiles();
   showToast("Reset to defaults (backup saved)");
 });
+document.getElementById("btn-quit").addEventListener("click", async () => {
+  closeToolsPopover();
+  try {
+    await fetch("/api/quit", { method: "POST" });
+    showToast("FlightDeck stopped — you can close this window.");
+    setTimeout(() => window.close(), 250);
+  } catch {
+    showToast("Could not stop server", true);
+  }
+});
 
 setInterval(async () => {
   try {
@@ -2779,7 +2800,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/diagrams":
             self._json(200, load_diagram_boxes())
         elif path == "/api/meta":
-            self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%'})
+            appimage = os.environ.get("APPIMAGE")
+            if appimage:
+                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True})
+            else:
+                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False})
         elif path == "/api/config":
             self._json(200, load_config())
         elif path == "/api/profiles":
@@ -2849,6 +2874,10 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             save_config(DEFAULT_CONFIG)
             self._json(200, DEFAULT_CONFIG)
+        elif path == "/api/quit":
+            srv = self.server
+            self._json(200, {"quitting": True})
+            threading.Thread(target=lambda: (time.sleep(0.15), srv.shutdown()), daemon=True).start()
         elif hw_handle_post(self, self.server.hw_state, prefix="/api/hw"):
             return
         else:
@@ -2885,25 +2914,49 @@ def open_app_window(url):
     webbrowser.open(url)
 
 
+def _is_already_running(host, port):
+    if not port:
+        return False
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"http://{host}:{port}/api/meta", timeout=0.5) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="VKB FlightDeck unified configurator & hardware protocol bench."
     )
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1)")
-    ap.add_argument("--port", type=int, default=0, help="TCP port (default 0 = ephemeral)")
+    ap.add_argument("--port", type=int, default=47892, help="TCP port (default 47892; 0 = ephemeral)")
     ap.add_argument("--no-open", action="store_true", help="do not launch browser/app window")
     ap.add_argument("--hw-mode", choices=("mock", "hardware", "replay"), default="mock",
                     help="initial mode for the Hardware Bench tab (default mock)")
     args = ap.parse_args(argv)
 
+    if args.port != 0 and _is_already_running(args.host, args.port):
+        url = f"http://{args.host}:{args.port}/"
+        print(f"VKB FlightDeck already running at {url}")
+        if not args.no_open:
+            open_app_window(url)
+        return 0
+
     threading.Thread(target=telemetry_listener, daemon=True).start()
     threading.Thread(target=input_listener, daemon=True).start()
+
+    data_dir = _data_dir()
+    caps_dir = os.path.join(data_dir, "captures")
+    baks_dir = os.path.join(data_dir, "backups")
+    os.makedirs(caps_dir, exist_ok=True)
+    os.makedirs(baks_dir, exist_ok=True)
 
     hw_state = HwWebState(
         HwConfig(),
         mode=args.hw_mode,
-        captures_dir=os.path.join(BIN_DIR, "captures"),
-        backups_dir=os.path.join(BIN_DIR, "backups"),
+        captures_dir=caps_dir,
+        backups_dir=baks_dir,
     )
     server = create_server(args.host, args.port, hw_state=hw_state)
     port = server.server_address[1]
@@ -2918,7 +2971,10 @@ def main(argv=None):
 
     signal.signal(signal.SIGINT, handle_sig)
     signal.signal(signal.SIGTERM, handle_sig)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
 
 
 if __name__ == "__main__":

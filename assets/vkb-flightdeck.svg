@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111a2b"/>
+      <stop offset="100%" stop-color="#0a0f18"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="url(#bg)" stroke="#26354d" stroke-width="6"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#1e293b" stroke-width="4"/>
+  <circle cx="128" cy="128" r="64" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="28 16"/>
+  <line x1="128" y1="28" x2="128" y2="56" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="128" y1="200" x2="128" y2="228" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="28" y1="128" x2="56" y2="128" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="200" y1="128" x2="228" y2="128" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+  <path d="M128 64 L168 158 L128 140 L88 158 Z" fill="url(#wing)" stroke="#e0f2fe" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="128" cy="128" r="10" fill="#fde047"/>
+</svg>

@@ -18,6 +18,24 @@ Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-
 
 ## Quick Start
 
+### Option A: Double-Click AppImage (Bazzite / KDE / Gear Lever)
+
+Build the portable single-file AppImage (requires `python3-evdev` on the host, pre-installed on Bazzite):
+
+```bash
+bash scripts/build-appimage.sh
+# Outputs: dist/VKB-FlightDeck-x86_64.AppImage
+```
+
+- Double-click `dist/VKB-FlightDeck-x86_64.AppImage` or add it to **Gear Lever** for menu integration & icon.
+- Re-clicking opens/reuses the single running instance (`127.0.0.1:47892`); use **Tools → Quit FlightDeck** to stop it cleanly.
+- Steam Launch Options inside the AppImage work via `--steam-launch` (click **Tools → Copy Steam Launch Option** in FlightDeck):
+  ```bash
+  "/path/to/VKB-FlightDeck-x86_64.AppImage" --steam-launch %command%
+  ```
+
+### Option B: Run Directly From Source
+
 ```bash
 # 1. Launch the unified VKB FlightDeck app (HOTAS Configurator + Hardware Bench tab)
 python3 vkb-ac8-configurator.py
@@ -28,7 +46,7 @@ python3 -m port --help
 python3 -m port --mock --ng --force-keys mask --on Curves --on Buttons
 ```
 
-For Steam auto-launch, set your game's **Launch Options** to:
+For Steam auto-launch from source, set your game's **Launch Options** to:
 ```bash
 "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-launch.sh" %command%
 ```
@@ -42,7 +60,7 @@ bash "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-install-service.sh"
 ## Offline Tests & Layout
 
 ```bash
-python3 -m unittest discover -s tests -q   # 106 cases (protocol, CLI, capture, web UI, FlightDeck)
+python3 -m unittest discover -s tests -q   # 107 cases (protocol, CLI, capture, web UI, FlightDeck)
 ```
 
 | Path | What it is |
@@ -53,6 +71,7 @@ python3 -m unittest discover -s tests -q   # 106 cases (protocol, CLI, capture, 
 | `port/` | Stdlib-only VKBDevCfg HID transport (`block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`) |
 | `docs/protocol_spec.md`, `docs/capture_checklist.md` | Reverse-engineered VKBDevCfg protocol spec (A/B/C graded) and hardware capture guide |
 | `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts & tooling from `VKBDevCfg-C.exe` v0.93.89 |
-| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 7 FlightDeck & bridge tests |
+| `scripts/build-appimage.sh`, `assets/` | AppImage packager (`dist/VKB-FlightDeck-x86_64.AppImage`) & FlightDeck icons |
+| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 8 FlightDeck & bridge tests |
 
 Both `VKBDevCfg-C_v0.93.89/VKBDevCfg-C.exe` (proprietary Windows binary) and `disasm/text.asm` (166 MB `objdump`) are intentionally excluded via `.gitignore`.

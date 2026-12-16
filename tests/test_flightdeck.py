@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -103,7 +104,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for ctrl_id in (
             'id="tab-aux"', 'id="sheet-aux"', 'id="stecs-ext-deck"', 'id="unconfirmed-banner"',
             'id="opt-stick-model"', 'id="opt-throttle-model"', 'id="opt-aux-model"',
-            'id="opt-invrud"',
+            'id="opt-invrud"', 'id="btn-quit"',
         ):
             self.assertIn(ctrl_id, html)
         self.assertIn('<option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>', html)
@@ -139,6 +140,25 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         status, meta = self._req("/api/meta")
         self.assertEqual(status, 200)
         self.assertIn("vkb-ac8-launch.sh", meta["launch_cmd"])
+        self.assertIn("appimage", meta)
+        self.assertFalse(meta["appimage"])
+
+    def test_data_dir_uses_xdg_when_appimage_set(self):
+        old_app = os.environ.get("APPIMAGE")
+        old_xdg = os.environ.get("XDG_DATA_HOME")
+        try:
+            os.environ["APPIMAGE"] = "/tmp/VKB-FlightDeck-x86_64.AppImage"
+            os.environ["XDG_DATA_HOME"] = "/tmp/fd-xdg-test"
+            self.assertEqual(self.cfg_mod._data_dir(), "/tmp/fd-xdg-test/vkb-flightdeck")
+        finally:
+            if old_app is None:
+                os.environ.pop("APPIMAGE", None)
+            else:
+                os.environ["APPIMAGE"] = old_app
+            if old_xdg is None:
+                os.environ.pop("XDG_DATA_HOME", None)
+            else:
+                os.environ["XDG_DATA_HOME"] = old_xdg
 
     def test_embedded_hardware_bench_html_and_prefix_api(self):
         status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")

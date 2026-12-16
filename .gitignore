@@ -12,3 +12,5 @@ disasm/
 VKBDevCfg-C_v0.93.89/*.exe
 .DS_Store
 *.log
+dist/
+*.AppImage
