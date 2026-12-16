@@ -60,6 +60,7 @@ PAUSE_PATH = os.path.join(CONFIG_DIR, "paused")
 TELEMETRY_ADDR = ("127.0.0.1", 47891)
 
 DEFAULT_SETTINGS = {
+    "game": "ac8",
     "output_mode": "xbox",
     "grab": False,
     "deadzone": 0.04,
@@ -659,7 +660,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .pdf-select:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); z-index: 10; }
   .pdf-select.assigned { background: #0d2b45; border-color: #38bdf8; color: #e0f2fe; }
   .pdf-select.kb { background: #2b1847; border-color: #a855f7; color: #f3e8ff; }
+  .pdf-select.inactive-mode { background: #261b0c; border: 1px dashed #fbbf24; color: #fde68a; }
   .pdf-select.held { background: #facc15 !important; border-color: #f59e0b !important; color: #1c1100 !important; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.65); z-index: 20; }
+  .xbox-only-ctrl { transition: opacity 0.15s ease; }
+  .xbox-only-ctrl.mode-inactive { opacity: 0.42; }
+  .mode-hint { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
   .btn-badge {
     position: absolute; font-size: clamp(8px, 0.78vw, 10px); font-weight: 700;
     color: #94a3b8; background: #131c2e;
@@ -784,8 +789,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   <div id="tuning-panel" class="tuning-grid hotas-only">
     <div class="panel-card">
-      <div class="panel-title"><span>Output &amp; Flight Assists</span></div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="panel-title">
+        <span>Output &amp; Game Profile</span>
+        <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">Game
+          <select id="opt-game" class="bar-sel" style="margin-left:6px;">
+            <option value="ac8">Ace Combat 7 / 8</option>
+            <option value="pw">Project Wingman</option>
+            <option value="sws">Star Wars: Squadrons</option>
+            <option value="generic">Generic Flight Sim (DCS / Elite / MSFS)</option>
+          </select>
+        </label>
         <label style="font-size:12px;font-weight:600;color:var(--muted);">Mode
           <select id="opt-mode" class="bar-sel" style="margin-left:6px;">
             <option value="xbox">Xbox 360 + Keyboard (Recommended)</option>
@@ -794,19 +810,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </label>
       </div>
       <div class="toggle-chips">
-        <label title="Hide raw VKB devices from Steam/Proton so AC8 only sees the clean virtual pad">
+        <label title="Hide raw VKB devices from Steam/Proton so games only see the clean virtual pad">
           <input type="checkbox" id="opt-grab" /> Grab Raw VKB
         </label>
-        <label title="Keep LT=0 when throttle is at 0%-4% idle">
+        <label class="xbox-only-ctrl" title="Xbox-only: keep LT=0 when throttle is at 0%-4% idle">
           <input type="checkbox" id="opt-cutoff" /> Menu-Safe 0%
         </label>
-        <label title="Auto-engage High-G Turn (LT+RT) when pulling Pitch >85% while throttling/braking">
+        <label class="xbox-only-ctrl" title="Xbox-only: auto-engage High-G Turn (LT+RT) when pulling Pitch >85% while throttling/braking">
           <input type="checkbox" id="opt-smarthg" /> Smart High-G
         </label>
         <label><input type="checkbox" id="opt-invy" /> Inv Pitch</label>
-        <label><input type="checkbox" id="opt-invry" /> Inv CamY</label>
+        <label class="xbox-only-ctrl" title="Xbox-only: invert right-stick camera Y axis"><input type="checkbox" id="opt-invry" /> Inv CamY</label>
         <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
       </div>
+      <div id="mode-hint" class="mode-hint"></div>
     </div>
 
     <div class="panel-card">
@@ -823,9 +840,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="sliders-grid">
           <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.15" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
           <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="1.0" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
-          <label class="slider-row"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
-          <label class="slider-row"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
-          <label class="slider-row"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: digital LB/RB yaw threshold on stick twist"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: throttle midpoint dividing LT brake and RT thrust"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: neutral throttle deadband around center"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
         </div>
       </div>
     </div>
@@ -863,27 +880,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
 
 <script>
-const BUTTON_ACTIONS = [
-  ["NONE", "— Unassigned —"],
-  ["SHIFT", "★ Shift Layer Modifier (Hold)"],
-  ["A", "Machine Gun (Xbox A)"],
-  ["B", "Fire Missile / Sp.Wpn (Xbox B)"],
-  ["X", "Switch Special Weapon (Xbox X)"],
-  ["Y", "Switch Target (Xbox Y)"],
-  ["LB", "Yaw Left (Xbox LB)"],
-  ["RB", "Yaw Right (Xbox RB)"],
-  ["HIGH_G", "High-G Turn (LT + RT)"],
-  ["FLARES", "Flares (L3 + R3)"],
-  ["LT", "Airbrake (Xbox LT)"],
-  ["RT", "Accelerate (Xbox RT)"],
-  ["R3", "Change View (Xbox R3)"],
-  ["L3", "Left Stick Click (Xbox L3)"],
-  ["BACK", "Map / Radar (Xbox Back)"],
-  ["START", "Pause Menu (Xbox Start)"],
-  ["DPAD_UP", "Wingman Up (D-Pad Up)"],
-  ["DPAD_DOWN", "Wingman Down (D-Pad Down)"],
-  ["DPAD_LEFT", "Wingman Left (D-Pad Left)"],
-  ["DPAD_RIGHT", "Wingman Right (D-Pad Right)"],
+const TM_BTN_NUMS = {
+  A: 1, B: 2, X: 3, Y: 4, LB: 5, RB: 6,
+  BACK: 7, START: 8, L3: 9, R3: 10, FLARES: 11, HIGH_G: 12,
+};
+const XBOX_ONLY_ACTIONS = new Set(["LT", "RT"]);
+const XBOX_ONLY_AXES = new Set(["RX", "RY"]);
+
+const ACTION_ORDER = [
+  "A", "B", "X", "Y", "LB", "RB", "HIGH_G", "FLARES",
+  "LT", "RT", "R3", "L3", "BACK", "START",
+  "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
+];
+
+const XBOX_HINTS = {
+  A: "Xbox A", B: "Xbox B", X: "Xbox X", Y: "Xbox Y",
+  LB: "Xbox LB", RB: "Xbox RB", HIGH_G: "LT + RT", FLARES: "L3 + R3",
+  LT: "Xbox LT", RT: "Xbox RT", R3: "Xbox R3", L3: "Xbox L3",
+  BACK: "Xbox Back", START: "Xbox Start",
+  DPAD_UP: "D-Pad Up", DPAD_DOWN: "D-Pad Down", DPAD_LEFT: "D-Pad Left", DPAD_RIGHT: "D-Pad Right",
+};
+
+const KB_ACTIONS = [
   ["KB_ENTER", "Key: Enter (Menu OK)"],
   ["KB_ESC", "Key: Esc (Menu Back)"],
   ["KB_SPACE", "Key: Space"],
@@ -898,26 +916,185 @@ const BUTTON_ACTIONS = [
   ["KB_C", "Key: C"],
 ];
 
-const AXIS_OPTIONS = [
-  ["NONE", "— Unassigned —"],
-  ["LX", "Roll (Left Stick X)"],
-  ["LY", "Pitch (Left Stick Y)"],
-  ["TWIST_YAW", "Yaw (Twist)"],
-  ["THROTTLE", "Throttle (RT / LT Split)"],
-  ["RX", "Camera X (Right Stick X)"],
-  ["RY", "Camera Y (Right Stick Y)"],
-];
+const GAMES = {
+  ac8: {
+    name: "Ace Combat 7 / 8",
+    recommended_mode: "xbox",
+    labels: {
+      A: "Machine Gun", B: "Fire Missile / Sp.Wpn", X: "Switch Sp.Wpn", Y: "Switch Target",
+      LB: "Yaw Left", RB: "Yaw Right", HIGH_G: "High-G Turn", FLARES: "Flares",
+      LT: "Airbrake", RT: "Accelerate", R3: "Change View", L3: "Left Stick Click",
+      BACK: "Map / Radar", START: "Pause Menu",
+      DPAD_UP: "Wingman / Radio Up", DPAD_DOWN: "Wingman / Radio Down",
+      DPAD_LEFT: "Wingman / Radio Left", DPAD_RIGHT: "Wingman / Radio Right",
+    },
+    checklist: [
+      ["Gun", ["A"]], ["Missile", ["B"]], ["Sp.Wpn", ["X"]], ["Target", ["Y"]],
+      ["Yaw", ["LB", "RB", "TWIST_YAW"]], ["High-G", ["HIGH_G"]],
+      ["Flares", ["FLARES"]], ["D-Pad", ["DPAD"]],
+    ],
+    preset: {
+      output_mode: "xbox",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "7": "LB", "8": "RB", "9": "BACK", "10": "START", "13": "HIGH_G", "14": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RX": "RX", "ABS_RY": "RY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "B", "2": "X", "3": "Y", "4": "LB", "5": "RB", "6": "R3", "7": "BACK", "8": "START", "9": "A", "10": "B", "11": "HIGH_G", "12": "HIGH_G", "13": "FLARES", "14": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE", "ABS_RX": "RX", "ABS_RY": "RY" },
+        hat: "DPAD",
+      },
+    },
+  },
+  pw: {
+    name: "Project Wingman",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Primary Gun", B: "Fire Weapon", X: "Cycle Weapon", Y: "Target Nearest / Next",
+      LB: "Yaw Left", RB: "Yaw Right", HIGH_G: "AOA Limiter / Drift", FLARES: "Countermeasures",
+      LT: "Decelerate (Xbox)", RT: "Afterburner (Xbox)", R3: "Change Camera", L3: "Cockpit / Look",
+      BACK: "Tactical Map", START: "Pause Menu",
+      DPAD_UP: "Hat Up", DPAD_DOWN: "Hat Down", DPAD_LEFT: "Hat Left", DPAD_RIGHT: "Hat Right",
+    },
+    checklist: [
+      ["Gun", ["A"]], ["Weapon", ["B"]], ["Cycle", ["X"]], ["Target", ["Y"]],
+      ["Yaw", ["LB", "RB", "TWIST_YAW"]], ["AOA", ["HIGH_G"]],
+      ["Flares", ["FLARES"]], ["Throttle", ["THROTTLE"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  sws: {
+    name: "Star Wars: Squadrons",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Primary Lasers", B: "Left Auxiliary", X: "Right Auxiliary", Y: "Cycle Targets",
+      LB: "Shields / Shunt Left", RB: "Shields / Shunt Right", HIGH_G: "Drift / Boost", FLARES: "Countermeasures",
+      LT: "Throttle Down (Xbox)", RT: "Throttle Up (Xbox)", R3: "Target Ahead", L3: "Free Look",
+      BACK: "Ping / Comms", START: "Pause Menu",
+      DPAD_UP: "Power: Engines", DPAD_DOWN: "Power: Balance", DPAD_LEFT: "Power: Lasers", DPAD_RIGHT: "Power: Shields",
+    },
+    checklist: [
+      ["Lasers", ["A"]], ["Aux L", ["B"]], ["Aux R", ["X"]], ["Target", ["Y"]],
+      ["Boost/Drift", ["HIGH_G"]], ["Counter", ["FLARES"]],
+      ["Power Hat", ["DPAD"]], ["Throttle", ["THROTTLE"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  generic: {
+    name: "Generic Flight Sim (DCS / Elite / MSFS)",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Trigger 1 / Fire Primary", B: "Trigger 2 / Fire Secondary", X: "Action 3", Y: "Action 4",
+      LB: "Button 5 / Left", RB: "Button 6 / Right", HIGH_G: "Boost / Special", FLARES: "Countermeasures",
+      LT: "Brake (Xbox LT)", RT: "Thrust (Xbox RT)", R3: "View / Reset", L3: "Modifier / Look",
+      BACK: "Map / UI Back", START: "Menu / Pause",
+      DPAD_UP: "Hat Up", DPAD_DOWN: "Hat Down", DPAD_LEFT: "Hat Left", DPAD_RIGHT: "Hat Right",
+    },
+    checklist: [
+      ["Trigger", ["A"]], ["Sec", ["B"]], ["Roll/Pitch", ["LX", "LY"]],
+      ["Yaw", ["TWIST_YAW", "LB", "RB"]], ["Throttle", ["THROTTLE"]], ["Hat", ["DPAD"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+};
 
-const CORE_CHECKLIST = [
-  ["Gun", ["A"]],
-  ["Missile", ["B"]],
-  ["Sp.Wpn", ["X"]],
-  ["Target", ["Y"]],
-  ["Yaw", ["LB", "RB", "TWIST_YAW"]],
-  ["High-G", ["HIGH_G"]],
-  ["Flares", ["FLARES"]],
-  ["D-Pad", ["DPAD"]],
-];
+function currentGameId() {
+  const g = cfg.settings && cfg.settings.game;
+  return (g && GAMES[g]) ? g : "ac8";
+}
+
+function currentOutputMode() {
+  return (cfg.settings && cfg.settings.output_mode) || "xbox";
+}
+
+function getButtonActions() {
+  const game = GAMES[currentGameId()];
+  const mode = currentOutputMode();
+  const isTm = mode === "thrustmaster";
+  const out = [
+    ["NONE", "— Unassigned —", false],
+    ["SHIFT", "★ Shift Layer Modifier (Hold)", false],
+  ];
+  for (const key of ACTION_ORDER) {
+    const label = game.labels[key] || key;
+    if (isTm) {
+      if (XBOX_ONLY_ACTIONS.has(key)) {
+        out.push([key, `${label} (Xbox-only)`, true]);
+      } else if (TM_BTN_NUMS[key]) {
+        out.push([key, `${label} (T.Flight B${TM_BTN_NUMS[key]})`, false]);
+      } else {
+        out.push([key, `${label} (T.Flight Hat)`, false]);
+      }
+    } else {
+      out.push([key, `${label} (${XBOX_HINTS[key]})`, false]);
+    }
+  }
+  for (const [k, lbl] of KB_ACTIONS) {
+    out.push([k, lbl, false]);
+  }
+  return out;
+}
+
+function getAxisOptions() {
+  const isTm = currentOutputMode() === "thrustmaster";
+  if (isTm) {
+    return [
+      ["NONE", "— Unassigned —", false],
+      ["LX", "Roll (T.Flight X)", false],
+      ["LY", "Pitch (T.Flight Y)", false],
+      ["TWIST_YAW", "Yaw (T.Flight Rz Analog)", false],
+      ["THROTTLE", "Throttle (T.Flight 0–100%)", false],
+      ["RX", "Camera X (Xbox-only)", true],
+      ["RY", "Camera Y (Xbox-only)", true],
+    ];
+  }
+  return [
+    ["NONE", "— Unassigned —", false],
+    ["LX", "Roll (Xbox LX)", false],
+    ["LY", "Pitch (Xbox LY)", false],
+    ["TWIST_YAW", "Yaw (Twist → LB/RB)", false],
+    ["THROTTLE", "Throttle (LT / RT Split)", false],
+    ["RX", "Camera X (Xbox RX)", false],
+    ["RY", "Camera Y (Xbox RY)", false],
+  ];
+}
 
 const GLADIATOR_BOXES = [
   ["A1_A", 10.45, 14.86, 22.30, 2.57, 7.58, 2.75],
@@ -1130,15 +1307,22 @@ function setSlotValue(side, slotId, val) {
 }
 
 function styleSelect(sel, val) {
-  sel.className = "pdf-select" + (val.startsWith("KB_") ? " kb" : (val !== "NONE" ? " assigned" : ""));
+  const isTm = currentOutputMode() === "thrustmaster";
+  const inactive = isTm && (XBOX_ONLY_ACTIONS.has(val) || XBOX_ONLY_AXES.has(val));
+  sel.className = "pdf-select"
+    + (val.startsWith("KB_") ? " kb" : (val !== "NONE" ? " assigned" : ""))
+    + (inactive ? " inactive-mode" : "");
+  sel.title = inactive ? "Xbox-only binding (not mapped in T.Flight Hotas 4 mode)" : "";
 }
 
 function renderSheet(side, boxes, container) {
   container.innerHTML = "";
+  const btnActions = getButtonActions();
+  const axisOpts = getAxisOptions();
   for (const [slotId, x, y, w, h, bx, bw] of boxes) {
     const meta = getSlotMeta(side, slotId);
     const isAxis = slotId.startsWith("AX_") || slotId.startsWith("Ax_") || slotId === "A1_X" || slotId === "A1_Y";
-    const opts = isAxis ? AXIS_OPTIONS : BUTTON_ACTIONS;
+    const opts = isAxis ? axisOpts : btnActions;
     const curVal = getSlotValue(side, slotId);
 
     const sel = document.createElement("select");
@@ -1157,10 +1341,11 @@ function renderSheet(side, boxes, container) {
       });
     }
 
-    for (const [ov, ot] of opts) {
+    for (const [ov, ot, disabledForMode] of opts) {
       const o = document.createElement("option");
       o.value = ov; o.textContent = ot;
       if (ov === curVal) o.selected = true;
+      else if (disabledForMode) o.disabled = true;
       sel.appendChild(o);
     }
     sel.addEventListener("change", () => {
@@ -1195,15 +1380,18 @@ function renderSheet(side, boxes, container) {
 function renderChecklist() {
   const allVals = new Set([
     ...Object.values((cfg.stick && cfg.stick.buttons) || {}),
+    ...Object.values((cfg.stick && cfg.stick.shift_buttons) || {}),
     ...Object.values((cfg.throttle && cfg.throttle.buttons) || {}),
+    ...Object.values((cfg.throttle && cfg.throttle.shift_buttons) || {}),
     ...Object.values((cfg.stick && cfg.stick.axes) || {}),
     ...Object.values((cfg.throttle && cfg.throttle.axes) || {}),
     (cfg.stick && cfg.stick.hat) || "",
     (cfg.throttle && cfg.throttle.hat) || "",
   ]);
   const el = document.getElementById("checklist");
-  el.innerHTML = "";
-  for (const [label, keys] of CORE_CHECKLIST) {
+  el.textContent = "";
+  const list = GAMES[currentGameId()].checklist;
+  for (const [label, keys] of list) {
     const ok = keys.some(k => allVals.has(k));
     const span = document.createElement("span");
     span.className = "chk-item" + (ok ? " bound" : "");
@@ -1233,8 +1421,22 @@ function drawCurve() {
   document.getElementById("curve-path").setAttribute("d", pts.join(" "));
 }
 
+function updateModeUI() {
+  const mode = currentOutputMode();
+  const isTm = mode === "thrustmaster";
+  document.querySelectorAll(".xbox-only-ctrl").forEach(el => {
+    el.classList.toggle("mode-inactive", isTm);
+  });
+  const game = GAMES[currentGameId()];
+  const rec = game.recommended_mode === "thrustmaster" ? "T.Flight Hotas 4" : "Xbox 360 + KB";
+  document.getElementById("mode-hint").textContent = isTm
+    ? `T.Flight Hotas 4 active: true analog Throttle & Rudder (Rz), 1 Hat, and Buttons 1–12 + Virtual Keyboard. (Recommended for ${game.name}: ${rec})`
+    : `Xbox 360 + KB active: split LT/RT throttle, digital LB/RB twist yaw, and dual-stick Camera RX/RY. (Recommended for ${game.name}: ${rec})`;
+}
+
 function renderSettings() {
   const s = cfg.settings || {};
+  document.getElementById("opt-game").value = currentGameId();
   document.getElementById("opt-mode").value = s.output_mode || "xbox";
   document.getElementById("opt-grab").checked = !!s.grab;
   document.getElementById("opt-cutoff").checked = !!s.throttle_idle_cutoff;
@@ -1257,6 +1459,7 @@ function renderSettings() {
   const tdb = s.throttle_deadband ?? 0.05;
   document.getElementById("opt-tdb").value = tdb;
   document.getElementById("lbl-tdb").textContent = Math.round(tdb * 100) + "%";
+  updateModeUI();
   drawCurve();
 }
 
@@ -1320,7 +1523,34 @@ async function load() {
   refreshProfiles();
 }
 
-document.getElementById("opt-mode").addEventListener("change", e => { cfg.settings.output_mode = e.target.value; setDirty(true); });
+document.getElementById("opt-game").addEventListener("change", e => {
+  cfg.settings.game = e.target.value;
+  setDirty(true);
+  renderAll();
+});
+document.getElementById("opt-mode").addEventListener("change", e => {
+  cfg.settings.output_mode = e.target.value;
+  setDirty(true);
+  renderAll();
+});
+document.getElementById("btn-game-preset").addEventListener("click", async () => {
+  const gid = currentGameId();
+  const game = GAMES[gid];
+  const recLabel = game.recommended_mode === "thrustmaster" ? "Thrustmaster T.Flight HOTAS" : "Xbox 360 + Keyboard";
+  const ok = await showModal({
+    title: `Load ${game.name} Preset`,
+    message: `Apply starter bindings and switch Output Mode to ${recLabel}? Your physical button slot layout stays intact, and saved profiles are untouched until Save & Apply.`,
+    okLabel: "Load Preset",
+  });
+  if (!ok) return;
+  cfg.settings.game = gid;
+  cfg.settings.output_mode = game.preset.output_mode;
+  cfg.stick = JSON.parse(JSON.stringify(game.preset.stick));
+  cfg.throttle = JSON.parse(JSON.stringify(game.preset.throttle));
+  setDirty(true);
+  renderAll();
+  showToast(`Loaded ${game.name} preset (${recLabel})`);
+});
 document.getElementById("opt-grab").addEventListener("change", e => { cfg.settings.grab = e.target.checked; setDirty(true); });
 document.getElementById("opt-cutoff").addEventListener("change", e => { cfg.settings.throttle_idle_cutoff = e.target.checked; setDirty(true); });
 document.getElementById("opt-smarthg").addEventListener("change", e => { cfg.settings.smart_high_g = e.target.checked; setDirty(true); });
@@ -1602,9 +1832,15 @@ setInterval(async () => {
         s.textContent = val;
         ro.appendChild(s);
       };
-      addPart("Out: ", `LX:${pct(x.lx)}% LY:${pct(x.ly)}%`);
-      addPart(" | ", `LT:${tpct(x.lt)}% RT:${tpct(x.rt)}%`);
-      addPart(" | Btns: ", btns);
+      if (data.output_mode === "thrustmaster") {
+        addPart("T.Flight: ", `X:${pct(x.lx)}% Y:${pct(x.ly)}%`);
+        addPart(" | ", `Rz:${pct(x.rx)}% Thr:${tpct(x.rt)}%`);
+        addPart(" | Btns: ", btns);
+      } else {
+        addPart("Xbox: ", `LX:${pct(x.lx)}% LY:${pct(x.ly)}%`);
+        addPart(" | ", `LT:${tpct(x.lt)}% RT:${tpct(x.rt)}%`);
+        addPart(" | Btns: ", btns);
+      }
     }
 
     document.querySelectorAll(".pdf-select.held, .btn-badge.held").forEach(e => e.classList.remove("held"));

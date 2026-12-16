@@ -95,6 +95,11 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn('id="arm-banner"', html)
         self.assertIn('/img/gladiator-dark.png', html)
         self.assertIn('/img/stecs-dark.png', html)
+        self.assertIn('id="opt-game"', html)
+        self.assertIn('id="btn-game-preset"', html)
+        self.assertIn('xbox-only-ctrl', html)
+        for gid in ("ac8", "pw", "sws", "generic"):
+            self.assertIn(f'value="{gid}"', html)
 
         for img_path in ("/img/gladiator-dark.png", "/img/stecs-dark.png"):
             st, raw = self._req(img_path)
@@ -155,6 +160,72 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(err["error"], "confirmation_required")
         self.assertNotIn("hid", err["message"].lower())
+
+
+class _FakeTm:
+    def __init__(self) -> None:
+        self.buttons = 0
+        self.hat_x = 0
+        self.hat_y = 0
+        self.x = 128
+        self.y = 128
+        self.rz = 128
+        self.throttle = 128
+        self.sends = 0
+
+    def send(self) -> None:
+        self.sends += 1
+
+
+class HotasBridgeModeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        path = ROOT / "vkb-ac8-hotas.py"
+        spec = importlib.util.spec_from_file_location("vkb_ac8_hotas", path)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(mod)
+        cls.hotas_mod = mod
+
+    def _make_tm_bridge(self):
+        b = object.__new__(self.hotas_mod.AC8HotasBridge)
+        b.tm = _FakeTm()
+        b.ui = None
+        b.kb = None
+        b.shift_held = False
+        b.high_g_held = False
+        b.lt_btn_held = False
+        b.rt_btn_held = False
+        b.xbox_out = {
+            "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0,
+            "buttons": [], "dpad": [0, 0],
+        }
+        return b
+
+    def test_shift_and_buttons_and_hat_work_in_thrustmaster_mode(self):
+        b = self._make_tm_bridge()
+
+        b.apply_action("SHIFT", 1)
+        self.assertTrue(b.shift_held)
+        b.apply_action("SHIFT", 0)
+        self.assertFalse(b.shift_held)
+
+        b.apply_action("A", 1)
+        self.assertEqual(b.tm.buttons & 1, 1)
+        self.assertIn("B1", b.xbox_out["buttons"])
+
+        b.apply_action("HIGH_G", 1)
+        self.assertEqual(b.tm.buttons & (1 << 11), 1 << 11)
+        self.assertIn("B12", b.xbox_out["buttons"])
+
+        b.apply_action("A", 0)
+        b.apply_action("HIGH_G", 0)
+        self.assertEqual(b.tm.buttons, 0)
+        self.assertEqual(b.xbox_out["buttons"], [])
+
+        b.apply_action("DPAD_UP", 1)
+        self.assertEqual(b.tm.hat_y, -1)
+        self.assertEqual(b.xbox_out["dpad"], [0, -1])
 
 
 if __name__ == "__main__":

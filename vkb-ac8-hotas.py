@@ -87,6 +87,7 @@ TM_HOTAS4_RDESC = bytes([
 ])
 
 DEFAULT_SETTINGS = {
+    "game": "ac8",
     "output_mode": "xbox",
     "grab": False,
     "deadzone": 0.04,
@@ -387,6 +388,7 @@ class AC8HotasBridge:
         self.high_g_held = False
         self.lt_btn_held = False
         self.rt_btn_held = False
+        self.shift_held = False
         if self.ui is not None:
             for code in ACTION_TO_KEY.values():
                 self.ui.write(ecodes.EV_KEY, code, 0)
@@ -588,6 +590,9 @@ class AC8HotasBridge:
     def apply_action(self, action: str, value: int):
         if not action or action == "NONE":
             return
+        if action == "SHIFT":
+            self.shift_held = bool(value)
+            return
         if action in KB_ACTION_TO_KEY:
             if self.kb is not None:
                 self.kb.write(ecodes.EV_KEY, KB_ACTION_TO_KEY[action], 1 if value else 0)
@@ -597,28 +602,35 @@ class AC8HotasBridge:
         if self.tm is not None:
             idx = TM_ACTION_TO_BTN.get(action)
             if idx is not None:
+                bname = f"B{idx + 1}"
+                btns = self.xbox_out["buttons"]
                 if value:
                     self.tm.buttons |= (1 << idx)
+                    if bname not in btns:
+                        btns.append(bname)
                 else:
                     self.tm.buttons &= ~(1 << idx)
+                    if bname in btns:
+                        btns.remove(bname)
                 self.tm.send()
             elif action == "DPAD_UP":
                 self.tm.hat_y = -1 if value else 0
+                self.xbox_out["dpad"][1] = self.tm.hat_y
                 self.tm.send()
             elif action == "DPAD_DOWN":
                 self.tm.hat_y = 1 if value else 0
+                self.xbox_out["dpad"][1] = self.tm.hat_y
                 self.tm.send()
             elif action == "DPAD_LEFT":
                 self.tm.hat_x = -1 if value else 0
+                self.xbox_out["dpad"][0] = self.tm.hat_x
                 self.tm.send()
             elif action == "DPAD_RIGHT":
                 self.tm.hat_x = 1 if value else 0
+                self.xbox_out["dpad"][0] = self.tm.hat_x
                 self.tm.send()
             return
 
-        if action == "SHIFT":
-            self.shift_held = bool(value)
-            return
         if action == "HIGH_G":
             self.high_g_held = bool(value)
             self.update_throttle_triggers()
@@ -720,6 +732,7 @@ class AC8HotasBridge:
                 val = scale_axis_centered(ev.value, 0, 4095, dz, expo)
                 if self.tm is not None:
                     self.tm.x = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
+                    self.xbox_out["lx"] = val
                     self.tm.send()
                 else:
                     self._write_abs(ecodes.ABS_X, val)
@@ -730,6 +743,7 @@ class AC8HotasBridge:
                 self.stick_ly_norm = val / 32767.0
                 if self.tm is not None:
                     self.tm.y = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
+                    self.xbox_out["ly"] = val
                     self.tm.send()
                 else:
                     self._write_abs(ecodes.ABS_Y, val)
@@ -750,6 +764,7 @@ class AC8HotasBridge:
                 if self.twist_calibrated_center:
                     if self.tm is not None:
                         self.tm.rz = max(0, min(255, int(round(((1024 - (ev.value - 1024)) / 2047.0) * 255))))
+                        self.xbox_out["rx"] = int(round(((self.tm.rz - 128) / 127.0) * 32767))
                         self.tm.send()
                     else:
                         hi_cut = 1024 + int(1024 * twist_th)
