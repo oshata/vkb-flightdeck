@@ -59,6 +59,10 @@ PDF_SOURCES = {
         "https://cdn.shopify.com/s/files/1/0808/7827/2731/files/"
         "VKB-THQ-WW2-v1.0.pdf"
     ),
+    "stecs-stg-lh": (
+        "https://cdn.shopify.com/s/files/1/0808/7827/2731/files/"
+        "VKB-STECS-SpaceThrottleGrip-LH-v1.0.pdf"
+    ),
 }
 
 
@@ -219,12 +223,18 @@ def estimate_hardware_crop(png_path: pathlib.Path, widgets: list[tuple[str, tupl
 
 
 def main() -> int:
-    all_boxes: dict[str, list[list]] = {}
+    import sys
+    only = set(a for a in sys.argv[1:] if not a.startswith("-"))
+    all_boxes: dict[str, list[list]] = (
+        json.loads(BOXES_OUT.read_text(encoding="utf-8")) if BOXES_OUT.exists() else {}
+    )
     suggested_crops: dict[str, tuple[int, int, int, int]] = {}
 
     with tempfile.TemporaryDirectory(prefix="vkb_pdfs_") as tmp:
         tmp_dir = pathlib.Path(tmp)
         for key, url in PDF_SOURCES.items():
+            if only and key not in only:
+                continue
             pdf_path = tmp_dir / f"{key}.pdf"
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             pdf_bytes = urllib.request.urlopen(req, timeout=20).read()

@@ -51,7 +51,7 @@ def _find_img(name):
 DIAGRAM_KEYS = (
     "gladiator", "stecs",
     "gladiator-lh", "gunfighter-mcg", "ota-lh",
-    "stecs-stem", "stecs-atem",
+    "stecs-stem", "stecs-atem", "stecs-stg-lh",
     "gnx-thq", "gnx-thq-ww2", "gnx-sem", "gnx-fsm-ga",
     "gladiator-f14", "gunfighter-f14",
     "gladiator-kg12", "gunfighter-kg12",
@@ -995,6 +995,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <select id="opt-stick-model" class="bar-sel">
             <option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>
             <option value="gladiator_scg_lh">Gladiator EVO (SCG Left)</option>
+            <option value="ota_left_stick">Gladiator EVO Omni Throttle (SCG L)</option>
             <option value="gunfighter_mcg">Gunfighter Mk.III/IV (MCG Pro/Ult)</option>
             <option value="gladiator_f14">Gladiator EVO (F-14 Combat Edition)</option>
             <option value="gunfighter_f14">Gunfighter Mk.III/IV (F-14 Combat Edition)</option>
@@ -1006,6 +1007,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <select id="opt-throttle-model" class="bar-sel">
             <option value="stecs_mini">STECS Mini / Mini Plus</option>
             <option value="stecs_max">STECS Standard / Max (+ STEM &amp; ATEM)</option>
+            <option value="stecs_stg_lh">STECS Space Throttle Grip (STG Left)</option>
+            <option value="stecs_stg_lh_max">STECS Space Max (STG L + STEM &amp; ATEM)</option>
             <option value="ota_left">Gladiator EVO Omni Throttle (SCG L)</option>
             <option value="gnx_thq">GNX THQ (Throttle Quadrant)</option>
             <option value="gnx_thq_ww2">GNX THQ WWII (Throttle Quadrant)</option>
@@ -1499,6 +1502,26 @@ const DIAGRAM_SLOT_DEFAULTS = {
     SW1_A: { type: "btn", btn: "25" }, SW1_B: { type: "btn", btn: "26" },
     BASE_B: { type: "btn", btn: "27" }, BASE_A: { type: "btn", btn: "28" }, BASE_C: { type: "btn", btn: "29" },
   },
+  "stecs-stg-lh": {
+    Ax_Throttle: { type: "axis", axis: "ABS_X" },
+    Ax_STG_x: { type: "axis", axis: "ABS_RX" },
+    Ax_STG_y: { type: "axis", axis: "ABS_RY" },
+    Ax_Brake: { type: "axis", axis: "ABS_Z" },
+    Ax_Laser: { type: "axis", axis: "ABS_RZ" },
+    Base_7: { type: "btn", btn: "1" }, Base_6: { type: "btn", btn: "2" },
+    Base_1: { type: "btn", btn: "3" }, Base_2: { type: "btn", btn: "4" },
+    Base_3: { type: "btn", btn: "5" }, Base_4: { type: "btn", btn: "6" },
+    Base_5: { type: "btn", btn: "7" },
+    TRIG_1: { type: "btn", btn: "8" }, B1_1: { type: "btn", btn: "9" }, B2_1: { type: "btn", btn: "10" },
+    H1_1: { type: "btn", btn: "11" }, H1_2: { type: "btn", btn: "12" }, H1_3: { type: "btn", btn: "13" },
+    H2_1: { type: "btn", btn: "14" }, H2_2: { type: "btn", btn: "15" }, H2_3: { type: "btn", btn: "16" },
+    Lim_1: { type: "btn", btn: "17" }, Lim_2: { type: "btn", btn: "18" }, Lim_3: { type: "btn", btn: "19" },
+    Point_1: { type: "btn", btn: "20" }, Point_2: { type: "btn", btn: "21" },
+    Point_3: { type: "btn", btn: "22" }, Point_4: { type: "btn", btn: "23" }, Point_5: { type: "btn", btn: "24" },
+    HAT1_1: { type: "btn", btn: "25" },
+    HAT1_2: { type: "hat_dir", dir: "UP" }, HAT1_3: { type: "hat_dir", dir: "DOWN" },
+    HAT1_4: { type: "hat_dir", dir: "LEFT" }, HAT1_5: { type: "hat_dir", dir: "RIGHT" },
+  },
 };
 
 const HARDWARE_MODELS = {
@@ -1509,6 +1532,10 @@ const HARDWARE_MODELS = {
   gladiator_scg_lh: {
     slot: "stick", mode: "diagram", diagram: "gladiator-lh",
     name: "Gladiator EVO (SCG Left)", tabLabel: "Gladiator EVO L",
+  },
+  ota_left_stick: {
+    slot: "stick", mode: "diagram", diagram: "ota-lh",
+    name: "Gladiator EVO Omni Throttle (SCG Left)", tabLabel: "Omni Throttle L",
   },
   gunfighter_mcg: {
     slot: "stick", mode: "diagram", diagram: "gunfighter-mcg",
@@ -1538,6 +1565,15 @@ const HARDWARE_MODELS = {
     slot: "throttle", mode: "diagram_ext", diagram: "stecs",
     extDiagrams: [["stecs-stem", "STEM Extension Module"], ["stecs-atem", "ATEM Caution Panel"]],
     name: "STECS Standard / Max (+ STEM & ATEM)", tabLabel: "STECS + STEM/ATEM",
+  },
+  stecs_stg_lh: {
+    slot: "throttle", mode: "diagram", diagram: "stecs-stg-lh",
+    name: "STECS Space Throttle Grip (STG Left)", tabLabel: "STECS Space L",
+  },
+  stecs_stg_lh_max: {
+    slot: "throttle", mode: "diagram_ext", diagram: "stecs-stg-lh",
+    extDiagrams: [["stecs-stem", "STEM Extension Module"], ["stecs-atem", "ATEM Caution Panel"]],
+    name: "STECS Space Max (STG L + STEM & ATEM)", tabLabel: "STECS Space Max",
   },
   ota_left: {
     slot: "throttle", mode: "diagram", diagram: "ota-lh",
@@ -2350,10 +2386,10 @@ function setViewMode(mode, focusTab = false) {
   wrap.classList.toggle("both", mode === "both");
   const showStick = (mode === "stick" || mode === "both");
   const showThrottle = (mode === "throttle" || mode === "both");
-  const isStecsMax = cfg.settings && cfg.settings.throttle_model === "stecs_max";
+  const hasExt = Boolean(cfg.settings && HARDWARE_MODELS[cfg.settings.throttle_model] && HARDWARE_MODELS[cfg.settings.throttle_model].extDiagrams);
   st.style.display = showStick ? "block" : "none";
   th.style.display = showThrottle ? "block" : "none";
-  ext.style.display = (showThrottle && isStecsMax) ? "block" : "none";
+  ext.style.display = (showThrottle && hasExt) ? "block" : "none";
   aux.style.display = (mode === "aux") ? "block" : "none";
 }
 

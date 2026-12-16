@@ -30,6 +30,7 @@ SPECS = (
     ("vkb-gunfighter-f14.png", "vkb-gunfighter-f14-dark.png", (558, 286, 1092, 958), 22),
     ("vkb-gladiator-kg12.png", "vkb-gladiator-kg12-dark.png", (558, 286, 1092, 958), 22),
     ("vkb-gunfighter-kg12.png", "vkb-gunfighter-kg12-dark.png", (558, 286, 1092, 958), 22),
+    ("vkb-stecs-stg-lh.png", "vkb-stecs-stg-lh-dark.png", (582, 353, 1060, 990), 18),
 )
 
 BG = (13, 19, 32)       # #0d1320

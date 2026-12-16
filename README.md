@@ -1,11 +1,11 @@
 # VKB FlightDeck
 
-Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-engineered **VKBDevCfg USB HID protocol port** (`Gladiator EVO SCG / F-14 / WWII KG12 & Omni Throttle`, `Gunfighter Mk.III/IV MCG / F-14 / KG12`, `STECS Mini / Standard / Max (+ STEM & ATEM)`, `GNX THQ / THQ WWII / SEM / FSM-GA`, and `VKB T-Rudder Pedals Mk.IV/V`).
+Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-engineered **VKBDevCfg USB HID protocol port** (`Gladiator EVO SCG / F-14 / WWII KG12 & Omni Throttle`, `Gunfighter Mk.III/IV MCG / F-14 / KG12`, `STECS Mini / Standard / Max & Space Throttle STG (+ STEM & ATEM)`, `GNX THQ / THQ WWII / SEM / FSM-GA`, and `VKB T-Rudder Pedals Mk.IV/V`).
 
 ## Two Layers in One App
 
 1. **HOTAS Bridge & Visual Configurator (`vkb-ac8-configurator.py` + `vkb-ac8-hotas.py`):**
-   - **3-Slot VKB Hardware Lineup & Dark Diagrams:** Official dark-mode interactive diagrams (with print-friendly light mode) for `Gladiator EVO SCG R/L`, `Gladiator EVO Omni Throttle (HOSAS)`, `Gladiator EVO F-14 / WWII KG12`, `Gunfighter Mk.III/IV MCG Pro/Ultimate / F-14 / WWII KG12`, `STECS Mini / Standard / Max (+ STEM & ATEM)`, `GNX THQ / THQ WWII`, `GNX SEM`, and `GNX FSM-GA`, plus a dedicated **Pedals / Aux** tab with a `VKB T-Rudder Pedals` Control Deck, dynamic axis bit-depth normalization, and live input highlighting.
+   - **3-Slot VKB Hardware Lineup & Dark Diagrams:** Official dark-mode interactive diagrams (with print-friendly light mode) for `Gladiator EVO SCG R/L`, `Gladiator EVO Omni Throttle (HOSAS)`, `Gladiator EVO F-14 / WWII KG12`, `Gunfighter Mk.III/IV MCG Pro/Ultimate / F-14 / WWII KG12`, `STECS Mini / Standard / Max & STECS Space Throttle Grip (STG Left) (+ STEM & ATEM)`, `GNX THQ / THQ WWII`, `GNX SEM`, and `GNX FSM-GA`, plus a dedicated **Pedals / Aux** tab with a `VKB T-Rudder Pedals` Control Deck, dynamic axis bit-depth normalization, and live input highlighting.
    - **Game Profiles & Output Modes:** Built-in game presets & labels (`Ace Combat 7/8`, `Ace Combat Zero (Steam)`, `Project Wingman`, `Star Wars: Squadrons`, `Generic Flight Sim`), outputting Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) for true analog rudder/yaw and full-range throttle.
    - **Shift Layer & Flight Tuning:** Shift modifier layer, Deadzone, Expo curve (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, and axis inversions.
    - **Grab Mode, Pause Combo & Profiles:** Exclusively grab raw VKB devices from Steam/Proton, hold STECS `SYS + START` (`B1 + B2`) 1s in-game to pause/resume, and manage per-game profiles (`~/.config/vkb-ac8-hotas/profiles/`).

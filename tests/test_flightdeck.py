@@ -107,9 +107,10 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         ):
             self.assertIn(ctrl_id, html)
         for model_id in (
-            "gladiator_scg_rh", "gladiator_scg_lh", "gunfighter_mcg",
+            "gladiator_scg_rh", "gladiator_scg_lh", "ota_left_stick", "gunfighter_mcg",
             "gladiator_f14", "gunfighter_f14", "gladiator_kg12", "gunfighter_kg12",
-            "stecs_mini", "stecs_max", "ota_left", "gnx_thq", "gnx_thq_ww2", "gnx_sem",
+            "stecs_mini", "stecs_max", "stecs_stg_lh", "stecs_stg_lh_max",
+            "ota_left", "gnx_thq", "gnx_thq_ww2", "gnx_sem",
             "trudder", "gnx_sem_aux", "gnx_thq_aux", "gnx_thq_ww2_aux", "gnx_fsm_ga", "RUDDER_YAW",
         ):
             self.assertIn(model_id, html)
@@ -118,7 +119,8 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual(status, 200)
         new_keys = (
             "gladiator-lh", "gunfighter-mcg", "ota-lh",
-            "stecs-stem", "stecs-atem", "gnx-thq", "gnx-thq-ww2", "gnx-sem", "gnx-fsm-ga",
+            "stecs-stem", "stecs-atem", "stecs-stg-lh",
+            "gnx-thq", "gnx-thq-ww2", "gnx-sem", "gnx-fsm-ga",
             "gladiator-f14", "gunfighter-f14", "gladiator-kg12", "gunfighter-kg12",
         )
         for k in new_keys:
