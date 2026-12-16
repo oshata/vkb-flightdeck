@@ -8,13 +8,14 @@ Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-
    - **Confirmed on Physical Hardware:** `Gladiator EVO (SCG Right)` + `STECS Mini / Mini Plus` interactive dark diagrams (with print-friendly light mode), dynamic axis scaling, live button/hat/axis highlighting, and click-to-arm `B#` button re-linking.
    - **Unconfirmed / Best-Effort Hardware Support `[Unconfirmed]`:** Diagrams and starter button/axis templates for `Gladiator EVO SCG Left / Omni Throttle / F-14 / WWII KG12`, `Gunfighter Mk.III/IV MCG Pro/Ultimate / F-14 / WWII KG12`, `STECS Standard / Max & STECS Space Throttle Grip (STG Left) (+ STEM & ATEM)`, `GNX THQ / THQ WWII / SEM / FSM-GA`, and the **Pedals / Aux** Control Deck for `VKB T-Rudder Pedals Mk.IV/V`. Because these have not been tested against physical devices yet, they are marked **`[Unconfirmed]`** in the UI until verified.
    - **Game Profiles & Output Modes:** Built-in game presets & labels (`Ace Combat 7/8`, `Ace Combat Zero (Steam)`, `Project Wingman`, `Star Wars: Squadrons`, `Generic Flight Sim`), outputting Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) for true analog rudder/yaw and full-range throttle.
-   - **Shift Layer & Flight Tuning:** Shift modifier layer, Deadzone, Expo curve (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, and axis inversions.
+   - **Shift Layer & Flight Tuning:** Shift modifier layer, Deadzone, Expo curve (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, axis inversions, and **interactive Axis Calibration Wizard** (per-axis min/center/max).
+   - **QoL & Automation:** USB hardware auto-detection banner (one-click Stick/Throttle/Aux model selection), live **Binding Conflict / Overlap Detector**, **Per-Game Auto-Profile Switcher** (**Tools → Game Watchers…** + **Auto Profile Switch**), and a **KDE Plasma / AppIndicator system tray launcher** (`vkb-tray.py` / `--tray`).
    - **Grab Mode, Pause Combo & Profiles:** Exclusively grab raw VKB devices from Steam/Proton, hold STECS `SYS + START` (`B1 + B2`) 1s in-game to pause/resume, and manage per-game profiles (`~/.config/vkb-ac8-hotas/profiles/`).
 2. **VKBDevCfg USB HID Protocol Port & Hardware Bench (`port/` + embedded **Hardware Bench** tab):**
    - **Mounted directly inside FlightDeck** under the **Hardware Bench** tab (and available standalone via `python3 -m port --mock ui` or the 13-verb CLI `python3 -m port`).
-   - **What it covers today:** HID device scan (`hidapi`), Engine A `read` / `backup` (with SHA-256 / CRC-32 manifests), byte-by-byte `diff`, Engine B `write` / `restore`, §10.2 / §10.3 section-list mask builder & dry-run inspector, live feature-report `monitor` + `--tap` recording, §E hex-frame import, §6 `analyse`, and `--from-capture` replay.
+   - **What it covers today:** HID device scan (`hidapi`), Engine A `read` / `backup` (with SHA-256 / CRC-32 manifests), byte-by-byte `diff`, Engine B `write` / `restore`, §10.2 / §10.3 section-list mask builder & dry-run inspector, live feature-report `monitor` + `--tap` recording, §E hex-frame import, §6 `analyse`, **`zconfig*.ini` §6 importer**, Linux `udev` rules generator (`99-vkb-flightdeck.rules`), and `--from-capture` replay.
    - **Safety gate:** State-changing hardware operations (`write`, `restore`, `partial`, `short`, `monitor --cmd`) refuse without `--yes` (CLI) or explicit `<dialog>` confirmation (HTTP `409` in the UI).
-   - **Honest status (§6):** The hardware bench deliberately offers no flash profile/curve/button/LED editor yet — six protocol questions in [`docs/protocol_spec.md`](docs/protocol_spec.md) §6 remain gated on `zconfig*.ini` from a Windows VKBDevCfg install and one logged capture with a real device ([`docs/capture_checklist.md`](docs/capture_checklist.md)).
+   - **Honest status (§6):** Six protocol questions in [`docs/protocol_spec.md`](docs/protocol_spec.md) §6 are assisted by the built-in **`zconfig*.ini` importer** and Linux capture helpers (`scripts/install-udev-rules.sh`, `scripts/vkb-capture-helper.sh`) until captured against a live Windows `VKBDevCfg` + device session ([`docs/capture_checklist.md`](docs/capture_checklist.md)).
 
 ## Quick Start
 
@@ -27,7 +28,7 @@ bash scripts/build-appimage.sh
 # Outputs: dist/VKB-FlightDeck-x86_64.AppImage
 ```
 
-- Double-click `dist/VKB-FlightDeck-x86_64.AppImage` or add it to **Gear Lever** for menu integration & icon.
+- Double-click `dist/VKB-FlightDeck-x86_64.AppImage` (or run `--tray` for the KDE Plasma tray applet) or add it to **Gear Lever** for menu integration & icon. Automated CI & tagged GitHub Releases (`v*`) are configured in [`.github/workflows/ci-release.yml`](.github/workflows/ci-release.yml).
 - Re-clicking opens/reuses the single running instance (`127.0.0.1:47892`); use **Tools → Quit FlightDeck** to stop it cleanly.
 - Steam Launch Options inside the AppImage work via `--steam-launch` (click **Tools → Copy Steam Launch Option** in FlightDeck):
   ```bash
@@ -60,18 +61,19 @@ bash "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-install-service.sh"
 ## Offline Tests & Layout
 
 ```bash
-python3 -m unittest discover -s tests -q   # 107 cases (protocol, CLI, capture, web UI, FlightDeck)
+python3 -m unittest discover -s tests -q   # 112 cases (protocol, CLI, capture, web UI, FlightDeck)
 ```
 
 | Path | What it is |
 | --- | --- |
 | `vkb-ac8-configurator.py` | Unified local web app (HOTAS visual configurator + mounted Hardware Bench tab) |
-| `vkb-ac8-hotas.py` | `evdev` → `uinput` / `uhid` HOTAS translation daemon |
+| `vkb-ac8-hotas.py` | `evdev` → `uinput` / `uhid` HOTAS translation daemon (with calibration & auto-switch) |
+| `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray launcher & quick-control menu |
 | `vkb-ac8-launch.sh`, `vkb-ac8-install-service.sh` | Steam launch wrapper and systemd user service installer |
-| `port/` | Stdlib-only VKBDevCfg HID transport (`block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`) |
+| `port/` | Stdlib-only VKBDevCfg HID transport (`block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`) |
 | `docs/protocol_spec.md`, `docs/capture_checklist.md` | Reverse-engineered VKBDevCfg protocol spec (A/B/C graded) and hardware capture guide |
-| `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts & tooling from `VKBDevCfg-C.exe` v0.93.89 |
-| `scripts/build-appimage.sh`, `assets/` | AppImage packager (`dist/VKB-FlightDeck-x86_64.AppImage`) & FlightDeck icons |
-| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 8 FlightDeck & bridge tests |
+| `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts, udev/capture helpers (`install-udev-rules.sh`, `vkb-capture-helper.sh`) & tooling |
+| `scripts/build-appimage.sh`, `assets/`, `.github/workflows/ci-release.yml` | AppImage packager, icons & GitHub Actions CI/Release workflow |
+| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 13 FlightDeck & bridge tests |
 
 Both `VKBDevCfg-C_v0.93.89/VKBDevCfg-C.exe` (proprietary Windows binary) and `disasm/text.asm` (166 MB `objdump`) are intentionally excluded via `.gitignore`.

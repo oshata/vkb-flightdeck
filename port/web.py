@@ -42,6 +42,7 @@ from .hid_link import DeviceNotFound, HidLink
 from .mock import MockLink
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
+from .zconfig import parse_zconfig_ini, udev_rules_text
 
 VKB_VIDS = {0x231D, 0x007E}
 VALID_MODES = ("mock", "hardware", "replay")
@@ -1106,6 +1107,31 @@ class WebState:
                 "tap_file": tap_name,
             }
 
+    def parse_zconfig(self, body: dict) -> dict:
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ApiError(HTTPStatus.BAD_REQUEST, "empty_zconfig",
+                           "provide zconfig.ini text")
+        try:
+            res = parse_zconfig_ini(text)
+        except Exception as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_zconfig",
+                           str(exc)) from exc
+        apply_cfg = _parse_bool(body.get("apply", False), name="apply")
+        res["applied"] = False
+        if apply_cfg and res["suggested_cfg"]:
+            with self._lock:
+                sug = res["suggested_cfg"]
+                if "report_id" in sug:
+                    self.cfg.report_id = int(sug["report_id"])
+                if "feature_len" in sug:
+                    self.cfg.report_size = int(sug["feature_len"])
+                if "partial_mask" in sug:
+                    self.cfg.partial_write_mask = parse_block_mask(str(sug["partial_mask"]))
+                res["applied"] = True
+                res["state"] = self._state_payload()
+        return res
+
 
 def send_bytes(handler: BaseHTTPRequestHandler, status: int, content_type: str,
                data: bytes, extra_headers: dict[str, str] | None = None) -> None:
@@ -1215,6 +1241,8 @@ def handle_api_get(handler: BaseHTTPRequestHandler, state: WebState, *,
         _dispatch(handler, run)
     elif sub == "/captures":
         _dispatch(handler, state.list_captures)
+    elif sub == "/udev-rules":
+        _dispatch(handler, lambda: {"rules": udev_rules_text(), "filename": "99-vkb-flightdeck.rules"})
     else:
         send_json(handler, HTTPStatus.NOT_FOUND, {
             "error": "not_found", "message": f"unknown route {path}"})
@@ -1242,6 +1270,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/captures/import": state.import_capture,
         "/captures/analyse": state.analyse_capture_req,
         "/monitor": state.monitor,
+        "/zconfig/parse": state.parse_zconfig,
     }
     fn = routes.get(sub)
     if fn is None:

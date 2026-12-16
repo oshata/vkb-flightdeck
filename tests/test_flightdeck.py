@@ -211,6 +211,52 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual(err["error"], "confirmation_required")
         self.assertNotIn("hid", err["message"].lower())
 
+    def test_web_zconfig_and_udev_endpoints_and_ui_controls(self):
+        status, html_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        html = html_bytes.decode("utf-8")
+        for ctrl_id in (
+            'id="detect-banner"', 'id="conflict-pill"', 'id="conflict-panel"',
+            'id="btn-cal-start"', 'id="opt-autoswitch"', 'id="watchers-dialog"',
+            'id="btn-watchers"',
+        ):
+            self.assertIn(ctrl_id, html)
+
+        status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")
+        self.assertEqual(status, 200)
+        self.assertIn('id="zconfig-text"', hw_bytes.decode("utf-8"))
+
+        status, udev = self._req("/api/hw/udev-rules")
+        self.assertEqual(status, 200)
+        self.assertEqual(udev["filename"], "99-vkb-flightdeck.rules")
+        self.assertIn('SUBSYSTEM=="hidraw"', udev["rules"])
+        self.assertIn("231d", udev["rules"])
+
+        _, before = self._req("/api/hw/state")
+        try:
+            ini = "[Common]\nReportID=8\nFeatureLen=65\nPartialWriteMask=0F\ncmd_Read=15\n"
+            status, p0 = self._req("/api/hw/zconfig/parse", "POST", {"text": ini, "apply": False})
+            self.assertEqual(status, 200)
+            self.assertFalse(p0["applied"])
+            self.assertEqual(p0["suggested_cfg"], {"report_id": 8, "feature_len": 65, "partial_mask": "0xf"})
+            self.assertEqual(p0["commands"], {"cmd_Read": 15})
+
+            status, p1 = self._req("/api/hw/zconfig/parse", "POST", {"text": ini, "apply": True})
+            self.assertEqual(status, 200)
+            self.assertTrue(p1["applied"])
+            self.assertEqual(p1["state"]["cfg"]["report_id"], 8)
+            self.assertEqual(p1["state"]["cfg"]["report_size"], 65)
+            self.assertEqual(p1["state"]["cfg"]["partial_write_mask"], 0x0F)
+        finally:
+            self._req("/api/hw/config", "POST", {
+                "mode": before["mode"],
+                "cfg": {
+                    "report_id": before["cfg"]["report_id"],
+                    "report_size": before["cfg"]["report_size"],
+                    "partial_write_mask": before["cfg"]["partial_write_mask"],
+                },
+            })
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -363,6 +409,92 @@ class HotasBridgeModeTests(unittest.TestCase):
         b_xb.handle_device_event("aux", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 0))
         self.assertIn("RB", b_xb.xbox_out["buttons"])
         self.assertNotIn("LB", b_xb.xbox_out["buttons"])
+
+    def test_detect_vkb_model_all_families(self):
+        vkb = self.hotas_mod.VKB_VENDOR
+        det_h = self.hotas_mod.detect_vkb_model
+        # Verify configurator exposes identical model detection
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("vkb_cfg_det", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+        det_c = cfg_mod.detect_vkb_model
+
+        cases = [
+            (0x0200, "VKB-Sim Gladiator EVO R", "stick", "gladiator_scg_rh"),
+            (0x0201, "VKB-Sim Gladiator EVO L", "throttle", "gladiator_scg_lh"),
+            (0x0201, "VKB-Sim Gladiator EVO OT L", "stick", "ota_left_stick"),
+            (0x0201, "VKB-Sim Gladiator EVO OT L", "throttle", "ota_left"),
+            (0x0116, "VKBsim Gunfighter Modern Combat Pro", "stick", "gunfighter_mcg"),
+            (0x0200, "VKBsim Gladiator F-14 Combat", "stick", "gladiator_f14"),
+            (0x0116, "VKBsim Gunfighter F-14 Tomcat", "stick", "gunfighter_f14"),
+            (0x0200, "VKBsim Gladiator WWII KG12", "stick", "gladiator_kg12"),
+            (0x0116, "VKBsim Gunfighter WWII KG12", "stick", "gunfighter_kg12"),
+            (0x012B, "VKBsim STECS Mini Plus", "throttle", "stecs_mini"),
+            (0x012B, "VKBsim STECS Standard + STEM", "throttle", "stecs_max"),
+            (0x012C, "VKBsim STECS Space Throttle Grip", "throttle", "stecs_stg_lh"),
+            (0x0130, "VKBsim GNX THQ", "throttle", "gnx_thq"),
+            (0x0130, "VKBsim GNX THQ WWII", "aux", "gnx_thq_ww2_aux"),
+            (0x0131, "VKBsim GNX SEM", "aux", "gnx_sem_aux"),
+            (0x0132, "VKBsim GNX FSM-GA", "aux", "gnx_fsm_ga"),
+            (0x011E, "VKBsim T-Rudder", "aux", "trudder"),
+        ]
+        for pid, name, slot, expected in cases:
+            self.assertEqual(det_h(pid, name, slot), expected, f"hotas mismatch for {name}")
+            self.assertEqual(det_c(pid, name, slot), expected, f"cfg mismatch for {name}")
+
+    def test_asymmetric_axis_calibration(self):
+        ecodes = self.hotas_mod.ecodes
+        b = self._make_bridge(tm_mode=False)
+        b.axis_ranges["stick"]["ABS_X"] = (0, 4095)
+        b.axis_ranges["throttle"]["ABS_X"] = (0, 4095)
+        b.config["throttle"]["axes"] = {"ABS_X": "THROTTLE"}
+        b.config["axis_cal"] = {
+            "stick": {"ABS_X": {"min": 200, "max": 3800, "center": 2200}},
+            "throttle": {"ABS_X": {"min": 500, "max": 3500}},
+        }
+
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 2200))
+        self.assertEqual(b.xbox_out["lx"], 0)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 3800))
+        self.assertEqual(b.xbox_out["lx"], 32767)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 200))
+        self.assertEqual(b.xbox_out["lx"], -32767)
+
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 3500))
+        self.assertEqual(b.xbox_out["rt"], 255)
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 500))
+        self.assertEqual(b.xbox_out["rt"], 0)
+
+    def test_match_game_watcher(self):
+        fn = self.hotas_mod.match_game_watcher
+        cmds = ["/usr/bin/python3", "Z:\\Steam\\AceCombatZero.exe -fullscreen"]
+        watchers = {"AceCombat8": "", "AceCombatZero": "ac-zero"}
+        self.assertEqual(fn(cmds, watchers), ("AceCombatZero", "ac-zero"))
+        self.assertIsNone(fn(["/usr/bin/bash"], watchers))
+        self.assertIsNone(fn(cmds, {"AceCombat8": ""}))
+
+    def test_zconfig_parser_and_udev_rules(self):
+        from port.zconfig import parse_zconfig_ini, udev_rules_text
+        ini = (
+            "[Common]\n"
+            "ReportID=0x08\n"
+            "FeatureLen=65\n"
+            "PartialWrite=1\n"
+            "PartialWriteMask=3F\n"
+            "[Commands]\n"
+            "cmd_Test=12\n"
+        )
+        res = parse_zconfig_ini(ini)
+        self.assertEqual(res["report_ids"], {"Common.ReportID": 8})
+        self.assertEqual(res["feature_lens"], {"Common.FeatureLen": 65})
+        self.assertEqual(res["partial_write"], {"Common.PartialWrite": "1"})
+        self.assertEqual(res["partial_masks"], {"Common.PartialWriteMask": "3F"})
+        self.assertEqual(res["commands"], {"cmd_Test": 12})
+        self.assertEqual(res["suggested_cfg"], {"report_id": 8, "feature_len": 65, "partial_mask": "0x3f"})
+        rules = udev_rules_text()
+        self.assertIn("231d", rules)
+        self.assertIn("007e", rules)
 
 
 if __name__ == "__main__":

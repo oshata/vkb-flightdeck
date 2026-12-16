@@ -24,13 +24,18 @@ mkdir -p "$SHARE" "$ICON_DIR"
 
 cp "$ROOT/vkb-ac8-configurator.py" "$SHARE/"
 cp "$ROOT/vkb-ac8-hotas.py" "$SHARE/"
+cp "$ROOT/vkb-tray.py" "$SHARE/"
 cp "$ROOT/vkb-ac8-launch.sh" "$SHARE/"
 cp "$ROOT/vkb-diagram-boxes.json" "$SHARE/"
 cp "$ROOT"/vkb-*.png "$SHARE/"
-chmod +x "$SHARE/vkb-ac8-configurator.py" "$SHARE/vkb-ac8-hotas.py" "$SHARE/vkb-ac8-launch.sh"
+if [[ -f "$ROOT/assets/vkb-flightdeck.png" ]]; then
+    cp "$ROOT/assets/vkb-flightdeck.png" "$SHARE/"
+fi
+chmod +x "$SHARE/vkb-ac8-configurator.py" "$SHARE/vkb-ac8-hotas.py" "$SHARE/vkb-tray.py" "$SHARE/vkb-ac8-launch.sh"
 
 mkdir -p "$SHARE/port" "$SHARE/tools"
 cp "$ROOT/port/"*.py "$SHARE/port/"
+cp "$ROOT/port/web_ui.html" "$SHARE/port/"
 cp "$ROOT/tools/crc16.py" "$SHARE/tools/"
 
 cp "$ROOT/assets/vkb-flightdeck.png" "$APPDIR/vkb-flightdeck.png"
@@ -62,6 +67,9 @@ if [[ "${1:-}" == "--steam-launch" ]]; then
 elif [[ "${1:-}" == "--bridge" ]]; then
     shift
     exec python3 "$FD_HOME/vkb-ac8-hotas.py" "$@"
+elif [[ "${1:-}" == "--tray" ]]; then
+    shift
+    exec python3 "$FD_HOME/vkb-tray.py" "$@"
 elif [[ "${1:-}" == "--cli" ]]; then
     shift
     export PYTHONPATH="$FD_HOME${PYTHONPATH:+:$PYTHONPATH}"

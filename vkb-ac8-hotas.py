@@ -96,6 +96,7 @@ DEFAULT_SETTINGS = {
     "throttle_model": "stecs_mini",
     "aux_model": "none",
     "grab": False,
+    "auto_switch": False,
     "deadzone": 0.04,
     "expo": 1.25,
     "cam_deadzone": 0.08,
@@ -108,6 +109,14 @@ DEFAULT_SETTINGS = {
     "invert_ry": False,
     "invert_throttle": False,
     "invert_rudder": False,
+}
+
+DEFAULT_WATCHERS = {
+    "AceCombat7": "",
+    "AceCombat8": "",
+    "AceCombatZero": "",
+    "ProjectWingman": "",
+    "starwarssquadrons": "",
 }
 
 DEFAULT_CONFIG = {
@@ -146,6 +155,8 @@ DEFAULT_CONFIG = {
         },
         "hat": "DPAD",
     },
+    "axis_cal": {},
+    "game_watchers": dict(DEFAULT_WATCHERS),
 }
 
 ACTION_TO_KEY = {
@@ -210,7 +221,68 @@ def load_or_create_config():
             cfg[slot].setdefault("buttons", {})
             cfg[slot].setdefault("axes", {})
             cfg[slot].setdefault("hat", "DPAD")
+    if "axis_cal" not in cfg or not isinstance(cfg["axis_cal"], dict):
+        cfg["axis_cal"] = {}
+    if "game_watchers" not in cfg or not isinstance(cfg["game_watchers"], dict):
+        cfg["game_watchers"] = dict(DEFAULT_WATCHERS)
+    else:
+        for k, v in DEFAULT_WATCHERS.items():
+            cfg["game_watchers"].setdefault(k, v)
     return cfg
+
+
+def detect_vkb_model(product: int, name: str, slot: str):
+    """Best-effort FlightDeck model ID from USB PID, product string, and assigned slot."""
+    lname = (name or "").lower()
+    padded = f" {lname} "
+    if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
+        return "trudder"
+    if "fsm" in lname:
+        return "gnx_fsm_ga"
+    if "sem" in lname:
+        return "gnx_sem_aux" if slot == "aux" else "gnx_sem"
+    if "thq" in lname:
+        is_ww2 = ("ww2" in lname) or ("wwii" in lname)
+        if slot == "aux":
+            return "gnx_thq_ww2_aux" if is_ww2 else "gnx_thq_aux"
+        return "gnx_thq_ww2" if is_ww2 else "gnx_thq"
+    if "stecs" in lname or product in THROTTLE_PIDS:
+        if "space" in lname or "stg" in lname:
+            return "stecs_stg_lh"
+        if any(k in lname for k in ("max", "standard", "stem", "atem")):
+            return "stecs_max"
+        return "stecs_mini"
+    if ("ota" in lname) or ("omni" in lname) or (" ot " in padded):
+        return "ota_left_stick" if slot == "stick" else "ota_left"
+    is_f14 = ("f-14" in lname) or ("f14" in lname) or ("tomcat" in lname)
+    is_kg12 = ("kg12" in lname) or ("wwii" in lname) or ("ww2" in lname)
+    is_gf = ("gunfighter" in lname) or ("mcg" in lname)
+    if is_f14:
+        return "gunfighter_f14" if is_gf else "gladiator_f14"
+    if is_kg12:
+        return "gunfighter_kg12" if is_gf else "gladiator_kg12"
+    if is_gf:
+        return "gunfighter_mcg"
+    if product in LEFT_STICK_PIDS or "scg l" in lname or ("left" in lname and "gladiator" in lname):
+        return "gladiator_scg_lh"
+    if "gladiator" in lname or slot == "stick":
+        return "gladiator_scg_rh"
+    return None
+
+
+def match_game_watcher(cmdlines, watchers):
+    """Return (pattern, profile_name) for the first matching running process cmdline."""
+    if not watchers:
+        return None
+    for pattern, prof in watchers.items():
+        pat = (pattern or "").strip().lower()
+        pname = (prof or "").strip()
+        if not pat or not pname:
+            continue
+        for cmd in cmdlines:
+            if pat in cmd.lower():
+                return pattern, pname
+    return None
 
 
 def classify_vkb_device(
@@ -299,12 +371,16 @@ def find_vkb_devices():
     return slots["stick"], slots["throttle"], slots["aux"]
 
 
-def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0) -> int:
-    mid = (min_v + max_v) / 2.0
-    half = (max_v - min_v) / 2.0
-    if half <= 0:
+def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0, center_v=None) -> int:
+    if max_v <= min_v:
         return 0
-    norm = (val - mid) / half
+    mid = float(center_v) if (center_v is not None and min_v < float(center_v) < max_v) else (min_v + max_v) / 2.0
+    if val >= mid:
+        span = max(1e-6, max_v - mid)
+        norm = min(1.0, (val - mid) / span)
+    else:
+        span = max(1e-6, mid - min_v)
+        norm = max(-1.0, (val - mid) / span)
     if abs(norm) < deadzone:
         return 0
     sign = 1.0 if norm > 0 else -1.0
@@ -427,6 +503,9 @@ class AC8HotasBridge:
         self.last_device = None
         self.last_button = None
         self.device_names = {s: "" for s in SLOTS}
+        self.detected_models = {s: "" for s in SLOTS}
+        self.active_auto_profile = ""
+        self._last_watch_check = 0.0
         self.held_btns = {s: [] for s in SLOTS}
         self.held_hat = {s: [] for s in SLOTS}
         self.axis_ranges = {s: {} for s in SLOTS}
@@ -594,6 +673,8 @@ class AC8HotasBridge:
             "grabbed": self.grabbed,
             "shift_held": self.shift_held,
             "devices": self.device_names,
+            "detected_models": self.detected_models,
+            "active_auto_profile": self.active_auto_profile,
             "device": self.last_device,
             "button": self.last_button,
             "ts": self.ts,
@@ -645,6 +726,71 @@ class AC8HotasBridge:
         if rng and rng[1] > rng[0]:
             return rng
         return default
+
+    def _axis_cal(self, side: str, axis_name: str, default=(0, 4095)):
+        lo, hi = self._axis_range(side, axis_name, default=default)
+        center = None
+        cfg = getattr(self, "config", None) or {}
+        cal = cfg.get("axis_cal", {}).get(side, {}).get(axis_name)
+        if isinstance(cal, dict):
+            c_lo = cal.get("min")
+            c_hi = cal.get("max")
+            if isinstance(c_lo, (int, float)) and isinstance(c_hi, (int, float)) and c_hi > c_lo:
+                lo, hi = int(c_lo), int(c_hi)
+            c_mid = cal.get("center")
+            if isinstance(c_mid, (int, float)) and lo < c_mid < hi:
+                center = float(c_mid)
+        return lo, hi, center
+
+    def check_auto_switch(self):
+        settings = self.config.get("settings", {})
+        if not settings.get("auto_switch", False):
+            return
+        now = time.monotonic()
+        if now - self._last_watch_check < 3.0:
+            return
+        self._last_watch_check = now
+        watchers = self.config.get("game_watchers", {})
+        if not watchers:
+            return
+        cmdlines = []
+        try:
+            for entry in os.listdir("/proc"):
+                if not entry.isdigit():
+                    continue
+                try:
+                    with open(f"/proc/{entry}/cmdline", "rb") as f:
+                        raw = f.read().replace(b"\x00", b" ").decode("utf-8", errors="ignore").strip()
+                    if raw:
+                        cmdlines.append(raw)
+                except OSError:
+                    continue
+        except OSError:
+            return
+        matched = match_game_watcher(cmdlines, watchers)
+        if not matched:
+            self.active_auto_profile = ""
+            return
+        pattern, pname = matched
+        if pname == self.active_auto_profile:
+            return
+        prof_path = os.path.join(CONFIG_DIR, "profiles", f"{pname}.json")
+        if not os.path.exists(prof_path):
+            return
+        try:
+            with open(prof_path, "r", encoding="utf-8") as f:
+                new_cfg = json.load(f)
+            new_cfg.setdefault("settings", {})["auto_switch"] = True
+            if "game_watchers" not in new_cfg:
+                new_cfg["game_watchers"] = dict(watchers)
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(new_cfg, f, indent=2)
+            self.active_auto_profile = pname
+            self.reload_config()
+            print(f"Auto-switched profile to '{pname}' (matched '{pattern}')")
+        except Exception as e:
+            if self.debug:
+                print(f"auto_switch failed for {pname}: {e}", file=sys.stderr)
 
     def _normalized_throttle(self) -> float:
         throttle_axes = getattr(self, "throttle_axes", None) or {}
@@ -843,8 +989,8 @@ class AC8HotasBridge:
 
             target = dev_cfg.get("axes", {}).get(axis_name, "")
             if target == "LX":
-                lo, hi = self._axis_range(side, axis_name)
-                val = scale_axis_centered(ev.value, lo, hi, dz, expo)
+                lo, hi, center = self._axis_cal(side, axis_name)
+                val = scale_axis_centered(ev.value, lo, hi, dz, expo, center_v=center)
                 if self.tm is not None:
                     self.tm.x = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
                     self.xbox_out["lx"] = val
@@ -852,8 +998,8 @@ class AC8HotasBridge:
                 else:
                     self._write_abs(ecodes.ABS_X, val)
             elif target == "LY":
-                lo, hi = self._axis_range(side, axis_name)
-                val = scale_axis_centered(ev.value, lo, hi, dz, expo)
+                lo, hi, center = self._axis_cal(side, axis_name)
+                val = scale_axis_centered(ev.value, lo, hi, dz, expo, center_v=center)
                 if settings.get("invert_y", False):
                     val = -val if val != -32768 else 32767
                 self.stick_ly_norm = val / 32767.0
@@ -867,18 +1013,18 @@ class AC8HotasBridge:
                         self.update_throttle_triggers()
             elif target == "RX":
                 default_max = 1023 if side == "throttle" else 4095
-                lo, hi = self._axis_range(side, axis_name, default=(0, default_max))
-                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0))
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
+                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0, center_v=center))
             elif target == "RY":
                 default_max = 1023 if side == "throttle" else 4095
-                lo, hi = self._axis_range(side, axis_name, default=(0, default_max))
-                val = scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0)
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
+                val = scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0, center_v=center)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
                 self._write_abs(ecodes.ABS_RY, val)
             elif target == "TWIST_YAW":
-                lo, hi = self._axis_range(side, axis_name, default=(0, 2047))
-                mid = (lo + hi) / 2.0
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, 2047))
+                mid = float(center) if center is not None else (lo + hi) / 2.0
                 half = max(1.0, (hi - lo) / 2.0)
                 if abs(ev.value - mid) <= half * 0.35:
                     self.twist_calibrated_center = True
@@ -889,15 +1035,17 @@ class AC8HotasBridge:
                         self.xbox_out["rx"] = int(round(((self.tm.rz - 128) / 127.0) * 32767))
                         self.tm.send()
                     else:
-                        hi_cut = mid + half * twist_th
-                        lo_cut = mid - half * twist_th
+                        hi_cut = mid + max(1.0, hi - mid) * twist_th
+                        lo_cut = mid - max(1.0, mid - lo) * twist_th
                         self._write_key(ecodes.BTN_TL, 1 if ev.value > hi_cut else 0)
                         self._write_key(ecodes.BTN_TR, 1 if ev.value < lo_cut else 0)
             elif target == "RUDDER_YAW":
-                lo, hi = self._axis_range(side, axis_name, default=(0, 4095))
-                mid = (lo + hi) / 2.0
-                half = max(1.0, (hi - lo) / 2.0)
-                norm = max(-1.0, min(1.0, (ev.value - mid) / half))
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, 4095))
+                mid = float(center) if center is not None else (lo + hi) / 2.0
+                if ev.value >= mid:
+                    norm = min(1.0, (ev.value - mid) / max(1.0, hi - mid))
+                else:
+                    norm = max(-1.0, (ev.value - mid) / max(1.0, mid - lo))
                 if settings.get("invert_rudder", False):
                     norm = -norm
                 if self.tm is not None:
@@ -910,7 +1058,7 @@ class AC8HotasBridge:
                     self._write_key(ecodes.BTN_TL, 1 if norm < -twist_th else 0)
                     self._write_key(ecodes.BTN_TR, 1 if norm > twist_th else 0)
             elif target == "THROTTLE":
-                lo, hi = self._axis_range(side, axis_name, default=(0, 4095))
+                lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
                 if not hasattr(self, "throttle_axes"):
                     self.throttle_axes = {}
                 self.throttle_axes[(side, axis_name)] = (ev.value, lo, hi)
@@ -948,6 +1096,7 @@ class AC8HotasBridge:
         sel = selectors.DefaultSelector()
         for side, dev in (("stick", self.stick), ("throttle", self.throttle), ("aux", self.aux)):
             self.device_names[side] = dev.name if dev is not None else ""
+            self.detected_models[side] = (detect_vkb_model(dev.info.product, dev.name, side) or "") if dev is not None else ""
             if dev is None:
                 continue
             for code, info in dev.capabilities().get(ecodes.EV_ABS, []):
@@ -976,6 +1125,7 @@ class AC8HotasBridge:
         self.throttle = None
         self.aux = None
         self.device_names = {s: "" for s in SLOTS}
+        self.detected_models = {s: "" for s in SLOTS}
         self.throttle_axes.clear()
 
     def run(self):
@@ -989,6 +1139,7 @@ class AC8HotasBridge:
                 sel = self._register_devices()
                 if sel is None:
                     self.check_reload()
+                    self.check_auto_switch()
                     self.check_pause()
                     self.emit_telemetry()
                     time.sleep(1.5)
@@ -1005,6 +1156,7 @@ class AC8HotasBridge:
                 try:
                     while True:
                         self.check_reload()
+                        self.check_auto_switch()
                         self.check_pause()
                         events = sel.select(timeout=0.25)
                         changed = False

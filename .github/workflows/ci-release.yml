@@ -1,0 +1,92 @@
+name: CI & AppImage Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Python test dependencies
+        run: python3 -m pip install --upgrade pip evdev pillow
+
+      - name: Syntax check embedded JS in UI files
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, tempfile, os, sys
+          for path in ("vkb-ac8-configurator.py", "port/web_ui.html"):
+              text = open(path, encoding="utf-8").read()
+              m = re.search(r"<script>\s*(.*?)\s*</script>", text, re.DOTALL)
+              assert m, f"No <script> block found in {path}"
+              with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as tf:
+                  tf.write(m.group(1))
+                  tmp = tf.name
+              try:
+                  subprocess.check_call(["node", "--check", tmp])
+                  print(f"JS OK: {path}")
+              finally:
+                  os.unlink(tmp)
+          PY
+
+      - name: Compile-check Python modules
+        run: python3 -m py_compile vkb-tray.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
+
+      - name: Run unit test suite
+        run: python3 -m unittest discover -s tests -v
+
+  build-appimage:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install AppImage build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools libfuse2 curl file desktop-file-utils
+
+      - name: Build x86_64 AppImage
+        run: bash scripts/build-appimage.sh
+
+      - name: Smoke test AppImage CLI
+        run: |
+          ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --cli --help
+          (cd dist && sha256sum VKB-FlightDeck-x86_64.AppImage > VKB-FlightDeck-x86_64.AppImage.sha256)
+
+      - name: Upload AppImage build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: VKB-FlightDeck-x86_64-AppImage
+          path: |
+            dist/VKB-FlightDeck-x86_64.AppImage
+            dist/VKB-FlightDeck-x86_64.AppImage.sha256
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/VKB-FlightDeck-x86_64.AppImage
+            dist/VKB-FlightDeck-x86_64.AppImage.sha256
+          generate_release_notes: true

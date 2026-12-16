@@ -107,6 +107,7 @@ DEFAULT_SETTINGS = {
     "invert_ry": False,
     "invert_throttle": False,
     "invert_rudder": False,
+    "auto_switch": False,
 }
 
 DEFAULT_SLOTS = {
@@ -238,7 +239,17 @@ DEFAULT_CONFIG = {
         "hat": "DPAD",
     },
     "pdf_slots": DEFAULT_SLOTS,
+    "axis_cal": {},
+    "game_watchers": {
+        "AceCombat7": "",
+        "AceCombat8": "",
+        "AceCombatZero": "",
+        "ProjectWingman": "",
+        "starwarssquadrons": "",
+    },
 }
+
+DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
 
 last_input_lock = threading.Lock()
 last_input = {
@@ -247,6 +258,8 @@ last_input = {
     "paused": False,
     "grabbed": False,
     "devices": {s: "" for s in SLOTS},
+    "detected_models": {s: None for s in SLOTS},
+    "active_auto_profile": None,
     "device": None,
     "button": None,
     "ts": 0,
@@ -286,6 +299,13 @@ def normalize_config(cfg):
     else:
         for slot in SLOTS:
             cfg["pdf_slots"].setdefault(slot, json.loads(json.dumps(DEFAULT_SLOTS[slot])))
+    if "axis_cal" not in cfg or not isinstance(cfg["axis_cal"], dict):
+        cfg["axis_cal"] = {}
+    if "game_watchers" not in cfg or not isinstance(cfg["game_watchers"], dict):
+        cfg["game_watchers"] = dict(DEFAULT_WATCHERS)
+    else:
+        for k, v in DEFAULT_WATCHERS.items():
+            cfg["game_watchers"].setdefault(k, v)
     return cfg
 
 
@@ -395,6 +415,10 @@ def telemetry_listener():
                 last_input["grabbed"] = pkt.get("grabbed", False)
                 if "devices" in pkt:
                     last_input["devices"] = pkt["devices"]
+                if "detected_models" in pkt and isinstance(pkt["detected_models"], dict):
+                    last_input["detected_models"] = pkt["detected_models"]
+                if "active_auto_profile" in pkt:
+                    last_input["active_auto_profile"] = pkt.get("active_auto_profile")
                 held_pkt = pkt.get("held", {})
                 hat_pkt = pkt.get("hat", {})
                 raw_pkt = pkt.get("axes_raw", {})
@@ -414,6 +438,45 @@ def telemetry_listener():
                         last_input["ts"] += 1
         except Exception:
             time.sleep(0.2)
+
+
+def detect_vkb_model(product: int, name: str, slot: str):
+    """Best-effort FlightDeck model ID from USB PID, product string, and assigned slot."""
+    lname = (name or "").lower()
+    padded = f" {lname} "
+    if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
+        return "trudder"
+    if "fsm" in lname:
+        return "gnx_fsm_ga"
+    if "sem" in lname:
+        return "gnx_sem_aux" if slot == "aux" else "gnx_sem"
+    if "thq" in lname:
+        is_ww2 = ("ww2" in lname) or ("wwii" in lname)
+        if slot == "aux":
+            return "gnx_thq_ww2_aux" if is_ww2 else "gnx_thq_aux"
+        return "gnx_thq_ww2" if is_ww2 else "gnx_thq"
+    if "stecs" in lname or product in THROTTLE_PIDS:
+        if "space" in lname or "stg" in lname:
+            return "stecs_stg_lh"
+        if any(k in lname for k in ("max", "standard", "stem", "atem")):
+            return "stecs_max"
+        return "stecs_mini"
+    if ("ota" in lname) or ("omni" in lname) or (" ot " in padded):
+        return "ota_left_stick" if slot == "stick" else "ota_left"
+    is_f14 = ("f-14" in lname) or ("f14" in lname) or ("tomcat" in lname)
+    is_kg12 = ("kg12" in lname) or ("wwii" in lname) or ("ww2" in lname)
+    is_gf = ("gunfighter" in lname) or ("mcg" in lname)
+    if is_f14:
+        return "gunfighter_f14" if is_gf else "gladiator_f14"
+    if is_kg12:
+        return "gunfighter_kg12" if is_gf else "gladiator_kg12"
+    if is_gf:
+        return "gunfighter_mcg"
+    if product in LEFT_STICK_PIDS or "scg l" in lname or ("left" in lname and "gladiator" in lname):
+        return "gladiator_scg_lh"
+    if "gladiator" in lname or slot == "stick":
+        return "gladiator_scg_rh"
+    return None
 
 
 def classify_vkb_device(
@@ -490,6 +553,7 @@ def input_listener():
         assigned = {s: False for s in SLOTS}
         devs = []
         detected_names = {s: "" for s in SLOTS}
+        detected_models = {s: None for s in SLOTS}
         for d in candidates:
             side = classify_vkb_device(
                 d.info.vendor,
@@ -504,6 +568,7 @@ def input_listener():
                 continue
             assigned[side] = True
             detected_names[side] = d.name
+            detected_models[side] = detect_vkb_model(d.info.product, d.name, side)
             for code, info in d.capabilities().get(ecodes.EV_ABS, []):
                 aname = ecodes.ABS.get(code, "")
                 if aname and info.max > info.min:
@@ -515,6 +580,7 @@ def input_listener():
             devs.append(d)
         with last_input_lock:
             last_input["devices"] = detected_names
+            last_input["detected_models"] = detected_models
 
         if not devs:
             sel.close()
@@ -779,6 +845,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
     color: #fde68a; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
   }
+  .detect-banner {
+    background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .conflict-panel {
+    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.38);
+    color: #fde68a; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px;
+    font-size: 12px; display: none; flex-direction: column; gap: 6px;
+  }
+  .conflict-list { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text); }
+  .watchers-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 280px; overflow-y: auto; }
+  .watcher-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+  .watcher-row input, .watcher-row select { margin-bottom: 0 !important; padding: 6px 8px !important; }
 
   .sheet-wrap {
     background: var(--panel); border-radius: 10px; overflow-x: auto;
@@ -896,7 +976,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .toast.warn { background: var(--warn); color: #2b1800; }
   @media print {
     body { background: #fff; padding: 0; }
-    header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .unconfirmed-banner, .toast, #hw-bench-wrap { display: none !important; }
+    header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .unconfirmed-banner, .detect-banner, .conflict-panel, .toast, #hw-bench-wrap { display: none !important; }
     .sheet-wrap { border: none; box-shadow: none; background: #fff; }
     .sheet { min-width: 0; width: 100%; background-color: #fff !important; }
     .sheet:not(.deck-mode) { background-image: var(--sheet-light) !important; }
@@ -943,6 +1023,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="menu-heading">Bridge &amp; Game</div>
         <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
         <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
+        <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <div class="menu-sep"></div>
         <div class="menu-heading">Reset &amp; App</div>
@@ -964,6 +1045,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
+      <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
     </div>
     <div class="chk-row" id="checklist"></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -984,6 +1066,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 
   <div id="unconfirmed-banner" class="unconfirmed-banner hotas-only"></div>
+
+  <div id="detect-banner" class="detect-banner hotas-only">
+    <span id="detect-text">Detected USB hardware</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="btn-detect-apply" type="button" class="small primary">Apply Detected Models</button>
+      <button id="btn-detect-dismiss" type="button" class="small">Dismiss</button>
+    </div>
+  </div>
+
+  <div id="conflict-panel" class="conflict-panel hotas-only"></div>
 
   <div id="tuning-panel" class="tuning-grid hotas-only">
     <div class="panel-card">
@@ -1058,6 +1150,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label class="xbox-only-ctrl" title="Xbox-only: invert right-stick camera Y axis"><input type="checkbox" id="opt-invry" /> Inv CamY</label>
         <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
         <label title="Reverse pedal / rudder yaw direction"><input type="checkbox" id="opt-invrud" /> Inv Rudder</label>
+        <label title="Automatically load mapped profiles when a matching game process launches"><input type="checkbox" id="opt-autoswitch" /> Auto Profile Switch</label>
       </div>
       <div id="mode-hint" class="mode-hint"></div>
     </div>
@@ -1085,7 +1178,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 
   <div class="bar" id="axis-monitor" style="display:none; flex-direction:column; align-items:stretch; gap:8px;">
-    <div style="font-weight:700; font-size:12px;">Live Raw Axis Diagnostics (spot uncalibrated axes or center jitter):</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <div style="font-weight:700; font-size:12px;">Live Raw Axis Diagnostics &amp; Calibration Wizard:</div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span id="cal-status" style="font-size:11px;color:var(--muted);">No custom calibration</span>
+        <button id="btn-cal-start" type="button" class="small">Start Calibration</button>
+        <button id="btn-cal-center" type="button" class="small" style="display:none;">Capture Centers</button>
+        <button id="btn-cal-apply" type="button" class="small primary" style="display:none;">Apply Calibration</button>
+        <button id="btn-cal-clear" type="button" class="small danger-text">Clear Cal</button>
+      </div>
+    </div>
     <div id="axis-monitor-grid" class="axis-grid"></div>
   </div>
 
@@ -1113,6 +1215,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <button id="modal-ok" type="submit" value="ok" class="primary">Confirm</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="watchers-dialog" aria-labelledby="watchers-title" style="max-width:540px;">
+  <h1 id="watchers-title">Per-Game Auto Profile Switchers</h1>
+  <p>Map a running process name substring to a saved profile. When <strong>Auto Profile Switch</strong> is enabled in Tuning, the bridge loads the matching profile when the game launches.</p>
+  <div id="watchers-list" class="watchers-list"></div>
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+    <input id="watcher-new-pat" class="dlg-input" type="text" placeholder="Process substring (e.g. DCS.exe)" style="margin-bottom:0;" />
+    <button id="btn-watcher-add" type="button" class="small">Add</button>
+  </div>
+  <div class="dlg-actions">
+    <button id="watchers-cancel" type="button">Cancel</button>
+    <button id="watchers-save" type="button" class="primary">Save Watchers</button>
+  </div>
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
@@ -1758,6 +1874,14 @@ let activeView = "stick";
 let isDirty = false;
 let toastTimer = null;
 let connectedDevices = { stick: "", throttle: "", aux: "" };
+let detectedModels = { stick: null, throttle: null, aux: null };
+let dismissedDetect = "";
+let conflictPanelOpen = false;
+let calActive = false;
+let calStats = {};
+let lastAutoProfile = null;
+let cachedProfiles = [];
+let watcherDraft = {};
 
 function setDirty(dirty) {
   isDirty = dirty;
@@ -2146,6 +2270,7 @@ function renderSettings() {
   document.getElementById("opt-invry").checked = !!s.invert_ry;
   document.getElementById("opt-invthr").checked = !!s.invert_throttle;
   document.getElementById("opt-invrud").checked = !!s.invert_rudder;
+  document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
   const dz = s.deadzone ?? 0.04;
   document.getElementById("opt-dz").value = dz;
   document.getElementById("lbl-dz").textContent = Math.round(dz * 100) + "%";
@@ -2165,10 +2290,155 @@ function renderSettings() {
   drawCurve();
 }
 
+function findBindingConflicts() {
+  const issues = [];
+  const axisTargets = {};
+  const hatSides = [];
+  const btnActionMap = { normal: {}, shift: {} };
+
+  for (const side of ["stick", "throttle", "aux"]) {
+    const dev = cfg[side] || {};
+    const btns = dev.buttons || {};
+    for (const [b, act] of Object.entries(btns)) {
+      if (!act || act === "NONE") continue;
+      (btnActionMap.normal[act] ||= []).push(`${side.toUpperCase()} B${b}`);
+    }
+    const sbtns = dev.shift_buttons || {};
+    for (const [b, act] of Object.entries(sbtns)) {
+      if (!act || act === "NONE") continue;
+      (btnActionMap.shift[act] ||= []).push(`${side.toUpperCase()} Shift+B${b}`);
+    }
+    for (const [ax, role] of Object.entries(dev.axes || {})) {
+      if (!role || role === "NONE") continue;
+      (axisTargets[role] ||= []).push(`${side.toUpperCase()} ${ax}`);
+    }
+    if (dev.hat && dev.hat !== "NONE") hatSides.push(`${side.toUpperCase()} (${dev.hat})`);
+
+    // Duplicate PDF slots pointing to the same physical button on the same device
+    const slotByBtn = {};
+    const pslots = (cfg.pdf_slots && cfg.pdf_slots[side]) || {};
+    for (const [sid, meta] of Object.entries(pslots)) {
+      if (meta && meta.type === "btn" && meta.btn) {
+        const k = String(meta.btn);
+        (slotByBtn[k] ||= []).push(sid);
+      }
+    }
+    for (const [b, sids] of Object.entries(slotByBtn)) {
+      if (sids.length > 1) {
+        issues.push(`${side.toUpperCase()} B${b} is linked to multiple UI slots (${sids.join(", ")})`);
+      }
+    }
+  }
+
+  for (const [role, srcs] of Object.entries(axisTargets)) {
+    if (srcs.length > 1 && role !== "THROTTLE") {
+      issues.push(`Axis role ${role} assigned on multiple inputs: ${srcs.join(", ")}`);
+    }
+  }
+  for (const [layer, map] of Object.entries(btnActionMap)) {
+    for (const [act, srcs] of Object.entries(map)) {
+      if (srcs.length > 1) {
+        issues.push(`[${layer}] ${act} mapped ${srcs.length}x: ${srcs.join(", ")}`);
+      }
+    }
+  }
+  return issues;
+}
+
+function renderConflicts() {
+  const pill = document.getElementById("conflict-pill");
+  const panel = document.getElementById("conflict-panel");
+  if (!pill || !panel) return;
+  const issues = findBindingConflicts();
+  if (!issues.length || activeView === "hw") {
+    pill.style.display = "none";
+    panel.style.display = "none";
+    return;
+  }
+  pill.style.display = "inline-flex";
+  pill.textContent = `${issues.length} Overlap${issues.length === 1 ? "" : "s"}`;
+  if (!conflictPanelOpen) {
+    panel.style.display = "none";
+    return;
+  }
+  panel.textContent = "";
+  const hdr = document.createElement("div");
+  hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;font-weight:700;";
+  const title = document.createElement("span");
+  title.textContent = `Shared / Overlapping Bindings (${issues.length}):`;
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "small";
+  closeBtn.textContent = "Hide";
+  closeBtn.addEventListener("click", () => { conflictPanelOpen = false; renderConflicts(); });
+  hdr.append(title, closeBtn);
+  const ul = document.createElement("ul");
+  ul.className = "conflict-list";
+  for (const msg of issues) {
+    const li = document.createElement("li");
+    li.textContent = msg;
+    ul.appendChild(li);
+  }
+  panel.append(hdr, ul);
+  panel.style.display = "flex";
+}
+
+function renderDetectBanner() {
+  const banner = document.getElementById("detect-banner");
+  const txt = document.getElementById("detect-text");
+  if (!banner || !txt) return;
+  if (activeView === "hw") {
+    banner.style.display = "none";
+    return;
+  }
+  const s = cfg.settings || {};
+  const diffs = [];
+  for (const [slot, settingKey] of [["stick", "stick_model"], ["throttle", "throttle_model"], ["aux", "aux_model"]]) {
+    const det = detectedModels && detectedModels[slot];
+    if (det && HARDWARE_MODELS[det] && det !== (s[settingKey] || "none")) {
+      diffs.push([slot, settingKey, det, HARDWARE_MODELS[det].name]);
+    }
+  }
+  const sig = diffs.map(d => `${d[0]}:${d[2]}`).join("|");
+  if (!diffs.length || sig === dismissedDetect) {
+    banner.style.display = "none";
+    return;
+  }
+  banner.dataset.sig = sig;
+  txt.textContent = "Detected USB VKB hardware: " + diffs.map(d => `${d[0].toUpperCase()} -> ${d[3]}`).join(" | ");
+  banner.style.display = "flex";
+}
+
+function updateCalUI() {
+  const statusEl = document.getElementById("cal-status");
+  const btnStart = document.getElementById("btn-cal-start");
+  const btnCenter = document.getElementById("btn-cal-center");
+  const btnApply = document.getElementById("btn-cal-apply");
+  if (!statusEl || !btnStart) return;
+  const calCount = Object.values(cfg.axis_cal || {}).reduce((acc, m) => acc + Object.keys(m || {}).length, 0);
+  if (calActive) {
+    const seen = Object.keys(calStats).length;
+    btnStart.textContent = "Cancel Calibration";
+    btnCenter.style.display = "inline-flex";
+    btnApply.style.display = "inline-flex";
+    statusEl.textContent = `Recording min/max (${seen} axes seen) — sweep full range, release to center, then Capture Centers & Apply.`;
+    statusEl.style.color = "var(--accent)";
+  } else {
+    btnStart.textContent = "Start Calibration";
+    btnCenter.style.display = "none";
+    btnApply.style.display = "none";
+    statusEl.textContent = calCount ? `${calCount} calibrated axis${calCount === 1 ? "" : "es"} active` : "No custom calibration";
+    statusEl.style.color = calCount ? "var(--ok)" : "var(--muted)";
+  }
+}
+
 function renderAll() {
   if (!cfg.aux) cfg.aux = { buttons: {}, shift_buttons: {}, axes: {}, hat: "DPAD" };
   renderSettings();
   renderChecklist();
+  renderConflicts();
+  renderDetectBanner();
+  updateCalUI();
 
   const s = cfg.settings || {};
   const stickModel = HARDWARE_MODELS[s.stick_model] ? s.stick_model : "gladiator_scg_rh";
@@ -2252,6 +2522,7 @@ function updateBridgeUI(running, paused, grabbed, mode) {
 async function refreshProfiles() {
   const res = await fetch("/api/profiles");
   const names = await res.json();
+  cachedProfiles = names;
   const sel = document.getElementById("profile-select");
   sel.textContent = "";
   const first = document.createElement("option");
@@ -2324,6 +2595,83 @@ document.getElementById("opt-invy").addEventListener("change", e => { cfg.settin
 document.getElementById("opt-invry").addEventListener("change", e => { cfg.settings.invert_ry = e.target.checked; setDirty(true); });
 document.getElementById("opt-invthr").addEventListener("change", e => { cfg.settings.invert_throttle = e.target.checked; setDirty(true); });
 document.getElementById("opt-invrud").addEventListener("change", e => { cfg.settings.invert_rudder = e.target.checked; setDirty(true); });
+document.getElementById("opt-autoswitch").addEventListener("change", e => { cfg.settings.auto_switch = e.target.checked; setDirty(true); });
+
+document.getElementById("conflict-pill").addEventListener("click", () => {
+  conflictPanelOpen = !conflictPanelOpen;
+  renderConflicts();
+});
+
+document.getElementById("btn-detect-apply").addEventListener("click", () => {
+  for (const [slot, settingKey] of [["stick", "stick_model"], ["throttle", "throttle_model"], ["aux", "aux_model"]]) {
+    const det = detectedModels && detectedModels[slot];
+    if (det && HARDWARE_MODELS[det]) cfg.settings[settingKey] = det;
+  }
+  setDirty(true);
+  renderAll();
+  showToast("Applied detected VKB hardware models — click Save & Apply to persist.");
+});
+
+document.getElementById("btn-detect-dismiss").addEventListener("click", () => {
+  const banner = document.getElementById("detect-banner");
+  dismissedDetect = (banner && banner.dataset.sig) || "";
+  renderDetectBanner();
+});
+
+document.getElementById("btn-cal-start").addEventListener("click", () => {
+  if (calActive) {
+    calActive = false;
+    calStats = {};
+    updateCalUI();
+    return;
+  }
+  calActive = true;
+  calStats = {};
+  updateCalUI();
+  showToast("Calibration started — move axes to full min/max, then release to center.");
+});
+
+document.getElementById("btn-cal-center").addEventListener("click", () => {
+  let n = 0;
+  for (const rec of Object.values(calStats)) {
+    if (typeof rec.cur === "number") {
+      rec.center = rec.cur;
+      n += 1;
+    }
+  }
+  updateCalUI();
+  showToast(`Captured ${n} center position${n === 1 ? "" : "s"} — click Apply Calibration.`);
+});
+
+document.getElementById("btn-cal-apply").addEventListener("click", () => {
+  if (!cfg.axis_cal) cfg.axis_cal = {};
+  let applied = 0;
+  for (const rec of Object.values(calStats)) {
+    if (rec.max > rec.min) {
+      cfg.axis_cal[rec.side] ||= {};
+      cfg.axis_cal[rec.side][rec.axis] = {
+        min: rec.min,
+        max: rec.max,
+        center: typeof rec.center === "number" ? rec.center : rec.cur,
+      };
+      applied += 1;
+    }
+  }
+  calActive = false;
+  calStats = {};
+  setDirty(true);
+  updateCalUI();
+  showToast(applied ? `Applied calibration for ${applied} axis${applied === 1 ? "" : "es"} — Save & Apply to bridge.` : "Move axes first to record min/max", !applied);
+});
+
+document.getElementById("btn-cal-clear").addEventListener("click", () => {
+  cfg.axis_cal = {};
+  calActive = false;
+  calStats = {};
+  setDirty(true);
+  updateCalUI();
+  showToast("Cleared custom axis calibration — Save & Apply to bridge.");
+});
 document.getElementById("opt-dz").addEventListener("input", e => {
   cfg.settings.deadzone = parseFloat(e.target.value);
   document.getElementById("lbl-dz").textContent = Math.round(cfg.settings.deadzone * 100) + "%";
@@ -2419,6 +2767,10 @@ function setViewMode(mode, focusTab = false) {
     armBanner.style.display = "none";
     const ub = document.getElementById("unconfirmed-banner");
     if (ub) ub.style.display = "none";
+    const db = document.getElementById("detect-banner");
+    if (db) db.style.display = "none";
+    const cp = document.getElementById("conflict-panel");
+    if (cp) cp.style.display = "none";
     const frame = document.getElementById("hw-bench-frame");
     if (!frame.getAttribute("src")) {
       frame.setAttribute("src", frame.dataset.src);
@@ -2430,6 +2782,8 @@ function setViewMode(mode, focusTab = false) {
   shiftBanner.style.display = editLayer === "shift" ? "flex" : "none";
   updateArmBanner();
   updateUnconfirmedBanner();
+  renderDetectBanner();
+  renderConflicts();
   wrap.classList.toggle("both", mode === "both");
   const showStick = (mode === "stick" || mode === "both");
   const showThrottle = (mode === "throttle" || mode === "both");
@@ -2506,6 +2860,67 @@ document.getElementById("btn-bridge").addEventListener("click", async () => {
   updateBridgeUI(d.running, false, false, cfg.settings.output_mode);
   showToast(d.running ? "Bridge Started" : "Bridge Stopped");
 });
+function renderWatchersList() {
+  const list = document.getElementById("watchers-list");
+  list.textContent = "";
+  const entries = Object.entries(watcherDraft || {});
+  for (const [pat, prof] of entries) {
+    const row = document.createElement("div");
+    row.className = "watcher-row";
+    const patInp = document.createElement("input");
+    patInp.className = "dlg-input";
+    patInp.value = pat;
+    patInp.readOnly = true;
+    const sel = document.createElement("select");
+    sel.className = "dlg-select";
+    const off = document.createElement("option");
+    off.value = ""; off.textContent = "(Disabled)";
+    sel.appendChild(off);
+    const opts = [...new Set([...(cachedProfiles || []), ...(prof ? [prof] : [])])];
+    for (const p of opts) {
+      const o = document.createElement("option");
+      o.value = p; o.textContent = p;
+      sel.appendChild(o);
+    }
+    sel.value = prof || "";
+    sel.addEventListener("change", () => { watcherDraft[pat] = sel.value; });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "small danger-text";
+    del.textContent = "×";
+    del.title = `Remove ${pat}`;
+    del.addEventListener("click", () => { delete watcherDraft[pat]; renderWatchersList(); });
+    row.append(patInp, sel, del);
+    list.appendChild(row);
+  }
+}
+
+document.getElementById("btn-watchers").addEventListener("click", async () => {
+  closeToolsPopover();
+  await refreshProfiles();
+  watcherDraft = { ...(cfg.game_watchers || {}) };
+  renderWatchersList();
+  document.getElementById("watcher-new-pat").value = "";
+  document.getElementById("watchers-dialog").showModal();
+});
+document.getElementById("btn-watcher-add").addEventListener("click", () => {
+  const inp = document.getElementById("watcher-new-pat");
+  const pat = inp.value.trim();
+  if (!pat) return;
+  watcherDraft[pat] = watcherDraft[pat] || "";
+  inp.value = "";
+  renderWatchersList();
+});
+document.getElementById("watchers-cancel").addEventListener("click", () => {
+  document.getElementById("watchers-dialog").close();
+});
+document.getElementById("watchers-save").addEventListener("click", () => {
+  cfg.game_watchers = { ...watcherDraft };
+  setDirty(true);
+  document.getElementById("watchers-dialog").close();
+  showToast("Updated Game Watchers — Save & Apply to enable on bridge.");
+});
+
 document.getElementById("btn-pause").addEventListener("click", async () => {
   closeToolsPopover();
   const res = await fetch("/api/pause", { method: "POST" });
@@ -2663,6 +3078,23 @@ setInterval(async () => {
       connectedDevices = data.devices;
       if (changedDev) renderAll();
     }
+    if (data.detected_models) {
+      const changedDet = ["stick", "throttle", "aux"].some(s => (data.detected_models[s] || null) !== (detectedModels[s] || null));
+      detectedModels = data.detected_models;
+      if (changedDet) renderDetectBanner();
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "active_auto_profile")) {
+      const nxt = data.active_auto_profile || null;
+      if (nxt !== lastAutoProfile) {
+        lastAutoProfile = nxt;
+        if (nxt) {
+          showToast(`Auto-switched profile: ${nxt}`);
+          if (!isDirty) {
+            fetch("/api/config").then(r => r.json()).then(nc => { cfg = nc; renderAll(); }).catch(() => {});
+          }
+        }
+      }
+    }
 
     document.querySelectorAll(".pdf-select.held, .btn-badge.held").forEach(e => e.classList.remove("held"));
     const activeLabels = [];
@@ -2695,6 +3127,23 @@ setInterval(async () => {
       if (data.device && data.button) pill.textContent = `Last: ${data.device.toUpperCase()} — Btn ${data.button}`;
     }
 
+    if (data.axes_raw && calActive) {
+      for (const side of ["stick", "throttle", "aux"]) {
+        for (const [ax, info] of Object.entries(data.axes_raw[side] || {})) {
+          const k = `${side}:${ax}`;
+          const prev = calStats[k];
+          if (!prev) {
+            calStats[k] = { side, axis: ax, min: info.val, max: info.val, center: info.val, cur: info.val };
+          } else {
+            prev.min = Math.min(prev.min, info.val);
+            prev.max = Math.max(prev.max, info.val);
+            prev.cur = info.val;
+          }
+        }
+      }
+      updateCalUI();
+    }
+
     if (data.axes_raw && document.getElementById("axis-monitor").style.display !== "none") {
       const grid = document.getElementById("axis-monitor-grid");
       grid.textContent = "";
@@ -2711,7 +3160,10 @@ setInterval(async () => {
           nameEl.textContent = `${side.toUpperCase()} ${ax}`;
           const valEl = document.createElement("span");
           valEl.style.color = "var(--muted)";
-          valEl.textContent = `${info.val} (${pct}%)`;
+          const savedCal = cfg.axis_cal && cfg.axis_cal[side] && cfg.axis_cal[side][ax];
+          const liveRec = calActive && calStats[`${side}:${ax}`];
+          const calTag = liveRec ? ` [CAL ${liveRec.min}..${liveRec.max}]` : (savedCal ? ` [cal ${savedCal.min}..${savedCal.max}]` : "");
+          valEl.textContent = `${info.val} (${pct}%)${calTag}`;
           top.append(nameEl, valEl);
           const meter = document.createElement("div");
           meter.className = "axis-meter";
@@ -2813,8 +3265,8 @@ class Handler(BaseHTTPRequestHandler):
             now = time.monotonic()
             running = is_bridge_running()
             with last_input_lock:
-                axes_out = {"stick": {}, "throttle": {}}
-                for s in ("stick", "throttle"):
+                axes_out = {s: {} for s in SLOTS}
+                for s in SLOTS:
                     expired = [k for k, v in last_input["axes_active"][s].items() if v["exp"] < now]
                     for k in expired:
                         del last_input["axes_active"][s][k]

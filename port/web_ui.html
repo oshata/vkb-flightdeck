@@ -797,6 +797,23 @@
             </table>
           </div>
         </div>
+
+        <div class="card">
+          <h2>
+            <span>§6 <code>zconfig*.ini</code> Importer &amp; Linux <code>udev</code> Rules</span>
+            <button type="button" class="btn small" id="btn-udev-copy">Copy Linux udev Rules</button>
+          </h2>
+          <p class="hint">Paste or upload <code>zconfig.ini</code> / <code>zconfig_GNX_profiles.ini</code> from VKBDevCfg (spec §6.A) to extract <code>ReportID</code>, <code>FeatureReportLen</code>, hex masks, and <code>cmd_*</code> tables.</p>
+          <div class="form-grid" style="margin-bottom:8px">
+            <label class="field">Load .ini file <input type="file" id="zconfig-file" accept=".ini,.txt"></label>
+          </div>
+          <textarea id="zconfig-text" placeholder="[Common]&#10;ReportID=0&#10;FeatureReportLen=64"></textarea>
+          <div class="btn-row" style="margin-top:8px;margin-bottom:8px">
+            <button type="button" class="btn primary small" id="btn-zconfig-parse">Parse zconfig.ini</button>
+            <button type="button" class="btn small" id="btn-zconfig-apply">Parse &amp; Apply Geometry</button>
+          </div>
+          <pre id="zconfig-out" class="code">No zconfig.ini parsed yet.</pre>
+        </div>
       </div>
     </section>
 
@@ -1880,6 +1897,50 @@
       }
       $("mk-copy-btn").addEventListener("click", () => copyPreText("mk-preview-out", "frame preview"));
       $("cfg-copy-ini-btn").addEventListener("click", () => copyPreText("cfg-ini-out", "INI snapshot"));
+
+      $("zconfig-file").addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        $("zconfig-text").value = await file.text();
+        e.target.value = "";
+      });
+      async function runZconfig(applyCfg) {
+        try {
+          const text = $("zconfig-text").value;
+          const res = await api("/api/zconfig/parse", {
+            method: "POST",
+            body: JSON.stringify({ text, apply: applyCfg }),
+          });
+          if (res.state) renderState(res.state);
+          $("zconfig-out").textContent = JSON.stringify({
+            sections: res.sections,
+            suggested_cfg: res.suggested_cfg,
+            commands: res.commands,
+            partial_write: res.partial_write,
+            findings: res.findings,
+            applied: res.applied,
+          }, null, 2);
+          setStatus(res.applied ? "Parsed zconfig.ini and applied geometry." : "Parsed zconfig.ini.", "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      }
+      $("btn-zconfig-parse").addEventListener("click", () => runZconfig(false));
+      $("btn-zconfig-apply").addEventListener("click", () => runZconfig(true));
+      $("btn-udev-copy").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/udev-rules");
+          $("zconfig-out").textContent = res.rules;
+          try {
+            await navigator.clipboard.writeText(res.rules);
+            setStatus("Copied Linux udev rules to clipboard.", "ok");
+          } catch {
+            setStatus("Loaded udev rules into output box below.", "ok");
+          }
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
 
       refreshState().catch((err) => setStatus(err.message, "err"));
     })();
