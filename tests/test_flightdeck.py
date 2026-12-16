@@ -93,12 +93,12 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn('id="tuning-panel"', html)
         self.assertIn('role="tablist"', html)
         self.assertIn('id="arm-banner"', html)
-        self.assertIn('/img/gladiator-dark.png', html)
-        self.assertIn('/img/stecs-dark.png', html)
+        self.assertIn('--sheet-dark', html)
+        self.assertIn('--sheet-light', html)
         self.assertIn('id="opt-game"', html)
         self.assertIn('id="btn-game-preset"', html)
         self.assertIn('xbox-only-ctrl', html)
-        for gid in ("ac8", "pw", "sws", "generic"):
+        for gid in ("ac8", "acz", "pw", "sws", "generic"):
             self.assertIn(f'value="{gid}"', html)
         for ctrl_id in (
             'id="tab-aux"', 'id="sheet-aux"', 'id="stecs-ext-deck"',
@@ -113,10 +113,21 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         ):
             self.assertIn(model_id, html)
 
-        for img_path in ("/img/gladiator-dark.png", "/img/stecs-dark.png"):
-            st, raw = self._req(img_path)
-            self.assertEqual(st, 200)
-            self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+        status, diags = self._req("/api/diagrams")
+        self.assertEqual(status, 200)
+        new_keys = (
+            "gladiator-lh", "gunfighter-mcg", "ota-lh",
+            "stecs-stem", "stecs-atem", "gnx-thq", "gnx-sem", "gnx-fsm-ga",
+        )
+        for k in new_keys:
+            self.assertIn(k, diags)
+            self.assertGreater(len(diags[k]), 0, f"{k} boxes should not be empty")
+
+        for k in ("gladiator", "stecs") + new_keys:
+            for suffix in (".png", "-dark.png"):
+                st, raw = self._req(f"/img/{k}{suffix}")
+                self.assertEqual(st, 200, f"/img/{k}{suffix}")
+                self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
 
         status, meta = self._req("/api/meta")
         self.assertEqual(status, 200)

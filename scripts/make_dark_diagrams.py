@@ -17,6 +17,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPECS = (
     ("vkb-gladiator.png", "vkb-gladiator-dark.png", (558, 290, 1112, 982), 22),
     ("vkb-stecs.png", "vkb-stecs-dark.png", (582, 412, 1086, 920), 18),
+    ("vkb-gladiator-lh.png", "vkb-gladiator-lh-dark.png", (551, 282, 1096, 981), 22),
+    ("vkb-gunfighter-mcg.png", "vkb-gunfighter-mcg-dark.png", (659, 461, 956, 992), 18),
+    ("vkb-ota-lh.png", "vkb-ota-lh-dark.png", (544, 295, 1104, 991), 22),
+    ("vkb-stecs-stem.png", "vkb-stecs-stem-dark.png", (580, 437, 1077, 857), 18),
+    ("vkb-stecs-atem.png", "vkb-stecs-atem-dark.png", (560, 548, 1082, 793), 18),
+    ("vkb-gnx-thq.png", "vkb-gnx-thq-dark.png", (544, 395, 1104, 898), 18),
+    ("vkb-gnx-sem.png", "vkb-gnx-sem-dark.png", (542, 369, 1106, 864), 18),
+    ("vkb-gnx-fsm-ga.png", "vkb-gnx-fsm-ga-dark.png", (544, 496, 1106, 934), 18),
 )
 
 BG = (13, 19, 32)       # #0d1320

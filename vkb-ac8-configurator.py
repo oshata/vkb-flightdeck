@@ -48,14 +48,27 @@ def _find_img(name):
     return p if os.path.exists(p) else os.path.join(FALLBACK_BIN, name)
 
 
-STECS_IMG = _find_img("vkb-stecs.png")
-GLADIATOR_IMG = _find_img("vkb-gladiator.png")
-STECS_DARK_IMG = _find_img("vkb-stecs-dark.png")
-if not os.path.exists(STECS_DARK_IMG):
-    STECS_DARK_IMG = STECS_IMG
-GLADIATOR_DARK_IMG = _find_img("vkb-gladiator-dark.png")
-if not os.path.exists(GLADIATOR_DARK_IMG):
-    GLADIATOR_DARK_IMG = GLADIATOR_IMG
+DIAGRAM_KEYS = (
+    "gladiator", "stecs",
+    "gladiator-lh", "gunfighter-mcg", "ota-lh",
+    "stecs-stem", "stecs-atem",
+    "gnx-thq", "gnx-sem", "gnx-fsm-ga",
+)
+DIAGRAM_IMAGES = {}
+for _k in DIAGRAM_KEYS:
+    _light = _find_img(f"vkb-{_k}.png")
+    _dark = _find_img(f"vkb-{_k}-dark.png")
+    DIAGRAM_IMAGES[f"{_k}.png"] = _light
+    DIAGRAM_IMAGES[f"{_k}-dark.png"] = _dark if os.path.exists(_dark) else _light
+
+DIAGRAM_BOXES_PATH = os.path.join(BIN_DIR, "vkb-diagram-boxes.json")
+
+
+def load_diagram_boxes():
+    if not os.path.exists(DIAGRAM_BOXES_PATH):
+        return {}
+    with open(DIAGRAM_BOXES_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 CONFIG_DIR = os.path.expanduser("~/.config/vkb-ac8-hotas")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "bindings.json")
@@ -758,13 +771,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .sheet-wrap.both .sheet { min-width: 620px; background-color: var(--panel); }
   .sheet-wrap.both .sheet.deck-mode { min-width: 0; }
   .sheet-wrap.both #stecs-ext-deck { grid-column: 2; }
-  .sheet { position: relative; width: 100%; min-width: 820px; aspect-ratio: 792 / 612; background-size: 100% 100%; background-repeat: no-repeat; }
+  .sheet { position: relative; width: 100%; min-width: 820px; aspect-ratio: 792 / 612; background-size: 100% 100%; background-repeat: no-repeat; background-image: var(--sheet-dark, none); }
+  #stecs-ext-deck .sheet { min-width: 820px; }
+  .sheet-wrap.both #stecs-ext-deck .sheet { min-width: 620px; }
+  .ext-pane-hdr {
+    font: 700 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); padding: 8px 14px; background: var(--card);
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
   .sheet.deck-mode {
     aspect-ratio: auto; min-width: 0; height: auto; min-height: 420px;
     background-image: none !important; background: var(--panel); padding: 14px 16px 18px;
   }
   .deck-embedded {
-    background: var(--panel); border-top: 1px solid var(--border); padding: 14px 16px 18px;
+    background: var(--panel); border-top: 1px solid var(--border); padding: 0;
   }
   .deck-header {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -807,8 +827,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: grid; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted);
   }
   .hw-model-field select { width: 100%; }
-  #sheet-stick { background-image: url('/img/gladiator-dark.png'); }
-  #sheet-throttle { background-image: url('/img/stecs-dark.png'); }
+  .sheet.deck-embedded-panel { padding: 0; }
   select option { background: #0d1320; color: #e6edf6; }
   .pdf-select {
     position: absolute; font-size: clamp(9px, 0.92vw, 12px); font-weight: 600;
@@ -863,8 +882,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .toast, #hw-bench-wrap { display: none !important; }
     .sheet-wrap { border: none; box-shadow: none; background: #fff; }
     .sheet { min-width: 0; width: 100%; background-color: #fff !important; }
-    #sheet-stick { background-image: url('/img/gladiator.png') !important; }
-    #sheet-throttle { background-image: url('/img/stecs.png') !important; }
+    .sheet:not(.deck-mode) { background-image: var(--sheet-light) !important; }
     .pdf-select { background: rgba(255,255,255,0.95); color: #0f172a; border-color: rgba(15,23,42,0.28); color-scheme: light; }
     .pdf-select.assigned { background: #e0f2fe; color: #0c4a6e; border-color: #0284c7; }
     .pdf-select.kb { background: #f3e8ff; color: #581c87; border-color: #9333ea; }
@@ -957,6 +975,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label style="font-size:12px;font-weight:600;color:var(--muted);">Game
           <select id="opt-game" class="bar-sel" style="margin-left:6px;">
             <option value="ac8">Ace Combat 7 / 8</option>
+            <option value="acz">Ace Combat Zero (Steam)</option>
             <option value="pw">Project Wingman</option>
             <option value="sws">Star Wars: Squadrons</option>
             <option value="generic">Generic Flight Sim (DCS / Elite / MSFS)</option>
@@ -1137,6 +1156,36 @@ const GAMES = {
       },
     },
   },
+  acz: {
+    name: "Ace Combat Zero: The Belkan War (Steam)",
+    recommended_mode: "xbox",
+    labels: {
+      A: "Machine Gun", B: "Fire Missile / Sp.Wpn", X: "Switch Sp.Wpn", Y: "Switch Target (Hold: Cam)",
+      LB: "Yaw Left", RB: "Yaw Right", HIGH_G: "Autopilot / Level Flight", FLARES: "Unused in AC Zero",
+      LT: "Airbrake / Decelerate", RT: "Accelerate / Afterburner", R3: "Change View", L3: "Left Stick Click",
+      BACK: "Radar / Map Zoom", START: "Pause Menu",
+      DPAD_UP: "Wingman: Attack", DPAD_DOWN: "Wingman: Cover",
+      DPAD_LEFT: "Wingman: Disperse", DPAD_RIGHT: "Wingman: Sp.Wpn Allow",
+    },
+    checklist: [
+      ["Gun", ["A"]], ["Missile", ["B"]], ["Sp.Wpn", ["X"]], ["Target", ["Y"]],
+      ["Yaw", ["LB", "RB", "TWIST_YAW", "RUDDER_YAW"]], ["Autopilot", ["HIGH_G"]],
+      ["Wingman", ["DPAD"]], ["Throttle", ["THROTTLE"]],
+    ],
+    preset: {
+      output_mode: "xbox",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "7": "LB", "8": "RB", "9": "BACK", "10": "START", "13": "HIGH_G", "14": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RX": "RX", "ABS_RY": "RY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "B", "2": "X", "3": "Y", "4": "LB", "5": "RB", "6": "R3", "7": "BACK", "8": "START", "9": "A", "10": "B", "11": "HIGH_G", "12": "HIGH_G" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE", "ABS_RX": "RX", "ABS_RY": "RY" },
+        hat: "DPAD",
+      },
+    },
+  },
   pw: {
     name: "Project Wingman",
     recommended_mode: "thrustmaster",
@@ -1288,309 +1337,136 @@ function getAxisOptions() {
   ];
 }
 
+const SCG_DIAGRAM_SLOTS = {
+  MT_A: { type: "btn", btn: "1" }, MT_B: { type: "btn", btn: "2" },
+  A2_A: { type: "btn", btn: "3" }, B1_A: { type: "btn", btn: "4" },
+  D1_A: { type: "btn", btn: "5" },
+  A3_B: { type: "btn", btn: "6" }, A3_E: { type: "btn", btn: "7" },
+  A3_C: { type: "btn", btn: "8" }, A3_D: { type: "btn", btn: "9" }, A3_A: { type: "btn", btn: "10" },
+  A4_B: { type: "btn", btn: "11" }, A4_E: { type: "btn", btn: "12" },
+  A4_C: { type: "btn", btn: "13" }, A4_D: { type: "btn", btn: "14" }, A4_A: { type: "btn", btn: "15" },
+  C1_B: { type: "btn", btn: "16" }, C1_E: { type: "btn", btn: "17" },
+  C1_C: { type: "btn", btn: "18" }, C1_D: { type: "btn", btn: "19" }, C1_A: { type: "btn", btn: "20" },
+  RFT_B: { type: "btn", btn: "21" }, RFT_A: { type: "btn", btn: "22" },
+  EN1_A: { type: "btn", btn: "23" }, EN1_B: { type: "btn", btn: "24" },
+  SW1_A: { type: "btn", btn: "25" }, SW1_B: { type: "btn", btn: "26" },
+  BASE_B: { type: "btn", btn: "27" }, BASE_A: { type: "btn", btn: "28" }, BASE_C: { type: "btn", btn: "29" },
+  A1_A: { type: "btn", btn: "30" },
+  A1_B: { type: "hat_dir", dir: "UP" }, A1_C: { type: "hat_dir", dir: "DOWN" },
+  A1_D: { type: "hat_dir", dir: "LEFT" }, A1_E: { type: "hat_dir", dir: "RIGHT" },
+  AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+  AX_TWIST: { type: "axis", axis: "ABS_RZ" }, AX_THROTTLE: { type: "axis", axis: "ABS_Z" },
+  A1_X: { type: "axis", axis: "ABS_RX" }, A1_Y: { type: "axis", axis: "ABS_RY" },
+};
+
+const DIAGRAM_SLOT_DEFAULTS = {
+  "gladiator-lh": SCG_DIAGRAM_SLOTS,
+  "ota-lh": SCG_DIAGRAM_SLOTS,
+  "gunfighter-mcg": {
+    AX_X: { type: "axis", axis: "ABS_X" }, AX_Y: { type: "axis", axis: "ABS_Y" },
+    AX_TWIST: { type: "axis", axis: "ABS_RZ" }, AX_BRAKE: { type: "axis", axis: "ABS_Z" },
+    AX_FLIP: { type: "axis", axis: "ABS_THROTTLE" },
+    GC_X: { type: "axis", axis: "ABS_RX" }, GC_Y: { type: "axis", axis: "ABS_RY" },
+    MM_X: { type: "axis", axis: "ABS_RX" }, MM_Y: { type: "axis", axis: "ABS_RY" },
+    MT_A: { type: "btn", btn: "1" }, MT_B: { type: "btn", btn: "2" },
+    GUN_A: { type: "btn", btn: "3" }, AP_A: { type: "btn", btn: "4" },
+    LVL_A: { type: "btn", btn: "5" }, RF_A: { type: "btn", btn: "6" },
+    BRAKE_A: { type: "btn", btn: "7" }, BRAKE_B: { type: "btn", btn: "8" }, BRAKE_C: { type: "btn", btn: "9" },
+    GC_A: { type: "btn", btn: "10" }, GC_B: { type: "btn", btn: "11" }, GC_C: { type: "btn", btn: "12" },
+    GC_D: { type: "btn", btn: "13" }, GC_E: { type: "btn", btn: "14" },
+    MM_A: { type: "btn", btn: "15" }, MM_B: { type: "btn", btn: "16" }, MM_C: { type: "btn", btn: "17" },
+    MM_D: { type: "btn", btn: "18" }, MM_E: { type: "btn", btn: "19" },
+    RESET_A: { type: "btn", btn: "20" }, RESET_B: { type: "btn", btn: "21" }, RESET_C: { type: "btn", btn: "22" },
+    RESET_D: { type: "btn", btn: "23" }, RESET_E: { type: "btn", btn: "24" },
+    DC_A: { type: "btn", btn: "25" }, DC_B: { type: "btn", btn: "26" }, DC_C: { type: "btn", btn: "27" },
+    DC_D: { type: "btn", btn: "28" }, DC_E: { type: "btn", btn: "29" },
+    MANVR_A: { type: "btn", btn: "30" }, MANVR_B: { type: "btn", btn: "31" }, MANVR_C: { type: "btn", btn: "32" },
+    MANVR_D: { type: "btn", btn: "33" }, MANVR_E: { type: "btn", btn: "34" },
+    FT_A: { type: "btn", btn: "35" }, FT_B: { type: "btn", btn: "36" }, FT_C: { type: "btn", btn: "37" },
+    FT_D: { type: "btn", btn: "38" }, FT_E: { type: "btn", btn: "39" },
+  },
+  "stecs-stem": {
+    AX_lever: { type: "axis", axis: "ABS_Z" },
+    LDG_UP: { type: "btn", btn: "33" }, LDG_NEU: { type: "btn", btn: "34" }, LDG_DN: { type: "btn", btn: "35" },
+    RFT_A: { type: "btn", btn: "36" }, RFT_B: { type: "btn", btn: "37" },
+    A1: { type: "btn", btn: "38" }, A2: { type: "btn", btn: "39" },
+    B1: { type: "btn", btn: "40" }, B2: { type: "btn", btn: "41" }, B3: { type: "btn", btn: "42" },
+    B4: { type: "btn", btn: "43" }, B5: { type: "btn", btn: "44" }, C1: { type: "btn", btn: "45" },
+    SW1_UP: { type: "btn", btn: "46" }, SW1_BUT: { type: "btn", btn: "47" }, SW1_DN: { type: "btn", btn: "48" },
+    SW2_UP: { type: "btn", btn: "49" }, SW2_BUT: { type: "btn", btn: "50" }, SW2_DN: { type: "btn", btn: "51" },
+    EN1_CW: { type: "btn", btn: "52" }, EN1_CCW: { type: "btn", btn: "53" }, EN1_PUSH: { type: "btn", btn: "54" },
+    EN2_CW: { type: "btn", btn: "55" }, EN2_CCW: { type: "btn", btn: "56" }, EN2_PUSH: { type: "btn", btn: "57" },
+  },
+  "stecs-atem": {
+    Armed: { type: "btn", btn: "58" }, Safe: { type: "btn", btn: "59" },
+    Number_1: { type: "btn", btn: "60" }, Number_2: { type: "btn", btn: "61" },
+    Number_3: { type: "btn", btn: "62" }, Number_4: { type: "btn", btn: "63" },
+    Multistick_Push: { type: "btn", btn: "64" }, Multistick_Up: { type: "btn", btn: "65" },
+    Multistick_Right: { type: "btn", btn: "66" }, Multistick_Down: { type: "btn", btn: "67" },
+    Multistick_Left: { type: "btn", btn: "68" }, Multistick_CW: { type: "btn", btn: "69" },
+    Multistick_CCW: { type: "btn", btn: "70" },
+  },
+  "gnx-thq": {
+    AX_L: { type: "axis", axis: "ABS_X" }, AX_C: { type: "axis", axis: "ABS_Y" }, AX_R: { type: "axis", axis: "ABS_Z" },
+    ABUT_A1: { type: "btn", btn: "1" }, ABUT_A2: { type: "btn", btn: "2" },
+    ABUT_A3: { type: "btn", btn: "3" }, ABUT_A4: { type: "btn", btn: "4" },
+    BBUT_B1: { type: "btn", btn: "5" }, BBUT_B2: { type: "btn", btn: "6" },
+    CBUT_C1: { type: "btn", btn: "7" }, CBUT_C2: { type: "btn", btn: "8" },
+  },
+  "gnx-sem": {
+    AX_Flaps: { type: "axis", axis: "ABS_Z" }, AX_Gear: { type: "axis", axis: "ABS_RZ" },
+    START: { type: "btn", btn: "1" }, A_A1: { type: "btn", btn: "2" }, A_A2: { type: "btn", btn: "3" },
+    B1: { type: "btn", btn: "4" }, B2: { type: "btn", btn: "5" }, B3: { type: "btn", btn: "6" }, C1_A: { type: "btn", btn: "7" },
+    LDG_UP: { type: "btn", btn: "8" }, LDG_NEU: { type: "btn", btn: "9" }, LDG_DN: { type: "btn", btn: "10" },
+    FLAPS_1: { type: "btn", btn: "11" }, FLAPS_2: { type: "btn", btn: "12" }, FLAPS_3: { type: "btn", btn: "13" }, FLAPS_4: { type: "btn", btn: "14" },
+    SW1_UP: { type: "btn", btn: "15" }, SW1_BUT: { type: "btn", btn: "16" }, SW1_DN: { type: "btn", btn: "17" },
+    SW2_UP: { type: "btn", btn: "18" }, SW2_BUT: { type: "btn", btn: "19" }, SW2_DN: { type: "btn", btn: "20" },
+    MODE_1: { type: "btn", btn: "21" }, MODE_2: { type: "btn", btn: "22" }, MODE_3: { type: "btn", btn: "23" }, MODE_4: { type: "btn", btn: "24" },
+  },
+  "gnx-fsm-ga": {
+    HDG: { type: "btn", btn: "1" }, TRK: { type: "btn", btn: "2" }, NAV: { type: "btn", btn: "3" }, APR: { type: "btn", btn: "4" },
+    AP: { type: "btn", btn: "5" }, FD: { type: "btn", btn: "6" }, YD: { type: "btn", btn: "7" }, VS: { type: "btn", btn: "8" },
+    ALT: { type: "btn", btn: "9" }, LVL: { type: "btn", btn: "10" }, VNAV: { type: "btn", btn: "11" }, IAS: { type: "btn", btn: "12" },
+    AVI: { type: "btn", btn: "13" }, LDGLHT: { type: "btn", btn: "14" }, STROBE: { type: "btn", btn: "15" }, NAVLHT: { type: "btn", btn: "16" },
+    HDG_TRK_PUSH: { type: "btn", btn: "17" }, HDG_TRK_R: { type: "btn", btn: "18" }, HDG_TRK_L: { type: "btn", btn: "19" },
+    ALT_SEL_PUSH: { type: "btn", btn: "20" }, ALT_SEL_R: { type: "btn", btn: "21" }, ALT_SEL_L: { type: "btn", btn: "22" },
+    VS_ENC_UP: { type: "btn", btn: "23" }, VS_ENC_DN: { type: "btn", btn: "24" },
+  },
+};
+
 const HARDWARE_MODELS = {
   gladiator_scg_rh: {
-    slot: "stick", mode: "diagram",
+    slot: "stick", mode: "diagram", diagram: "gladiator",
     name: "Gladiator EVO (SCG Right)", tabLabel: "Gladiator EVO R",
   },
   gladiator_scg_lh: {
-    slot: "stick", mode: "deck",
+    slot: "stick", mode: "diagram", diagram: "gladiator-lh",
     name: "Gladiator EVO (SCG Left)", tabLabel: "Gladiator EVO L",
-    subtitle: "Left-hand Space Combat Grip — full SCG buttons, 5-way hats, dual-stage trigger, mini-throttle wheel & twist yaw.",
-    groups: [
-      {
-        title: "Axes (12-Bit Hall)",
-        items: [
-          { id: "AX_X", label: "Roll / Strafe (X)", kind: "axis", meta: { type: "axis", axis: "ABS_X" } },
-          { id: "AX_Y", label: "Pitch / Fore-Aft (Y)", kind: "axis", meta: { type: "axis", axis: "ABS_Y" } },
-          { id: "AX_TWIST", label: "Z-Twist Yaw", kind: "axis", meta: { type: "axis", axis: "ABS_RZ" } },
-          { id: "AX_THROTTLE", label: "Base Mini-Throttle", kind: "axis", meta: { type: "axis", axis: "ABS_Z" } },
-          { id: "A1_X", label: "A1 Ministick X", kind: "axis", meta: { type: "axis", axis: "ABS_RX" } },
-          { id: "A1_Y", label: "A1 Ministick Y", kind: "axis", meta: { type: "axis", axis: "ABS_RY" } },
-        ],
-      },
-      {
-        title: "Triggers & Primary Grip",
-        items: [
-          { id: "MT_A", label: "Trigger Stage 1", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "MT_B", label: "Trigger Stage 2", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "A2_A", label: "Red Fire Button (A2)", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "B1_A", label: "Index Finger (B1)", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "D1_A", label: "Pinky Switch (D1)", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "RFT_A", label: "Rapid-Fire Up", kind: "btn", meta: { type: "btn", btn: "22" } },
-          { id: "RFT_B", label: "Rapid-Fire Pull", kind: "btn", meta: { type: "btn", btn: "21" } },
-        ],
-      },
-      {
-        title: "A1 Ministick / Hat",
-        items: [
-          { id: "A1_A", label: "A1 Center Push", kind: "btn", meta: { type: "btn", btn: "23" } },
-          { id: "A1_B", label: "A1 Hat Up", kind: "btn", meta: { type: "hat_dir", dir: "UP" } },
-          { id: "A1_C", label: "A1 Hat Down", kind: "btn", meta: { type: "hat_dir", dir: "DOWN" } },
-          { id: "A1_D", label: "A1 Hat Left", kind: "btn", meta: { type: "hat_dir", dir: "LEFT" } },
-          { id: "A1_E", label: "A1 Hat Right", kind: "btn", meta: { type: "hat_dir", dir: "RIGHT" } },
-        ],
-      },
-      {
-        title: "Hats & Thumb Controls",
-        items: [
-          { id: "A3_A", label: "A3 Center", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "A3_B", label: "A3 Up", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "A3_C", label: "A3 Right", kind: "btn", meta: { type: "btn", btn: "8" } },
-          { id: "A3_D", label: "A3 Down", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "A3_E", label: "A3 Left", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "A4_A", label: "A4 Center", kind: "btn", meta: { type: "btn", btn: "15" } },
-          { id: "A4_B", label: "A4 Up", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "A4_C", label: "A4 Right", kind: "btn", meta: { type: "btn", btn: "13" } },
-          { id: "A4_D", label: "A4 Down", kind: "btn", meta: { type: "btn", btn: "14" } },
-          { id: "A4_E", label: "A4 Left", kind: "btn", meta: { type: "btn", btn: "12" } },
-        ],
-      },
-      {
-        title: "C1 Hat & Base Panel",
-        items: [
-          { id: "C1_A", label: "C1 Center", kind: "btn", meta: { type: "btn", btn: "20" } },
-          { id: "C1_B", label: "C1 Up", kind: "btn", meta: { type: "btn", btn: "16" } },
-          { id: "C1_C", label: "C1 Right", kind: "btn", meta: { type: "btn", btn: "18" } },
-          { id: "C1_D", label: "C1 Down", kind: "btn", meta: { type: "btn", btn: "19" } },
-          { id: "C1_E", label: "C1 Left", kind: "btn", meta: { type: "btn", btn: "17" } },
-          { id: "EN1_A", label: "Encoder Up", kind: "btn", meta: { type: "btn", btn: "23" } },
-          { id: "EN1_B", label: "Encoder Down", kind: "btn", meta: { type: "btn", btn: "24" } },
-          { id: "SW1_A", label: "Base Switch Up", kind: "btn", meta: { type: "btn", btn: "25" } },
-          { id: "SW1_B", label: "Base Switch Down", kind: "btn", meta: { type: "btn", btn: "26" } },
-          { id: "BASE_B", label: "Base F1", kind: "btn", meta: { type: "btn", btn: "27" } },
-          { id: "BASE_A", label: "Base F2", kind: "btn", meta: { type: "btn", btn: "28" } },
-          { id: "BASE_C", label: "Base F3", kind: "btn", meta: { type: "btn", btn: "29" } },
-        ],
-      },
-    ],
   },
   gunfighter_mcg: {
-    slot: "stick", mode: "deck",
+    slot: "stick", mode: "diagram", diagram: "gunfighter-mcg",
     name: "Gunfighter Mk.III/IV (MCG Ultimate / Pro)", tabLabel: "Gunfighter MCG",
-    subtitle: "High-precision 15-bit MaRS gimbal (auto-scaled) — folding & dual-stage triggers, brake lever, Gate Cont & Master Mode hats.",
-    groups: [
-      {
-        title: "Gimbal & Analog Levers",
-        items: [
-          { id: "AX_X", label: "Roll Axis (ABS_X)", kind: "axis", meta: { type: "axis", axis: "ABS_X" } },
-          { id: "AX_Y", label: "Pitch Axis (ABS_Y)", kind: "axis", meta: { type: "axis", axis: "ABS_Y" } },
-          { id: "MCG_BRK_AX", label: "Analog Brake Lever", kind: "axis", meta: { type: "axis", axis: "ABS_Z" } },
-          { id: "AX_TWIST", label: "Twist / Rudder Adapter", kind: "axis", meta: { type: "axis", axis: "ABS_RZ" } },
-          { id: "MCG_MS_X", label: "Master/Gate Slew X", kind: "axis", meta: { type: "axis", axis: "ABS_RX" } },
-          { id: "MCG_MS_Y", label: "Master/Gate Slew Y", kind: "axis", meta: { type: "axis", axis: "ABS_RY" } },
-        ],
-      },
-      {
-        title: "Triggers & Face Buttons",
-        items: [
-          { id: "MT_A", label: "Main Trigger Stage 1", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "MT_B", label: "Main Trigger Stage 2", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "MCG_FLIP_UP", label: "Flip Trigger Armed", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "MCG_FLIP_DN", label: "Flip Trigger Safe", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "MCG_RED", label: "Red Fire Button", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "MCG_PC", label: "Reset / Index Button", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "MCG_PINKY", label: "Pinky Lever Switch", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "MCG_BRK_SW", label: "Brake Lever Push", kind: "btn", meta: { type: "btn", btn: "8" } },
-        ],
-      },
-      {
-        title: "Gate Cont & Trim Hats",
-        items: [
-          { id: "MCG_GATE_P", label: "Gate Cont Push", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "MCG_GATE_U", label: "Gate Cont Up", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "MCG_GATE_R", label: "Gate Cont Right", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "MCG_GATE_D", label: "Gate Cont Down", kind: "btn", meta: { type: "btn", btn: "12" } },
-          { id: "MCG_GATE_L", label: "Gate Cont Left", kind: "btn", meta: { type: "btn", btn: "13" } },
-          { id: "A1_B", label: "Trim Hat Up (D-Pad)", kind: "btn", meta: { type: "hat_dir", dir: "UP" } },
-          { id: "A1_C", label: "Trim Hat Down (D-Pad)", kind: "btn", meta: { type: "hat_dir", dir: "DOWN" } },
-          { id: "A1_D", label: "Trim Hat Left (D-Pad)", kind: "btn", meta: { type: "hat_dir", dir: "LEFT" } },
-          { id: "A1_E", label: "Trim Hat Right (D-Pad)", kind: "btn", meta: { type: "hat_dir", dir: "RIGHT" } },
-        ],
-      },
-      {
-        title: "Master Mode & CMS 5-Ways",
-        items: [
-          { id: "MCG_MM_P", label: "Master Mode Push", kind: "btn", meta: { type: "btn", btn: "14" } },
-          { id: "MCG_MM_U", label: "Master Mode Up", kind: "btn", meta: { type: "btn", btn: "15" } },
-          { id: "MCG_MM_R", label: "Master Mode Right", kind: "btn", meta: { type: "btn", btn: "16" } },
-          { id: "MCG_MM_D", label: "Master Mode Down", kind: "btn", meta: { type: "btn", btn: "17" } },
-          { id: "MCG_MM_L", label: "Master Mode Left", kind: "btn", meta: { type: "btn", btn: "18" } },
-          { id: "MCG_CMS_P", label: "CMS Hat Push", kind: "btn", meta: { type: "btn", btn: "19" } },
-          { id: "MCG_CMS_U", label: "CMS Hat Up", kind: "btn", meta: { type: "btn", btn: "20" } },
-          { id: "MCG_CMS_R", label: "CMS Hat Right", kind: "btn", meta: { type: "btn", btn: "21" } },
-          { id: "MCG_CMS_D", label: "CMS Hat Down", kind: "btn", meta: { type: "btn", btn: "22" } },
-          { id: "MCG_CMS_L", label: "CMS Hat Left", kind: "btn", meta: { type: "btn", btn: "23" } },
-        ],
-      },
-    ],
   },
   stecs_mini: {
-    slot: "throttle", mode: "diagram",
+    slot: "throttle", mode: "diagram", diagram: "stecs",
     name: "STECS Mini / Mini Plus", tabLabel: "STECS Mini",
   },
   stecs_max: {
-    slot: "throttle", mode: "diagram_ext",
+    slot: "throttle", mode: "diagram_ext", diagram: "stecs",
+    extDiagrams: [["stecs-stem", "STEM Extension Module"], ["stecs-atem", "ATEM Caution Panel"]],
     name: "STECS Standard / Max (+ STEM & ATEM)", tabLabel: "STECS + STEM/ATEM",
-    subtitle: "STEM Gear/Flaps/K-Switch Module & ATEM 6-Button Caution Panel (click B# badges to link your exact VKBDevCfg buttons).",
-    groups: [
-      {
-        title: "STEM Module — Gear & Flaps",
-        items: [
-          { id: "STEM_GEAR_U", label: "Landing Gear Up", kind: "btn", meta: { type: "btn", btn: "33" } },
-          { id: "STEM_GEAR_D", label: "Landing Gear Down", kind: "btn", meta: { type: "btn", btn: "34" } },
-          { id: "STEM_FLAP_U", label: "Flaps Up", kind: "btn", meta: { type: "btn", btn: "35" } },
-          { id: "STEM_FLAP_M", label: "Flaps Take-Off (Mid)", kind: "btn", meta: { type: "btn", btn: "36" } },
-          { id: "STEM_FLAP_D", label: "Flaps Landing Down", kind: "btn", meta: { type: "btn", btn: "37" } },
-          { id: "STEM_SW1", label: "Switch 1 Up", kind: "btn", meta: { type: "btn", btn: "38" } },
-          { id: "STEM_SW2", label: "Switch 1 Down", kind: "btn", meta: { type: "btn", btn: "39" } },
-        ],
-      },
-      {
-        title: "STEM Module — K-Switches & Pushbuttons",
-        items: [
-          { id: "STEM_A1", label: "STEM Button A1", kind: "btn", meta: { type: "btn", btn: "40" } },
-          { id: "STEM_A2", label: "STEM Button A2", kind: "btn", meta: { type: "btn", btn: "41" } },
-          { id: "STEM_B1", label: "STEM Start (B1)", kind: "btn", meta: { type: "btn", btn: "42" } },
-          { id: "STEM_B2", label: "STEM Sys (B2)", kind: "btn", meta: { type: "btn", btn: "43" } },
-          { id: "STEM_B3", label: "STEM Mode (B3)", kind: "btn", meta: { type: "btn", btn: "44" } },
-          { id: "STEM_EN1_U", label: "STEM Encoder 1 +", kind: "btn", meta: { type: "btn", btn: "45" } },
-          { id: "STEM_EN1_D", label: "STEM Encoder 1 -", kind: "btn", meta: { type: "btn", btn: "46" } },
-        ],
-      },
-      {
-        title: "ATEM Module — 6-Button Applet & Encoders",
-        items: [
-          { id: "ATEM_A1", label: "ATEM Button A1", kind: "btn", meta: { type: "btn", btn: "47" } },
-          { id: "ATEM_A2", label: "ATEM Button A2", kind: "btn", meta: { type: "btn", btn: "48" } },
-          { id: "ATEM_A3", label: "ATEM Button A3", kind: "btn", meta: { type: "btn", btn: "49" } },
-          { id: "ATEM_B1", label: "ATEM Button B1", kind: "btn", meta: { type: "btn", btn: "50" } },
-          { id: "ATEM_B2", label: "ATEM Button B2", kind: "btn", meta: { type: "btn", btn: "51" } },
-          { id: "ATEM_B3", label: "ATEM Button B3", kind: "btn", meta: { type: "btn", btn: "52" } },
-          { id: "ATEM_EN_U", label: "ATEM Encoder +", kind: "btn", meta: { type: "btn", btn: "53" } },
-          { id: "ATEM_EN_D", label: "ATEM Encoder -", kind: "btn", meta: { type: "btn", btn: "54" } },
-        ],
-      },
-    ],
   },
   ota_left: {
-    slot: "throttle", mode: "deck",
+    slot: "throttle", mode: "diagram", diagram: "ota-lh",
     name: "Gladiator EVO Omni Throttle (SCG Left HOSAS)", tabLabel: "Omni Throttle L",
-    subtitle: "Angled Left-Hand HOSAS Omni Throttle — push/pull Y axis as Throttle (with dry clutch or full HOSAS axes) + SCG Left grip buttons.",
-    groups: [
-      {
-        title: "HOSAS Left Axes",
-        items: [
-          { id: "OTA_AX_Y", label: "Fore/Aft Axis (ABS_Y)", kind: "axis", meta: { type: "axis", axis: "ABS_Y" } },
-          { id: "OTA_AX_X", label: "Left/Right Strafe (ABS_X)", kind: "axis", meta: { type: "axis", axis: "ABS_X" } },
-          { id: "OTA_AX_Z", label: "Base Mini-Throttle", kind: "axis", meta: { type: "axis", axis: "ABS_Z" } },
-          { id: "OTA_AX_RZ", label: "Grip Twist (ABS_RZ)", kind: "axis", meta: { type: "axis", axis: "ABS_RZ" } },
-          { id: "OTA_MS_X", label: "A1 Ministick X", kind: "axis", meta: { type: "axis", axis: "ABS_RX" } },
-          { id: "OTA_MS_Y", label: "A1 Ministick Y", kind: "axis", meta: { type: "axis", axis: "ABS_RY" } },
-        ],
-      },
-      {
-        title: "Triggers & Thumb Controls",
-        items: [
-          { id: "OTA_MT_A", label: "Trigger Stage 1", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "OTA_MT_B", label: "Trigger Stage 2", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "OTA_A2", label: "Red Side Button (A2)", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "OTA_B1", label: "Index Button (B1)", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "OTA_D1", label: "Pinky Switch (D1)", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "OTA_RFT_U", label: "Rapid-Fire Up", kind: "btn", meta: { type: "btn", btn: "22" } },
-          { id: "OTA_RFT_D", label: "Rapid-Fire Pull", kind: "btn", meta: { type: "btn", btn: "21" } },
-        ],
-      },
-      {
-        title: "Thumb Hats & D-Pad",
-        items: [
-          { id: "OTA_A3_C", label: "A3 Center", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "OTA_A3_U", label: "A3 Up", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "OTA_A3_D", label: "A3 Down", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "OTA_A4_C", label: "A4 Center", kind: "btn", meta: { type: "btn", btn: "15" } },
-          { id: "OTA_A4_U", label: "A4 Up", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "OTA_A4_D", label: "A4 Down", kind: "btn", meta: { type: "btn", btn: "14" } },
-          { id: "OTA_C1_C", label: "C1 Center", kind: "btn", meta: { type: "btn", btn: "20" } },
-          { id: "OTA_HAT_U", label: "A1 Hat Up", kind: "btn", meta: { type: "hat_dir", dir: "UP" } },
-          { id: "OTA_HAT_D", label: "A1 Hat Down", kind: "btn", meta: { type: "hat_dir", dir: "DOWN" } },
-          { id: "OTA_HAT_L", label: "A1 Hat Left", kind: "btn", meta: { type: "hat_dir", dir: "LEFT" } },
-          { id: "OTA_HAT_R", label: "A1 Hat Right", kind: "btn", meta: { type: "hat_dir", dir: "RIGHT" } },
-        ],
-      },
-      {
-        title: "Base Panel",
-        items: [
-          { id: "OTA_EN_U", label: "Encoder Up", kind: "btn", meta: { type: "btn", btn: "23" } },
-          { id: "OTA_EN_D", label: "Encoder Down", kind: "btn", meta: { type: "btn", btn: "24" } },
-          { id: "OTA_SW_U", label: "Base Switch Up", kind: "btn", meta: { type: "btn", btn: "25" } },
-          { id: "OTA_SW_D", label: "Base Switch Down", kind: "btn", meta: { type: "btn", btn: "26" } },
-          { id: "OTA_F1", label: "Base F1", kind: "btn", meta: { type: "btn", btn: "27" } },
-          { id: "OTA_F2", label: "Base F2", kind: "btn", meta: { type: "btn", btn: "28" } },
-          { id: "OTA_F3", label: "Base F3", kind: "btn", meta: { type: "btn", btn: "29" } },
-        ],
-      },
-    ],
   },
   gnx_thq: {
-    slot: "throttle", mode: "deck",
+    slot: "throttle", mode: "diagram", diagram: "gnx-thq",
     name: "GNX THQ (Throttle Quadrant)", tabLabel: "GNX THQ",
-    subtitle: "3-Axis Precision Quadrant (Throttle / Prop / Mixture) + 8 Base Pushbuttons (single active throttle axis supported automatically).",
-    groups: [
-      {
-        title: "Quadrant Levers",
-        items: [
-          { id: "THQ_AX_X", label: "Lever 1 — Main Throttle", kind: "axis", meta: { type: "axis", axis: "ABS_X" } },
-          { id: "THQ_AX_Y", label: "Lever 2 — Engine / Prop", kind: "axis", meta: { type: "axis", axis: "ABS_Y" } },
-          { id: "THQ_AX_Z", label: "Lever 3 — Mixture / Flap", kind: "axis", meta: { type: "axis", axis: "ABS_Z" } },
-        ],
-      },
-      {
-        title: "THQ Pushbuttons (Row A & B)",
-        items: [
-          { id: "THQ_B1", label: "Button 1", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "THQ_B2", label: "Button 2", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "THQ_B3", label: "Button 3", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "THQ_B4", label: "Button 4", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "THQ_B5", label: "Button 5", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "THQ_B6", label: "Button 6", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "THQ_B7", label: "Button 7", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "THQ_B8", label: "Button 8", kind: "btn", meta: { type: "btn", btn: "8" } },
-        ],
-      },
-    ],
   },
   gnx_sem: {
-    slot: "throttle", mode: "deck",
+    slot: "throttle", mode: "diagram", diagram: "gnx-sem",
     name: "GNX SEM (Side Extension Module)", tabLabel: "GNX SEM",
-    subtitle: "Landing Gear, 3-position Flaps, Start/Stop buttons, K-switches and 4-position rotary mode selector.",
-    groups: [
-      {
-        title: "Gear & Flaps Levers",
-        items: [
-          { id: "SEM_GEAR_U", label: "Landing Gear Up", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "SEM_GEAR_D", label: "Landing Gear Down", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "SEM_FLAP_U", label: "Flaps Up", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "SEM_FLAP_M", label: "Flaps Mid", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "SEM_FLAP_D", label: "Flaps Down", kind: "btn", meta: { type: "btn", btn: "5" } },
-        ],
-      },
-      {
-        title: "Panel Buttons & Switches",
-        items: [
-          { id: "SEM_A1", label: "Button A1", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "SEM_A2", label: "Button A2", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "SEM_B1", label: "Button B1", kind: "btn", meta: { type: "btn", btn: "8" } },
-          { id: "SEM_B2", label: "Button B2", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "SEM_B3", label: "Button B3", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "SEM_START", label: "START Button", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "SEM_STOP", label: "STOP Button", kind: "btn", meta: { type: "btn", btn: "12" } },
-          { id: "SEM_SW1_U", label: "Sw1 Up", kind: "btn", meta: { type: "btn", btn: "13" } },
-          { id: "SEM_SW1_D", label: "Sw1 Down", kind: "btn", meta: { type: "btn", btn: "14" } },
-          { id: "SEM_SW2_U", label: "Sw2 Up", kind: "btn", meta: { type: "btn", btn: "15" } },
-          { id: "SEM_SW2_D", label: "Sw2 Down", kind: "btn", meta: { type: "btn", btn: "16" } },
-        ],
-      },
-    ],
   },
   none: {
     slot: "aux", mode: "deck",
@@ -1614,96 +1490,16 @@ const HARDWARE_MODELS = {
     ],
   },
   gnx_sem_aux: {
-    slot: "aux", mode: "deck",
+    slot: "aux", mode: "diagram", diagram: "gnx-sem",
     name: "GNX SEM (Aux Module)", tabLabel: "GNX SEM (Aux)",
-    subtitle: "Standalone 3rd-device GNX Side Extension Module (Gear, Flaps, Start/Stop, Switches).",
-    groups: [
-      {
-        title: "Gear & Flaps Levers",
-        items: [
-          { id: "AUX_SEM_GU", label: "Landing Gear Up", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "AUX_SEM_GD", label: "Landing Gear Down", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "AUX_SEM_FU", label: "Flaps Up", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "AUX_SEM_FM", label: "Flaps Mid", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "AUX_SEM_FD", label: "Flaps Down", kind: "btn", meta: { type: "btn", btn: "5" } },
-        ],
-      },
-      {
-        title: "Buttons & Switches",
-        items: [
-          { id: "AUX_SEM_A1", label: "Button A1", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "AUX_SEM_A2", label: "Button A2", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "AUX_SEM_B1", label: "Button B1", kind: "btn", meta: { type: "btn", btn: "8" } },
-          { id: "AUX_SEM_B2", label: "Button B2", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "AUX_SEM_B3", label: "Button B3", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "AUX_SEM_ST", label: "START Button", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "AUX_SEM_SP", label: "STOP Button", kind: "btn", meta: { type: "btn", btn: "12" } },
-        ],
-      },
-    ],
   },
   gnx_thq_aux: {
-    slot: "aux", mode: "deck",
+    slot: "aux", mode: "diagram", diagram: "gnx-thq",
     name: "GNX THQ (Aux Module)", tabLabel: "GNX THQ (Aux)",
-    subtitle: "Standalone 3rd-device GNX Throttle Quadrant levers & pushbuttons.",
-    groups: [
-      {
-        title: "Quadrant Levers",
-        items: [
-          { id: "AUX_THQ_X", label: "Lever 1 (ABS_X)", kind: "axis", meta: { type: "axis", axis: "ABS_X" } },
-          { id: "AUX_THQ_Y", label: "Lever 2 (ABS_Y)", kind: "axis", meta: { type: "axis", axis: "ABS_Y" } },
-          { id: "AUX_THQ_Z", label: "Lever 3 (ABS_Z)", kind: "axis", meta: { type: "axis", axis: "ABS_Z" } },
-        ],
-      },
-      {
-        title: "Pushbuttons",
-        items: [
-          { id: "AUX_THQ_B1", label: "Button 1", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "AUX_THQ_B2", label: "Button 2", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "AUX_THQ_B3", label: "Button 3", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "AUX_THQ_B4", label: "Button 4", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "AUX_THQ_B5", label: "Button 5", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "AUX_THQ_B6", label: "Button 6", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "AUX_THQ_B7", label: "Button 7", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "AUX_THQ_B8", label: "Button 8", kind: "btn", meta: { type: "btn", btn: "8" } },
-        ],
-      },
-    ],
   },
   gnx_fsm_ga: {
-    slot: "aux", mode: "deck",
+    slot: "aux", mode: "diagram", diagram: "gnx-fsm-ga",
     name: "GNX FSM-GA (Autopilot Panel)", tabLabel: "GNX FSM-GA",
-    subtitle: "Front Switchboard Module for General Aviation — AP/FD/HDG/NAV/ALT/VS autopilot buttons & rotary encoders.",
-    groups: [
-      {
-        title: "Autopilot Modes",
-        items: [
-          { id: "FSM_AP", label: "AP (Autopilot)", kind: "btn", meta: { type: "btn", btn: "1" } },
-          { id: "FSM_FD", label: "FD (Flight Dir)", kind: "btn", meta: { type: "btn", btn: "2" } },
-          { id: "FSM_YD", label: "YD (Yaw Damper)", kind: "btn", meta: { type: "btn", btn: "3" } },
-          { id: "FSM_LVL", label: "LVL (Wing Level)", kind: "btn", meta: { type: "btn", btn: "4" } },
-          { id: "FSM_HDG", label: "HDG Hold", kind: "btn", meta: { type: "btn", btn: "5" } },
-          { id: "FSM_TRK", label: "TRK / Course", kind: "btn", meta: { type: "btn", btn: "6" } },
-          { id: "FSM_NAV", label: "NAV Mode", kind: "btn", meta: { type: "btn", btn: "7" } },
-          { id: "FSM_APR", label: "APR Approach", kind: "btn", meta: { type: "btn", btn: "8" } },
-          { id: "FSM_ALT", label: "ALT Hold", kind: "btn", meta: { type: "btn", btn: "9" } },
-          { id: "FSM_VS", label: "VS Vertical Spd", kind: "btn", meta: { type: "btn", btn: "10" } },
-          { id: "FSM_VNAV", label: "VNAV", kind: "btn", meta: { type: "btn", btn: "11" } },
-          { id: "FSM_IAS", label: "FLC / IAS", kind: "btn", meta: { type: "btn", btn: "12" } },
-        ],
-      },
-      {
-        title: "Rotary Encoders",
-        items: [
-          { id: "FSM_HDG_U", label: "HDG Knob CW", kind: "btn", meta: { type: "btn", btn: "13" } },
-          { id: "FSM_HDG_D", label: "HDG Knob CCW", kind: "btn", meta: { type: "btn", btn: "14" } },
-          { id: "FSM_ALT_U", label: "ALT Knob CW", kind: "btn", meta: { type: "btn", btn: "15" } },
-          { id: "FSM_ALT_D", label: "ALT Knob CCW", kind: "btn", meta: { type: "btn", btn: "16" } },
-          { id: "FSM_VS_U", label: "VS Wheel Up", kind: "btn", meta: { type: "btn", btn: "17" } },
-          { id: "FSM_VS_D", label: "VS Wheel Down", kind: "btn", meta: { type: "btn", btn: "18" } },
-        ],
-      },
-    ],
   },
 };
 
@@ -1809,6 +1605,7 @@ const STECS_BOXES = [
 ];
 
 let cfg = {};
+let diagramBoxes = {};
 let armedSlot = null;
 let lastTs = 0;
 let editLayer = "normal";
@@ -1928,13 +1725,30 @@ function styleSelect(sel, val) {
   sel.title = inactive ? "Xbox-only binding (not mapped in T.Flight Hotas 4 mode)" : "";
 }
 
-function renderSheet(side, boxes, container) {
-  container.innerHTML = "";
+function ensureDiagramSlots(side, diagramKey) {
+  const defaults = DIAGRAM_SLOT_DEFAULTS[diagramKey];
+  if (!defaults) return;
+  if (!cfg.pdf_slots) cfg.pdf_slots = { stick: {}, throttle: {}, aux: {} };
+  if (!cfg.pdf_slots[side]) cfg.pdf_slots[side] = {};
+  for (const [sid, meta] of Object.entries(defaults)) {
+    if (!cfg.pdf_slots[side][sid]) {
+      cfg.pdf_slots[side][sid] = { ...meta };
+    }
+  }
+}
+
+function renderSheet(side, boxes, container, diagramKey = null) {
+  container.textContent = "";
+  if (diagramKey) {
+    ensureDiagramSlots(side, diagramKey);
+    container.style.setProperty("--sheet-dark", `url('/img/${diagramKey}-dark.png')`);
+    container.style.setProperty("--sheet-light", `url('/img/${diagramKey}.png')`);
+  }
   const btnActions = getButtonActions();
   const axisOpts = getAxisOptions();
   for (const [slotId, x, y, w, h, bx, bw] of boxes) {
     const meta = getSlotMeta(side, slotId);
-    const isAxis = slotId.startsWith("AX_") || slotId.startsWith("Ax_") || slotId === "A1_X" || slotId === "A1_Y";
+    const isAxis = (bx === null) || slotId.startsWith("AX_") || slotId.startsWith("Ax_") || slotId === "A1_X" || slotId === "A1_Y";
     const opts = isAxis ? axisOpts : btnActions;
     const curVal = getSlotValue(side, slotId);
 
@@ -2221,35 +2035,43 @@ function renderAll() {
   document.getElementById("tab-aux").textContent = HARDWARE_MODELS[auxModel].tabLabel;
 
   const stEl = document.getElementById("sheet-stick");
-  if (HARDWARE_MODELS[stickModel].mode === "diagram") {
-    stEl.classList.remove("deck-mode");
-    renderSheet("stick", GLADIATOR_BOXES, stEl);
-  } else {
-    stEl.classList.add("deck-mode");
-    renderDeck("stick", stickModel, stEl);
-  }
+  const stDef = HARDWARE_MODELS[stickModel];
+  stEl.classList.remove("deck-mode");
+  const stBoxes = stDef.diagram === "gladiator" ? GLADIATOR_BOXES : (diagramBoxes[stDef.diagram] || []);
+  renderSheet("stick", stBoxes, stEl, stDef.diagram);
 
   const thEl = document.getElementById("sheet-throttle");
   const extEl = document.getElementById("stecs-ext-deck");
-  const thMode = HARDWARE_MODELS[throttleModel].mode;
-  if (thMode === "diagram" || thMode === "diagram_ext") {
-    thEl.classList.remove("deck-mode");
-    renderSheet("throttle", STECS_BOXES, thEl);
-    if (thMode === "diagram_ext") {
-      renderDeck("throttle", throttleModel, extEl, { embedded: true });
-    } else {
-      extEl.textContent = "";
-      extEl.style.display = "none";
+  const thDef = HARDWARE_MODELS[throttleModel];
+  thEl.classList.remove("deck-mode");
+  const thBoxes = thDef.diagram === "stecs" ? STECS_BOXES : (diagramBoxes[thDef.diagram] || []);
+  renderSheet("throttle", thBoxes, thEl, thDef.diagram);
+
+  extEl.textContent = "";
+  if (thDef.extDiagrams && thDef.extDiagrams.length) {
+    for (const [extKey, extTitle] of thDef.extDiagrams) {
+      const hdr = document.createElement("div");
+      hdr.className = "ext-pane-hdr";
+      hdr.textContent = extTitle;
+      const sub = document.createElement("div");
+      sub.id = `sheet-${extKey}`;
+      sub.className = "sheet";
+      extEl.append(hdr, sub);
+      renderSheet("throttle", diagramBoxes[extKey] || [], sub, extKey);
     }
   } else {
-    thEl.classList.add("deck-mode");
-    renderDeck("throttle", throttleModel, thEl);
-    extEl.textContent = "";
     extEl.style.display = "none";
   }
 
   const auxEl = document.getElementById("sheet-aux");
-  renderDeck("aux", auxModel, auxEl);
+  const auxDef = HARDWARE_MODELS[auxModel];
+  if (auxDef.mode === "diagram" && auxDef.diagram) {
+    auxEl.classList.remove("deck-mode");
+    renderSheet("aux", diagramBoxes[auxDef.diagram] || [], auxEl, auxDef.diagram);
+  } else {
+    auxEl.classList.add("deck-mode");
+    renderDeck("aux", auxModel, auxEl);
+  }
   if (activeView !== "hw") setViewMode(activeView);
 }
 
@@ -2298,8 +2120,9 @@ async function refreshProfiles() {
 }
 
 async function load() {
-  const res = await fetch("/api/config");
-  cfg = await res.json();
+  const [cfgRes, diagRes] = await Promise.all([fetch("/api/config"), fetch("/api/diagrams")]);
+  cfg = await cfgRes.json();
+  if (diagRes.ok) diagramBoxes = await diagRes.json();
   setDirty(false);
   updateArmBanner();
   renderAll();
@@ -2788,14 +2611,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/hardware":
             hw_serve_ui_html(self)
-        elif path == "/img/gladiator.png":
-            self._file(GLADIATOR_IMG, "image/png")
-        elif path == "/img/stecs.png":
-            self._file(STECS_IMG, "image/png")
-        elif path == "/img/gladiator-dark.png":
-            self._file(GLADIATOR_DARK_IMG, "image/png")
-        elif path == "/img/stecs-dark.png":
-            self._file(STECS_DARK_IMG, "image/png")
+        elif path.startswith("/img/") and path[5:] in DIAGRAM_IMAGES:
+            self._file(DIAGRAM_IMAGES[path[5:]], "image/png")
+        elif path == "/api/diagrams":
+            self._json(200, load_diagram_boxes())
         elif path == "/api/meta":
             self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%'})
         elif path == "/api/config":
