@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+ghidra_proj/
+docs/_build/
+*.capture.jsonl
+captures/
+backups/
+site/
+disasm/
+VKBDevCfg-C_v0.93.89/*.exe
+.DS_Store
+*.log

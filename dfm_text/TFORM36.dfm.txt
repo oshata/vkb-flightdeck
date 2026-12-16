@@ -1,0 +1,849 @@
+Form36: TForm36
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsSingle'
+  ClientHeight = 1021
+  ClientWidth = 1192
+  Color = 'clBtnFace'
+  DoubleBuffered = True
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  GlassFrame.SheetOfGlass = True
+  OldCreateOrder = False
+  OnActivate = 'FormActivate'
+  OnClose = 'FormClose'
+  OnCreate = 'FormCreate'
+  DesignSize = [('int16', 1192), ('int16', 1021)]
+  PixelsPerInch = 96
+  TextHeight = 13
+  sImage100: TsImage
+    Left = 191
+    Top = 20
+    Width = 79
+    Height = 125
+    Picture.Data = '12 bytes'
+    OnMouseDown = 'sImage100MouseDown'
+  sbtnImage0: TsSpeedButton
+    Left = 8
+    Top = 193
+    Width = 157
+    Height = 115
+    OnClick = 'sbtnImageXClick'
+    Images = 'MainForm.sAlphaImageList1'
+    ImageIndex = 9
+  sbtnImage1: TsSpeedButton
+    Left = 8
+    Top = 310
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+    Grayed = True
+    ShowCaption = False
+  sbtnImage2: TsSpeedButton
+    Left = 8
+    Top = 428
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+  sbtnImage3: TsSpeedButton
+    Left = 8
+    Top = 546
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+    Grayed = True
+  sbtnImage4: TsSpeedButton
+    Left = 8
+    Top = 663
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+    Grayed = True
+  sbtnImage5: TsSpeedButton
+    Left = 8
+    Top = 781
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+    Grayed = True
+  sLabel3: TsLabel
+    Left = 8
+    Top = 69
+    Width = 36
+    Height = 13
+    Caption = 'sLabel3'
+  sLabel4: TsLabel
+    Left = 129
+    Top = 8
+    Width = 36
+    Height = 13
+    Caption = 'sLabel4'
+    Visible = False
+  sbtnImage6: TsSpeedButton
+    Left = 8
+    Top = 899
+    Width = 157
+    Height = 115
+    Visible = False
+    OnClick = 'sbtnImageXClick'
+    ImageIndex = 9
+    Grayed = True
+  Logo_VKB: TsImage
+    Left = 1562
+    Top = 781
+    Width = 86
+    Height = 50
+    AutoSize = True
+    Picture.Data = '4097 bytes'
+  sLabel5: TsLabel
+    Left = 8
+    Top = 120
+    Width = 177
+    Height = 13
+    AutoSize = False
+    Caption = '==== M  O  D  I  F  I  E  R  S ===='
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -9
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+  sSpeedButton1: TsSpeedButton
+    Left = 8
+    Top = 155
+    Width = 32
+    Height = 32
+    Hint = 'Create Mobiflight Connector JSON'
+    Glyph.Data = '3130 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    OnClick = 'JSONClick'
+    ShowCaption = False
+  sPanel2: TsPanel
+    Left = 364
+    Top = 8
+    Width = 502
+    Height = 303
+    Anchors = []
+    BorderWidth = 3
+    BorderStyle = 'bsSingle'
+    Caption = 'sPanel2'
+    DoubleBuffered = False
+    ParentDoubleBuffered = False
+    ShowCaption = False
+    SideShadow.Mode = 'ssmInternal'
+    TabOrder = 9
+    Visible = False
+    sGroupBox2: TsGroupBox
+      Left = 10
+      Top = 3
+      Width = 481
+      Height = 289
+      TabOrder = 0
+      CaptionLayout = 'clTopCenter'
+      sLabel6: TsLabel
+        AlignWithMargins = True
+        Left = 3
+        Top = 156
+        Width = 486
+        Height = 29
+        Alignment = 'taCenter'
+        AutoSize = False
+        Caption = 'sLabel1'
+        ParentFont = False
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clLime'
+        Font.Height = -17
+        Font.Name = 'Tahoma'
+        Font.Style = []
+        UseSkinColor = False
+      sPanel3: TsPanel
+        Left = 60
+        Top = 39
+        Width = 391
+        Height = 105
+        TabOrder = 0
+        OnClick = 'sPanel3Click'
+        sImage1: TsImage
+          Left = 22
+          Top = 8
+          Width = 80
+          Height = 80
+          Cursor = 'crHandPoint'
+          Hint = 'www.mobiflight.com'
+          ParentShowHint = False
+          Picture.Data = '6763 bytes'
+          ShowHint = True
+          OnClick = 'sPanel3Click'
+        sWebLabel1: TsWebLabel
+          Left = 152
+          Top = 40
+          Width = 178
+          Height = 21
+          Caption = 'Visit MobiFlight Website'
+          ParentFont = False
+          Font.Charset = 'DEFAULT_CHARSET'
+          Font.Color = 'clWindowText'
+          Font.Height = -17
+          Font.Name = 'Tahoma'
+          Font.Style = []
+          HoverFont.Charset = 'DEFAULT_CHARSET'
+          HoverFont.Color = 'clWindowText'
+          HoverFont.Height = -11
+          HoverFont.Name = 'Tahoma'
+          HoverFont.Style = []
+      sRadioButton4: TsRadioButton
+        Left = 204
+        Top = 191
+        Width = 92
+        Height = 17
+        Caption = 'sRadioButton4'
+        Checked = True
+        TabOrder = 1
+        TabStop = True
+      sRadioButton5: TsRadioButton
+        Left = 205
+        Top = 214
+        Width = 92
+        Height = 17
+        Caption = 'sRadioButton5'
+        TabOrder = 2
+      sButton4: TsButton
+        Left = 124
+        Top = 255
+        Width = 75
+        Height = 25
+        Caption = 'Cancel'
+        TabOrder = 3
+        OnClick = 'sButton4Click'
+      sButton5: TsButton
+        Left = 303
+        Top = 255
+        Width = 75
+        Height = 25
+        Caption = 'Save'
+        TabOrder = 4
+        OnClick = 'sButton5Click'
+  Devs: TsPageControl
+    Left = 191
+    Top = 64
+    Width = 743
+    Height = 937
+    ActivePage = 'sTabSheet8'
+    MultiLine = True
+    TabOrder = 0
+    Visible = False
+    sTabSheet2: TsTabSheet
+      Caption = 'GNX'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage101: TsImage
+        Left = -24
+        Top = 40
+        Width = 450
+        Height = 586
+        AutoSize = True
+        Picture.Data = '23472 bytes'
+      sImage101_sketch: TsImage
+        Left = 410
+        Top = 33
+        Width = 450
+        Height = 586
+        AutoSize = True
+        Picture.Data = '48105 bytes'
+    sTabSheet7: TsTabSheet
+      Caption = 'GNX-L'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage101L: TsImage
+        Left = -24
+        Top = 57
+        Width = 450
+        Height = 583
+        AutoSize = True
+        Picture.Data = '24545 bytes'
+      sImage101L_sketch: TsImage
+        Left = 396
+        Top = 49
+        Width = 450
+        Height = 583
+        AutoSize = True
+        Picture.Data = '101569 bytes'
+    sTabSheet3: TsTabSheet
+      Caption = 'FSM.GA'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage112: TsImage
+        Left = 32
+        Top = 3
+        Width = 410
+        Height = 250
+        AutoSize = True
+        Picture.Data = '17549 bytes'
+      sImage112_sketch: TsImage
+        Left = 37
+        Top = 310
+        Width = 410
+        Height = 250
+        AutoSize = True
+        Picture.Data = '28135 bytes'
+    sTabSheet5: TsTabSheet
+      Caption = 'SEM'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage110: TsImage
+        Left = -35
+        Top = 33
+        Width = 470
+        Height = 398
+        AutoSize = True
+        Picture.Data = '26737 bytes'
+      sImage111: TsImage
+        Left = -35
+        Top = 377
+        Width = 470
+        Height = 410
+        AutoSize = True
+        Picture.Data = '26926 bytes'
+      sImage110_sketch: TsImage
+        Left = 314
+        Top = 40
+        Width = 470
+        Height = 398
+        AutoSize = True
+        Picture.Data = '113987 bytes'
+      sImage111_sketch: TsImage
+        Left = 312
+        Top = 365
+        Width = 470
+        Height = 410
+        AutoSize = True
+        Picture.Data = '56485 bytes'
+    sTabSheet1: TsTabSheet
+      Caption = 'THQ'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage113: TsImage
+        Left = -149
+        Top = 9
+        Width = 410
+        Height = 385
+        AutoSize = True
+        Picture.Data = '20355 bytes'
+      sImage113_2: TsImage
+        Left = -102
+        Top = 384
+        Width = 410
+        Height = 349
+        AutoSize = True
+        Picture.Data = '20307 bytes'
+      sImage113_3: TsImage
+        Left = 370
+        Top = 3
+        Width = 410
+        Height = 437
+        AutoSize = True
+        Picture.Data = '25913 bytes'
+      sImage113_sketch: TsImage
+        Left = 231
+        Top = 336
+        Width = 410
+        Height = 385
+        AutoSize = True
+        Picture.Data = '45723 bytes'
+      sImage113_2_sketch: TsImage
+        Left = 253
+        Top = 566
+        Width = 410
+        Height = 349
+        AutoSize = True
+        Picture.Data = '41596 bytes'
+      sImage113_3_sketch: TsImage
+        Left = 521
+        Top = 239
+        Width = 410
+        Height = 437
+        AutoSize = True
+        Picture.Data = '46570 bytes'
+    sTabSheet4: TsTabSheet
+      Caption = 'STEM'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage_ATEM: TsImage
+        Left = 20
+        Top = 33
+        Width = 410
+        Height = 200
+        AutoSize = True
+        Picture.Data = '14914 bytes'
+      sImage_STEM: TsImage
+        Left = 3
+        Top = 257
+        Width = 395
+        Height = 336
+        AutoSize = True
+        Picture.Data = '20895 bytes'
+      sImage_STEM_sketch: TsImage
+        Left = 404
+        Top = 257
+        Width = 395
+        Height = 336
+        AutoSize = True
+        Picture.Data = '36522 bytes'
+      sImage_ATEM_sketch: TsImage
+        Left = 432
+        Top = 33
+        Width = 410
+        Height = 200
+        AutoSize = True
+        Picture.Data = '25337 bytes'
+    sTabSheet6: TsTabSheet
+      Caption = 'STECS'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage_STECS: TsImage
+        Left = -4
+        Top = 22
+        Width = 439
+        Height = 650
+        AutoSize = True
+        Picture.Data = '45858 bytes'
+      sImage_STECS_sketch: TsImage
+        Left = 453
+        Top = 13
+        Width = 439
+        Height = 650
+        AutoSize = True
+        Picture.Data = '146188 bytes'
+    GNX_KG12: TsTabSheet
+      Caption = 'GNX_KG12'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage101_KG12: TsImage
+        Left = -24
+        Top = 45
+        Width = 450
+        Height = 586
+        AutoSize = True
+        Picture.Data = '24741 bytes'
+      sImage101_KG12_sketch: TsImage
+        Left = 344
+        Top = 48
+        Width = 450
+        Height = 586
+        AutoSize = True
+        Picture.Data = '49634 bytes'
+    GNX_F14: TsTabSheet
+      Caption = 'GNX_F14'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage101_F14: TsImage
+        Left = -24
+        Top = 33
+        Width = 450
+        Height = 594
+        AutoSize = True
+        Picture.Data = '25357 bytes'
+      sImage101_F14_sketch: TsImage
+        Left = 424
+        Top = 40
+        Width = 450
+        Height = 594
+        AutoSize = True
+        Picture.Data = '47680 bytes'
+    MCGU: TsTabSheet
+      Caption = 'MCGU'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage_GF_MCGU: TsImage
+        Left = -116
+        Top = 9
+        Width = 520
+        Height = 570
+        AutoSize = True
+        Picture.Data = '24694 bytes'
+      sImage_GF_MCGU_sketch: TsImage
+        Left = 263
+        Top = 211
+        Width = 520
+        Height = 570
+        AutoSize = True
+        Picture.Data = '38565 bytes'
+    GF_SCGR: TsTabSheet
+      Caption = 'GF_SCGR'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      GF_SCG_R: TsImage
+        Left = -84
+        Top = 0
+        Width = 520
+        Height = 475
+        AutoSize = True
+        Picture.Data = '18927 bytes'
+      GF_SCG_R_sketch: TsImage
+        Left = 292
+        Top = 322
+        Width = 520
+        Height = 475
+        AutoSize = True
+        Picture.Data = '66336 bytes'
+    GF_SCGL: TsTabSheet
+      Caption = 'GF_SCGL'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      GF_SCG_L: TsImage
+        Left = -73
+        Top = 9
+        Width = 520
+        Height = 471
+        AutoSize = True
+        Picture.Data = '17444 bytes'
+      GF_SCG_L_sketch: TsImage
+        Left = 267
+        Top = 259
+        Width = 520
+        Height = 471
+        AutoSize = True
+        Picture.Data = '60961 bytes'
+    GF14: TsTabSheet
+      Caption = 'GF14'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      GF_F14: TsImage
+        Left = -84
+        Top = -15
+        Width = 520
+        Height = 488
+        AutoSize = True
+        Picture.Data = '17279 bytes'
+      GF_F14_sketch: TsImage
+        Left = 314
+        Top = 280
+        Width = 520
+        Height = 488
+        AutoSize = True
+        Picture.Data = '61961 bytes'
+    GFKG12: TsTabSheet
+      Caption = 'GFKG12'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      GF_KG12: TsImage
+        Left = -73
+        Top = 30
+        Width = 520
+        Height = 460
+        AutoSize = True
+        Picture.Data = '17269 bytes'
+      GF_KG12_sketch: TsImage
+        Left = 231
+        Top = 336
+        Width = 520
+        Height = 460
+        AutoSize = True
+        Picture.Data = '27916 bytes'
+    sTabSheet8: TsTabSheet
+      Caption = 'STECS_MTS'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+      sImage_STECS_MTS: TsImage
+        Left = 28
+        Top = 14
+        Width = 450
+        Height = 712
+        AutoSize = True
+        Picture.Data = '43120 bytes'
+      sImage_STECS_MTS_R: TsImage
+        Left = 28
+        Top = 322
+        Width = 450
+        Height = 712
+        AutoSize = True
+        Picture.Data = '46447 bytes'
+      sImage_STECS_MTS_sketch: TsImage
+        Left = 428
+        Top = 3
+        Width = 450
+        Height = 712
+        AutoSize = True
+        Picture.Data = '74100 bytes'
+      sImage_STECS_MTS_R_sketch: TsImage
+        Left = 428
+        Top = 322
+        Width = 450
+        Height = 712
+        AutoSize = True
+        Picture.Data = '75202 bytes'
+    sTabSheet9: TsTabSheet
+      Caption = 'sTabSheet9'
+      ExplicitLeft = 0
+      ExplicitTop = 0
+      ExplicitWidth = 0
+      ExplicitHeight = 0
+  sRadioButton1: TsRadioButton
+    Left = 8
+    Top = 3
+    Width = 105
+    Height = 17
+    Caption = 'Physical Level'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -13
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    ParentFont = False
+    TabOrder = 2
+    OnClick = 'sRadioButton1Click'
+    AutoSize = False
+    TextIndent = 8
+  sRadioButton2: TsRadioButton
+    Left = 8
+    Top = 26
+    Width = 109
+    Height = 17
+    Caption = ' Logical Level'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -13
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    ParentFont = False
+    TabOrder = 3
+    OnClick = 'sRadioButton2Click'
+    AutoSize = False
+  sComboBox1: TsComboBox
+    Left = 8
+    Top = 88
+    Width = 157
+    Height = 21
+    ItemIndex = -1
+    TabOrder = 4
+    Visible = False
+    OnChange = 'sComboBox1Change'
+  sMemo1: TsMemo
+    Left = 1165
+    Top = 335
+    Width = 251
+    Height = 405
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -11
+    Font.Name = 'Courier'
+    Font.Style = []
+    ParentFont = False
+    ScrollBars = 'ssVertical'
+    TabOrder = 5
+    Visible = False
+  Save: TButton
+    Left = 104
+    Top = 162
+    Width = 61
+    Height = 25
+    Caption = 'Save'
+    TabOrder = 6
+    OnClick = 'SaveClick'
+  sPanel1: TsPanel
+    Left = 3
+    Top = 43
+    Width = 175
+    Height = 23
+    TabOrder = 7
+    OnClick = 'sRadioButton3Click'
+    btnSaveD: TButton
+      Left = 134
+      Top = 2
+      Width = 38
+      Height = 17
+      Caption = 'Save'
+      TabOrder = 0
+      OnClick = 'btnSaveDClick'
+    btnLoadD: TButton
+      Left = 90
+      Top = 2
+      Width = 38
+      Height = 17
+      Caption = 'Load'
+      TabOrder = 1
+      OnClick = 'btnLoadDClick'
+  sRadioButton3: TsRadioButton
+    Left = 8
+    Top = 46
+    Width = 83
+    Height = 17
+    Caption = ' Diagram'
+    Checked = True
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -13
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    ParentFont = False
+    TabOrder = 8
+    TabStop = True
+    OnClick = 'sRadioButton3Click'
+    AutoSize = False
+  sGroupBox1: TsGroupBox
+    Left = 1165
+    Top = 26
+    Width = 234
+    Height = 289
+    Caption = 'sGroupBox1'
+    TabOrder = 1
+    sLabel1: TsLabel
+      Left = 32
+      Top = 32
+      Width = 55
+      Height = 13
+      Caption = 'Picture bias'
+    sLabel2: TsLabel
+      Left = 152
+      Top = 32
+      Width = 19
+      Height = 13
+      Caption = 'Bias'
+    sButton1: TsButton
+      Left = 3
+      Top = 230
+      Width = 75
+      Height = 25
+      Caption = 'Save INC'
+      TabOrder = 0
+    sButton2: TsButton
+      Left = 352
+      Top = 599
+      Width = 75
+      Height = 25
+      Caption = 'Load'
+      TabOrder = 1
+    sButton3: TsButton
+      Left = 97
+      Top = 230
+      Width = 75
+      Height = 25
+      Caption = 'Save BIN'
+      TabOrder = 2
+    sSpinEdit3: TsSpinEdit
+      Left = 40
+      Top = 51
+      Width = 49
+      Height = 21
+      TabOrder = 3
+      BoundLabel.Active = True
+      BoundLabel.Caption = 'X'
+      Increment = 5
+      MaxValue = 1000
+    sSpinEdit4: TsSpinEdit
+      Left = 40
+      Top = 78
+      Width = 49
+      Height = 21
+      TabOrder = 4
+      BoundLabel.Active = True
+      BoundLabel.Caption = 'Y'
+      Increment = 5
+      MaxValue = 1000
+    sSpinEdit1: TsSpinEdit
+      Left = 144
+      Top = 51
+      Width = 49
+      Height = 21
+      TabOrder = 5
+      BoundLabel.Active = True
+      BoundLabel.Caption = 'X'
+      Increment = 5
+      MaxValue = 1000
+    sSpinEdit2: TsSpinEdit
+      Left = 144
+      Top = 78
+      Width = 49
+      Height = 21
+      TabOrder = 6
+      BoundLabel.Active = True
+      BoundLabel.Caption = 'Y'
+      Increment = 5
+      MaxValue = 1000
+    sSpinEdit5: TsSpinEdit
+      Left = 40
+      Top = 123
+      Width = 49
+      Height = 21
+      TabOrder = 7
+      BoundLabel.Active = True
+      BoundLabel.Caption = 'Num'
+      Increment = 5
+      MaxValue = 1000
+  cb_Sketch: TsCheckBox
+    Left = 111
+    Top = 68
+    Width = 54
+    Height = 17
+    Caption = 'Sketch'
+    TabOrder = 10
+    OnClick = 'cb_SketchClick'
+  sOpenDialog1: TsOpenDialog
+    Left = 1080
+    Top = 568
+  sSaveDialog1: TsSaveDialog
+    Left = 1072
+    Top = 472
+  sSavePictureDialog1: TsSavePictureDialog
+    DefaultExt = 'jpg'
+    Left = 984
+    Top = 296
+  Timer20: TTimer
+    Interval = 25
+    OnTimer = 'Timer20Timer'
+    Left = 192
+    Top = 24
+  sOpenDialog2: TsOpenDialog
+    DefaultExt = 'ini'
+    Left = 240
+    Top = 24
+  sSaveDialog2: TsSaveDialog
+    DefaultExt = 'ini'
+    Filter = '*.ini'
+    Left = 288
+    Top = 24

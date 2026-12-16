@@ -1,0 +1,885 @@
+#!/usr/bin/env python3
+"""
+VKB Gladiator EVO R + S-TECS Modern Throttle Mini -> Virtual Controller Bridge
+for Ace Combat 8: Wings of Theve (Linux / Proton).
+
+Output Modes:
+  - "xbox"         : Virtual Microsoft X-Box 360 pad + Virtual Keyboard (uinput)
+  - "thrustmaster" : Virtual Thrustmaster T.Flight Hotas 4 via /dev/uhid (true analog yaw & throttle)
+
+Features:
+  - Hot-reloads ~/.config/vkb-ac8-hotas/bindings.json
+  - Hardware Pause/Resume combo (hold STECS B1+B2 for 1s) + ~/.config/vkb-ac8-hotas/paused
+  - Optional exclusive device grab (hides raw VKB devices from Proton/Steam)
+  - Independent Deadzone, Expo curve, Twist threshold, Throttle center/deadband, Smart High-G
+  - Auto-reconnects if VKB USB devices are unplugged/replugged
+  - Streams live telemetry to 127.0.0.1:47891 for the Configurator
+"""
+
+import argparse
+import json
+import math
+import os
+import selectors
+import signal
+import socket
+import struct
+import sys
+import time
+import evdev
+from evdev import ecodes, AbsInfo, UInput
+
+VKB_VENDOR = 0x231D
+STICK_PIDS = {0x0200, 0x0201, 0x0126, 0x0127, 0x0116, 0x0117}      # Gladiator EVO / Gunfighter / SCG
+THROTTLE_PIDS = {0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130, 0x0131, 0x0132, 0x0133}  # STECS / THQ / SEM
+
+BTN_BASE = ecodes.BTN_JOYSTICK  # 288 -> Button 1
+CONFIG_DIR = os.path.expanduser("~/.config/vkb-ac8-hotas")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "bindings.json")
+PAUSE_PATH = os.path.join(CONFIG_DIR, "paused")
+TELEMETRY_ADDR = ("127.0.0.1", 47891)
+
+# T.Flight Hotas 4 HID Report Descriptor (4 axes, 1 hat, 12 buttons)
+TM_HOTAS4_RDESC = bytes([
+    0x05, 0x01,        # Usage Page (Generic Desktop)
+    0x09, 0x04,        # Usage (Joystick)
+    0xA1, 0x01,        # Collection (Application)
+    0x05, 0x02,        #   Usage Page (Simulation Controls)
+    0x09, 0xBB,        #   Usage (Throttle)
+    0x15, 0x00,        #   Logical Minimum (0)
+    0x26, 0xFF, 0x00,  #   Logical Maximum (255)
+    0x75, 0x08,        #   Report Size (8)
+    0x95, 0x01,        #   Report Count (1)
+    0x81, 0x02,        #   Input (Data,Var,Abs)
+    0x05, 0x01,        #   Usage Page (Generic Desktop)
+    0x09, 0x30,        #   Usage (X)
+    0x09, 0x31,        #   Usage (Y)
+    0x09, 0x35,        #   Usage (Rz - Twist/Rudder)
+    0x15, 0x00,        #   Logical Minimum (0)
+    0x26, 0xFF, 0x00,  #   Logical Maximum (255)
+    0x75, 0x08,        #   Report Size (8)
+    0x95, 0x03,        #   Report Count (3)
+    0x81, 0x02,        #   Input (Data,Var,Abs)
+    0x09, 0x39,        #   Usage (Hat switch)
+    0x15, 0x00,        #   Logical Minimum (0)
+    0x25, 0x07,        #   Logical Maximum (7)
+    0x35, 0x00,        #   Physical Minimum (0)
+    0x46, 0x3B, 0x01,  #   Physical Maximum (315)
+    0x65, 0x14,        #   Unit (Eng Rot:Angular Pos)
+    0x75, 0x04,        #   Report Size (4)
+    0x95, 0x01,        #   Report Count (1)
+    0x81, 0x42,        #   Input (Data,Var,Abs,Null)
+    0x75, 0x04,        #   Report Size (4) - padding
+    0x95, 0x01,        #   Report Count (1)
+    0x81, 0x03,        #   Input (Const,Var,Abs)
+    0x05, 0x09,        #   Usage Page (Button)
+    0x19, 0x01,        #   Usage Minimum (1)
+    0x29, 0x0C,        #   Usage Maximum (12)
+    0x15, 0x00,        #   Logical Minimum (0)
+    0x25, 0x01,        #   Logical Maximum (1)
+    0x75, 0x01,        #   Report Size (1)
+    0x95, 0x0C,        #   Report Count (12)
+    0x81, 0x02,        #   Input (Data,Var,Abs)
+    0x75, 0x04,        #   Report Size (4) - padding
+    0x95, 0x01,        #   Report Count (1)
+    0x81, 0x03,        #   Input (Const,Var,Abs)
+    0xC0,              # End Collection
+])
+
+DEFAULT_SETTINGS = {
+    "output_mode": "xbox",
+    "grab": False,
+    "deadzone": 0.04,
+    "expo": 1.25,
+    "cam_deadzone": 0.08,
+    "twist_threshold": 0.30,
+    "throttle_idle_cutoff": False,
+    "throttle_center": 0.50,
+    "throttle_deadband": 0.05,
+    "smart_high_g": False,
+    "invert_y": False,
+    "invert_ry": False,
+    "invert_throttle": False,
+}
+
+DEFAULT_CONFIG = {
+    "settings": DEFAULT_SETTINGS,
+    "stick": {
+        "buttons": {
+            "1": "A", "3": "B", "4": "X", "5": "Y",
+            "6": "R3", "7": "LB", "8": "RB", "9": "BACK", "10": "START",
+            "13": "HIGH_G", "14": "HIGH_G",
+        },
+        "axes": {
+            "ABS_X": "LX", "ABS_Y": "LY", "ABS_RX": "RX", "ABS_RY": "RY",
+            "ABS_RZ": "TWIST_YAW",
+        },
+        "hat": "DPAD",
+    },
+    "throttle": {
+        "buttons": {
+            "1": "B", "2": "X", "3": "Y", "4": "LB", "5": "RB", "6": "R3",
+            "7": "BACK", "8": "START", "9": "A", "10": "B",
+            "11": "HIGH_G", "12": "HIGH_G", "13": "FLARES", "14": "FLARES",
+        },
+        "axes": {
+            "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE",
+            "ABS_RX": "RX", "ABS_RY": "RY",
+        },
+        "hat": "DPAD",
+    },
+}
+
+ACTION_TO_KEY = {
+    "A": ecodes.BTN_A,
+    "B": ecodes.BTN_B,
+    "X": ecodes.BTN_X,
+    "Y": ecodes.BTN_Y,
+    "LB": ecodes.BTN_TL,
+    "RB": ecodes.BTN_TR,
+    "L3": ecodes.BTN_THUMBL,
+    "R3": ecodes.BTN_THUMBR,
+    "BACK": ecodes.BTN_SELECT,
+    "START": ecodes.BTN_START,
+}
+
+KEY_TO_NAME = {v: k for k, v in ACTION_TO_KEY.items()}
+
+KB_ACTION_TO_KEY = {
+    "KB_ENTER": ecodes.KEY_ENTER,
+    "KB_ESC": ecodes.KEY_ESC,
+    "KB_SPACE": ecodes.KEY_SPACE,
+    "KB_UP": ecodes.KEY_UP,
+    "KB_DOWN": ecodes.KEY_DOWN,
+    "KB_LEFT": ecodes.KEY_LEFT,
+    "KB_RIGHT": ecodes.KEY_RIGHT,
+    "KB_TAB": ecodes.KEY_TAB,
+    "KB_F12": ecodes.KEY_F12,
+    "KB_M": ecodes.KEY_M,
+    "KB_F": ecodes.KEY_F,
+    "KB_C": ecodes.KEY_C,
+}
+
+TM_ACTION_TO_BTN = {
+    "A": 0, "B": 1, "X": 2, "Y": 3, "LB": 4, "RB": 5,
+    "BACK": 6, "START": 7, "L3": 8, "R3": 9, "FLARES": 10, "HIGH_G": 11,
+}
+
+
+def btn_num(code: int) -> int:
+    if code >= ecodes.BTN_TRIGGER_HAPPY1:
+        return 17 + (code - ecodes.BTN_TRIGGER_HAPPY1)
+    return 1 + (code - BTN_BASE)
+
+
+def load_or_create_config():
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    if not os.path.exists(CONFIG_PATH):
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(DEFAULT_CONFIG, f, indent=2)
+        return json.loads(json.dumps(DEFAULT_CONFIG))
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+    if "settings" not in cfg:
+        cfg["settings"] = dict(DEFAULT_SETTINGS)
+    else:
+        for k, v in DEFAULT_SETTINGS.items():
+            cfg["settings"].setdefault(k, v)
+    return cfg
+
+
+def find_vkb_devices():
+    stick = None
+    throttle = None
+    for path in evdev.list_devices():
+        try:
+            dev = evdev.InputDevice(path)
+        except Exception:
+            continue
+        if dev.info.vendor == VKB_VENDOR:
+            lname = dev.name.lower()
+            is_throttle = (dev.info.product in THROTTLE_PIDS) or any(k in lname for k in ("stecs", "throttle", "thq", "sem", "fsm"))
+            if is_throttle and throttle is None:
+                throttle = dev
+            elif not is_throttle and stick is None:
+                stick = dev
+            else:
+                dev.close()
+        else:
+            dev.close()
+    return stick, throttle
+
+
+def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0) -> int:
+    mid = (min_v + max_v) / 2.0
+    half = (max_v - min_v) / 2.0
+    if half <= 0:
+        return 0
+    norm = (val - mid) / half
+    if abs(norm) < deadzone:
+        return 0
+    sign = 1.0 if norm > 0 else -1.0
+    mag = (abs(norm) - deadzone) / max(1e-6, 1.0 - deadzone)
+    mag = max(0.0, min(1.0, mag))
+    if expo != 1.0:
+        mag = math.pow(mag, max(0.5, min(3.0, expo)))
+    return int(round(sign * mag * 32767))
+
+
+class UhidThrustmaster:
+    """Virtual Thrustmaster T.Flight Hotas 4 via /dev/uhid."""
+    UHID_CREATE2 = 11
+    UHID_DESTROY = 1
+    UHID_INPUT2 = 12
+
+    def __init__(self):
+        self.fd = os.open("/dev/uhid", os.O_RDWR | os.O_NONBLOCK)
+        name = b"Thrustmaster T.Flight Hotas 4".ljust(128, b"\x00")
+        phys = b"vkb-ac8-uhid".ljust(64, b"\x00")
+        uniq = b"".ljust(64, b"\x00")
+        rdesc = TM_HOTAS4_RDESC.ljust(4096, b"\x00")
+        pkt = struct.pack(
+            "<I128s64s64sHHIIII4096s",
+            self.UHID_CREATE2,
+            name, phys, uniq,
+            len(TM_HOTAS4_RDESC), 3, 0x044F, 0xB67B, 0x0110, 0,
+            rdesc,
+        )
+        os.write(self.fd, pkt)
+        self.throttle = 128
+        self.x = 128
+        self.y = 128
+        self.rz = 128
+        self.hat_x = 0
+        self.hat_y = 0
+        self.buttons = 0
+
+    def _hat_nibble(self):
+        table = {
+            (0, -1): 0, (1, -1): 1, (1, 0): 2, (1, 1): 3,
+            (0, 1): 4, (-1, 1): 5, (-1, 0): 6, (-1, -1): 7,
+        }
+        return table.get((self.hat_x, self.hat_y), 8)
+
+    def send(self):
+        hat_and_b0_3 = (self._hat_nibble() & 0x0F) | ((self.buttons & 0x0F) << 4)
+        b4_11 = (self.buttons >> 4) & 0xFF
+        report = bytes([self.throttle, self.x, self.y, self.rz, hat_and_b0_3, b4_11])
+        pkt = struct.pack("<IH", self.UHID_INPUT2, len(report)) + report.ljust(4096, b"\x00")
+        try:
+            os.write(self.fd, pkt)
+        except OSError:
+            pass
+
+    def close(self):
+        try:
+            os.write(self.fd, struct.pack("<I", self.UHID_DESTROY))
+        except OSError:
+            pass
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+
+
+class AC8HotasBridge:
+    def __init__(self, debug: bool = False):
+        self.debug = debug
+        self.stick = None
+        self.throttle = None
+        self.grabbed = False
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+        self.cap = {
+            ecodes.EV_KEY: [
+                ecodes.BTN_A, ecodes.BTN_B, ecodes.BTN_X, ecodes.BTN_Y,
+                ecodes.BTN_TL, ecodes.BTN_TR, ecodes.BTN_SELECT, ecodes.BTN_START,
+                ecodes.BTN_MODE, ecodes.BTN_THUMBL, ecodes.BTN_THUMBR,
+            ],
+            ecodes.EV_ABS: [
+                (ecodes.ABS_X, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_Y, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_Z, AbsInfo(0, 0, 255, 0, 0, 0)),
+                (ecodes.ABS_RX, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_RY, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_RZ, AbsInfo(0, 0, 255, 0, 0, 0)),
+                (ecodes.ABS_HAT0X, AbsInfo(0, -1, 1, 0, 0, 0)),
+                (ecodes.ABS_HAT0Y, AbsInfo(0, -1, 1, 0, 0, 0)),
+            ],
+        }
+
+        self.kb_cap = {ecodes.EV_KEY: list(KB_ACTION_TO_KEY.values())}
+
+        self.ui = None
+        self.kb = None
+        self.tm = None
+        self.output_mode = "xbox"
+        self.paused = os.path.exists(PAUSE_PATH)
+
+        self.throttle_x = 0
+        self.throttle_y = 0
+        self.stick_ly_norm = 0.0
+        self.high_g_held = False
+        self.lt_btn_held = False
+        self.rt_btn_held = False
+        self.shift_held = False
+        self.twist_calibrated_center = False
+        self.config_mtime = 0.0
+        self.config = {}
+
+        self.combo_start = None
+        self.combo_fired = False
+
+        self.ts = 0
+        self.last_device = None
+        self.last_button = None
+        self.held_btns = {"stick": [], "throttle": []}
+        self.held_hat = {"stick": [], "throttle": []}
+        self.axis_ranges = {"stick": {}, "throttle": {}}
+        self.axis_baseline = {"stick": {}, "throttle": {}}
+        self.axes_active = {"stick": {}, "throttle": {}}
+        self.axes_raw = {"stick": {}, "throttle": {}}
+        self.xbox_out = {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]}
+
+        self.reload_config()
+        if not self.paused:
+            self._create_ui()
+
+    def _create_ui(self):
+        want_tm = self.config.get("settings", {}).get("output_mode", "xbox") == "thrustmaster"
+        if want_tm:
+            if self.tm is None:
+                try:
+                    self.tm = UhidThrustmaster()
+                    self.output_mode = "thrustmaster"
+                except OSError as e:
+                    print(f"UHID Thrustmaster unavailable ({e}), falling back to Xbox 360 mode", file=sys.stderr)
+                    want_tm = False
+
+        if not want_tm:
+            self.output_mode = "xbox"
+            if self.ui is None:
+                self.ui = UInput(
+                    self.cap,
+                    name="Microsoft X-Box 360 pad",
+                    vendor=0x045E,
+                    product=0x028E,
+                    version=0x0110,
+                )
+
+        if self.kb is None:
+            try:
+                self.kb = UInput(self.kb_cap, name="VKB AC8 Virtual Keyboard")
+            except OSError:
+                self.kb = None
+
+    def _close_ui(self):
+        for dev_attr in ("ui", "kb", "tm"):
+            obj = getattr(self, dev_attr)
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+                setattr(self, dev_attr, None)
+
+    def _release_all(self):
+        self.high_g_held = False
+        self.lt_btn_held = False
+        self.rt_btn_held = False
+        if self.ui is not None:
+            for code in ACTION_TO_KEY.values():
+                self.ui.write(ecodes.EV_KEY, code, 0)
+            self.ui.write(ecodes.EV_KEY, ecodes.BTN_THUMBL, 0)
+            self.ui.write(ecodes.EV_KEY, ecodes.BTN_THUMBR, 0)
+            for code in (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY, ecodes.ABS_Z, ecodes.ABS_RZ, ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+                self.ui.write(ecodes.EV_ABS, code, 0)
+            self.ui.syn()
+        if self.kb is not None:
+            for code in KB_ACTION_TO_KEY.values():
+                self.kb.write(ecodes.EV_KEY, code, 0)
+            self.kb.syn()
+        if self.tm is not None:
+            self.tm.buttons = 0
+            self.tm.x = self.tm.y = self.tm.rz = 128
+            self.tm.hat_x = self.tm.hat_y = 0
+            self.tm.send()
+        self.xbox_out = {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]}
+
+    def _set_grab(self, want_grab: bool):
+        if want_grab == self.grabbed:
+            return
+        for dev in (self.stick, self.throttle):
+            if dev is None:
+                continue
+            try:
+                if want_grab:
+                    dev.grab()
+                else:
+                    dev.ungrab()
+            except OSError as e:
+                if self.debug:
+                    print(f"grab({want_grab}) failed on {dev.path}: {e}", file=sys.stderr)
+        self.grabbed = want_grab
+
+    def reload_config(self):
+        try:
+            old_mode = self.config.get("settings", {}).get("output_mode", "xbox") if self.config else "xbox"
+            self.config = load_or_create_config()
+            self.config_mtime = os.path.getmtime(CONFIG_PATH)
+            self._release_all()
+            new_mode = self.config.get("settings", {}).get("output_mode", "xbox")
+            if new_mode != old_mode and not self.paused:
+                self._close_ui()
+                self._create_ui()
+            want_grab = bool(self.config.get("settings", {}).get("grab", False)) and not self.paused
+            self._set_grab(want_grab)
+        except Exception as e:
+            print(f"Failed to load config: {e}", file=sys.stderr)
+            if not self.config:
+                self.config = DEFAULT_CONFIG
+
+    def check_reload(self):
+        try:
+            mtime = os.path.getmtime(CONFIG_PATH)
+            if mtime > self.config_mtime:
+                self.reload_config()
+                print("Reloaded bindings.json")
+        except OSError:
+            pass
+
+    def _toggle_pause_file(self):
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        if os.path.exists(PAUSE_PATH):
+            os.remove(PAUSE_PATH)
+        else:
+            with open(PAUSE_PATH, "w", encoding="utf-8") as f:
+                f.write("1")
+
+    def check_pause(self):
+        if "1" in self.held_btns["throttle"] and "2" in self.held_btns["throttle"]:
+            if self.combo_start is None:
+                self.combo_start = time.monotonic()
+            elif not self.combo_fired and time.monotonic() - self.combo_start >= 1.0:
+                self.combo_fired = True
+                self._toggle_pause_file()
+        else:
+            self.combo_start = None
+            self.combo_fired = False
+
+        now_paused = os.path.exists(PAUSE_PATH)
+        if now_paused != self.paused:
+            self.paused = now_paused
+            if self.paused:
+                self._set_grab(False)
+                self._release_all()
+                self._close_ui()
+                print("Virtual Pad PAUSED (removed)")
+            else:
+                self._create_ui()
+                want_grab = bool(self.config.get("settings", {}).get("grab", False))
+                self._set_grab(want_grab)
+                print("Virtual Pad RESUMED")
+            self.emit_telemetry()
+
+    def emit_telemetry(self):
+        now = time.monotonic()
+        axes_out = {"stick": {}, "throttle": {}}
+        for s in ("stick", "throttle"):
+            expired = [k for k, v in self.axes_active[s].items() if v["exp"] < now]
+            for k in expired:
+                del self.axes_active[s][k]
+            axes_out[s] = {k: v["pct"] for k, v in self.axes_active[s].items()}
+
+        payload = {
+            "bridge_running": True,
+            "output_mode": self.output_mode,
+            "paused": self.paused,
+            "grabbed": self.grabbed,
+            "shift_held": self.shift_held,
+            "device": self.last_device,
+            "button": self.last_button,
+            "ts": self.ts,
+            "held": self.held_btns,
+            "hat": self.held_hat,
+            "axes_active": axes_out,
+            "axes_raw": self.axes_raw,
+            "xbox": self.xbox_out,
+        }
+        try:
+            self.sock.sendto(json.dumps(payload).encode("utf-8"), TELEMETRY_ADDR)
+        except OSError:
+            pass
+
+    def _write_key(self, code: int, val: int):
+        if self.ui is not None:
+            self.ui.write(ecodes.EV_KEY, code, val)
+        name = KEY_TO_NAME.get(code)
+        if name:
+            btns = self.xbox_out["buttons"]
+            if val and name not in btns:
+                btns.append(name)
+            elif not val and name in btns:
+                btns.remove(name)
+
+    def _write_abs(self, code: int, val: int):
+        if self.ui is not None:
+            self.ui.write(ecodes.EV_ABS, code, val)
+        if code == ecodes.ABS_X:
+            self.xbox_out["lx"] = val
+        elif code == ecodes.ABS_Y:
+            self.xbox_out["ly"] = val
+        elif code == ecodes.ABS_RX:
+            self.xbox_out["rx"] = val
+        elif code == ecodes.ABS_RY:
+            self.xbox_out["ry"] = val
+        elif code == ecodes.ABS_Z:
+            self.xbox_out["lt"] = val
+        elif code == ecodes.ABS_RZ:
+            self.xbox_out["rt"] = val
+        elif code == ecodes.ABS_HAT0X:
+            self.xbox_out["dpad"][0] = val
+        elif code == ecodes.ABS_HAT0Y:
+            self.xbox_out["dpad"][1] = val
+
+    def update_throttle_triggers(self):
+        settings = self.config.get("settings", DEFAULT_SETTINGS)
+        if self.tm is not None:
+            raw = (self.throttle_x + self.throttle_y) / 2.0
+            norm = max(0.0, min(1.0, raw / 4095.0))
+            if settings.get("invert_throttle", False):
+                norm = 1.0 - norm
+            self.tm.throttle = int(round(norm * 255))
+            self.tm.send()
+            self.xbox_out["rt"] = self.tm.throttle
+            return
+
+        smart_hg = bool(settings.get("smart_high_g", False)) and abs(self.stick_ly_norm) > 0.85
+        if self.high_g_held or (smart_hg and (self.xbox_out["lt"] > 30 or self.xbox_out["rt"] > 30)):
+            self._write_abs(ecodes.ABS_Z, 255)
+            self._write_abs(ecodes.ABS_RZ, 255)
+            return
+
+        lt = 255 if self.lt_btn_held else 0
+        rt = 255 if self.rt_btn_held else 0
+
+        if self.throttle is not None and not self.lt_btn_held and not self.rt_btn_held:
+            raw = (self.throttle_x + self.throttle_y) / 2.0
+            norm = max(0.0, min(1.0, raw / 4095.0))
+            if settings.get("invert_throttle", False):
+                norm = 1.0 - norm
+            idle_cutoff = bool(settings.get("throttle_idle_cutoff", False))
+            center = max(0.20, min(0.80, float(settings.get("throttle_center", 0.50))))
+            db = max(0.02, min(0.15, float(settings.get("throttle_deadband", 0.05))))
+            hi_edge = min(0.95, center + db)
+            lo_edge = max(0.05, center - db)
+            if norm > hi_edge:
+                rt = int(round(((norm - hi_edge) / max(1e-6, 1.0 - hi_edge)) * 255))
+            elif norm < lo_edge:
+                if idle_cutoff and norm < 0.04:
+                    lt = 0
+                else:
+                    low_min = 0.04 if idle_cutoff else 0.0
+                    lt = int(round(((lo_edge - norm) / max(1e-6, lo_edge - low_min)) * 255))
+
+        self._write_abs(ecodes.ABS_Z, max(0, min(255, lt)))
+        self._write_abs(ecodes.ABS_RZ, max(0, min(255, rt)))
+
+    def apply_action(self, action: str, value: int):
+        if not action or action == "NONE":
+            return
+        if action in KB_ACTION_TO_KEY:
+            if self.kb is not None:
+                self.kb.write(ecodes.EV_KEY, KB_ACTION_TO_KEY[action], 1 if value else 0)
+                self.kb.syn()
+            return
+
+        if self.tm is not None:
+            idx = TM_ACTION_TO_BTN.get(action)
+            if idx is not None:
+                if value:
+                    self.tm.buttons |= (1 << idx)
+                else:
+                    self.tm.buttons &= ~(1 << idx)
+                self.tm.send()
+            elif action == "DPAD_UP":
+                self.tm.hat_y = -1 if value else 0
+                self.tm.send()
+            elif action == "DPAD_DOWN":
+                self.tm.hat_y = 1 if value else 0
+                self.tm.send()
+            elif action == "DPAD_LEFT":
+                self.tm.hat_x = -1 if value else 0
+                self.tm.send()
+            elif action == "DPAD_RIGHT":
+                self.tm.hat_x = 1 if value else 0
+                self.tm.send()
+            return
+
+        if action == "SHIFT":
+            self.shift_held = bool(value)
+            return
+        if action == "HIGH_G":
+            self.high_g_held = bool(value)
+            self.update_throttle_triggers()
+        elif action == "LT":
+            self.lt_btn_held = bool(value)
+            self.update_throttle_triggers()
+        elif action == "RT":
+            self.rt_btn_held = bool(value)
+            self.update_throttle_triggers()
+        elif action == "FLARES":
+            v = 1 if value else 0
+            self._write_key(ecodes.BTN_THUMBL, v)
+            self._write_key(ecodes.BTN_THUMBR, v)
+        elif action == "DPAD_UP":
+            self._write_abs(ecodes.ABS_HAT0Y, -1 if value else 0)
+        elif action == "DPAD_DOWN":
+            self._write_abs(ecodes.ABS_HAT0Y, 1 if value else 0)
+        elif action == "DPAD_LEFT":
+            self._write_abs(ecodes.ABS_HAT0X, -1 if value else 0)
+        elif action == "DPAD_RIGHT":
+            self._write_abs(ecodes.ABS_HAT0X, 1 if value else 0)
+        elif action in ACTION_TO_KEY:
+            self._write_key(ACTION_TO_KEY[action], 1 if value else 0)
+
+    def _record_raw_event(self, side: str, ev: evdev.InputEvent):
+        if ev.type == ecodes.EV_KEY and ev.value in (0, 1):
+            b = str(btn_num(ev.code))
+            hlist = self.held_btns[side]
+            if ev.value == 1:
+                if b not in hlist:
+                    hlist.append(b)
+                self.last_device = side
+                self.last_button = b
+                self.ts += 1
+            else:
+                if b in hlist:
+                    hlist.remove(b)
+        elif ev.type == ecodes.EV_ABS:
+            if ev.code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+                hlist = self.held_hat[side]
+                if ev.code == ecodes.ABS_HAT0X:
+                    for d in ("LEFT", "RIGHT"):
+                        if d in hlist:
+                            hlist.remove(d)
+                    if ev.value == -1:
+                        hlist.append("LEFT")
+                    elif ev.value == 1:
+                        hlist.append("RIGHT")
+                else:
+                    for d in ("UP", "DOWN"):
+                        if d in hlist:
+                            hlist.remove(d)
+                    if ev.value == -1:
+                        hlist.append("UP")
+                    elif ev.value == 1:
+                        hlist.append("DOWN")
+            else:
+                aname = ecodes.ABS.get(ev.code, "")
+                rng = self.axis_ranges[side].get(aname)
+                if rng:
+                    lo, hi = rng
+                    span = hi - lo
+                    self.axes_raw[side][aname] = {"val": ev.value, "min": lo, "max": hi}
+                    base = self.axis_baseline[side].get(aname, ev.value)
+                    if abs(ev.value - base) > span * 0.015:
+                        self.axis_baseline[side][aname] = ev.value
+                        pct = int(round(((ev.value - lo) / span) * 100))
+                        self.axes_active[side][aname] = {"pct": pct, "exp": time.monotonic() + 0.6}
+
+    def handle_device_event(self, side: str, ev: evdev.InputEvent):
+        self._record_raw_event(side, ev)
+        if self.paused:
+            return
+
+        dev_cfg = self.config.get(side, {})
+        settings = self.config.get("settings", DEFAULT_SETTINGS)
+        dz = float(settings.get("deadzone", 0.04))
+        cam_dz = float(settings.get("cam_deadzone", 0.08))
+        expo = float(settings.get("expo", 1.25))
+        twist_th = float(settings.get("twist_threshold", 0.30))
+
+        if ev.type == ecodes.EV_ABS:
+            axis_name = ecodes.ABS.get(ev.code, "")
+            if ev.code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+                if dev_cfg.get("hat", "DPAD") == "DPAD":
+                    if self.tm is not None:
+                        if ev.code == ecodes.ABS_HAT0X:
+                            self.tm.hat_x = ev.value
+                        else:
+                            self.tm.hat_y = ev.value
+                        self.tm.send()
+                    elif self.ui is not None:
+                        self._write_abs(ev.code, ev.value)
+                        self.ui.syn()
+                return
+
+            target = dev_cfg.get("axes", {}).get(axis_name, "")
+            if target == "LX":
+                val = scale_axis_centered(ev.value, 0, 4095, dz, expo)
+                if self.tm is not None:
+                    self.tm.x = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
+                    self.tm.send()
+                else:
+                    self._write_abs(ecodes.ABS_X, val)
+            elif target == "LY":
+                val = scale_axis_centered(ev.value, 0, 4095, dz, expo)
+                if settings.get("invert_y", False):
+                    val = -val if val != -32768 else 32767
+                self.stick_ly_norm = val / 32767.0
+                if self.tm is not None:
+                    self.tm.y = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
+                    self.tm.send()
+                else:
+                    self._write_abs(ecodes.ABS_Y, val)
+                    if settings.get("smart_high_g", False):
+                        self.update_throttle_triggers()
+            elif target == "RX":
+                max_v = 1023 if side == "throttle" else 4095
+                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, 0, max_v, cam_dz, 1.0))
+            elif target == "RY":
+                max_v = 1023 if side == "throttle" else 4095
+                val = scale_axis_centered(ev.value, 0, max_v, cam_dz, 1.0)
+                if settings.get("invert_ry", False):
+                    val = -val if val != -32768 else 32767
+                self._write_abs(ecodes.ABS_RY, val)
+            elif target == "TWIST_YAW":
+                if 700 <= ev.value <= 1350:
+                    self.twist_calibrated_center = True
+                if self.twist_calibrated_center:
+                    if self.tm is not None:
+                        self.tm.rz = max(0, min(255, int(round(((1024 - (ev.value - 1024)) / 2047.0) * 255))))
+                        self.tm.send()
+                    else:
+                        hi_cut = 1024 + int(1024 * twist_th)
+                        lo_cut = 1024 - int(1024 * twist_th)
+                        self._write_key(ecodes.BTN_TL, 1 if ev.value > hi_cut else 0)
+                        self._write_key(ecodes.BTN_TR, 1 if ev.value < lo_cut else 0)
+            elif target == "THROTTLE":
+                if ev.code == ecodes.ABS_X:
+                    self.throttle_x = ev.value
+                elif ev.code == ecodes.ABS_Y:
+                    self.throttle_y = ev.value
+                else:
+                    self.throttle_x = ev.value
+                    self.throttle_y = ev.value
+                self.update_throttle_triggers()
+            if self.ui is not None:
+                self.ui.syn()
+
+        elif ev.type == ecodes.EV_KEY:
+            bnum = btn_num(ev.code)
+            if self.debug:
+                print(f"[{side.upper()}] code={ev.code} (btn {bnum}) val={ev.value}")
+            bkey = str(bnum)
+            action = ""
+            if self.shift_held:
+                action = dev_cfg.get("shift_buttons", {}).get(bkey, "")
+            if not action:
+                action = dev_cfg.get("buttons", {}).get(bkey, "")
+            if action:
+                self.apply_action(action, ev.value)
+                if self.ui is not None:
+                    self.ui.syn()
+
+    def _register_devices(self):
+        self.stick, self.throttle = find_vkb_devices()
+        if not self.stick and not self.throttle:
+            return None
+        sel = selectors.DefaultSelector()
+        for side, dev in (("stick", self.stick), ("throttle", self.throttle)):
+            if dev is None:
+                continue
+            for code, info in dev.capabilities().get(ecodes.EV_ABS, []):
+                aname = ecodes.ABS.get(code, "")
+                if aname and info.max > info.min:
+                    self.axis_ranges[side][aname] = (info.min, info.max)
+                    self.axis_baseline[side][aname] = info.value
+                    self.axes_raw[side][aname] = {"val": info.value, "min": info.min, "max": info.max}
+            sel.register(dev, selectors.EVENT_READ, data=side)
+        want_grab = bool(self.config.get("settings", {}).get("grab", False)) and not self.paused
+        self.grabbed = False
+        self._set_grab(want_grab)
+        return sel
+
+    def _close_devices(self, sel):
+        self._set_grab(False)
+        if sel is not None:
+            sel.close()
+        for dev in (self.stick, self.throttle):
+            if dev is not None:
+                try:
+                    dev.close()
+                except Exception:
+                    pass
+        self.stick = None
+        self.throttle = None
+
+    def run(self):
+        print("VKB HOTAS Bridge starting for Ace Combat 8...")
+        print(f"  Config  : {CONFIG_PATH}")
+        print(f"  Mode    : {self.output_mode}")
+        print("Press Ctrl+C to stop.")
+
+        try:
+            while True:
+                sel = self._register_devices()
+                if sel is None:
+                    self.check_reload()
+                    self.check_pause()
+                    self.emit_telemetry()
+                    time.sleep(1.5)
+                    continue
+
+                if self.stick:
+                    print(f"  Stick   : {self.stick.name} ({self.stick.path})")
+                if self.throttle:
+                    print(f"  Throttle: {self.throttle.name} ({self.throttle.path})")
+
+                last_hb = 0.0
+                try:
+                    while True:
+                        self.check_reload()
+                        self.check_pause()
+                        events = sel.select(timeout=0.25)
+                        changed = False
+                        for key, _ in events:
+                            dev = key.fileobj
+                            try:
+                                for ev in dev.read():
+                                    self.handle_device_event(key.data, ev)
+                                    changed = True
+                            except OSError:
+                                print(f"Device disconnected: {key.data} — waiting to reconnect...", file=sys.stderr)
+                                raise RuntimeError("reconnect")
+                        now = time.monotonic()
+                        if changed or now - last_hb >= 0.4:
+                            self.emit_telemetry()
+                            last_hb = now
+                except RuntimeError:
+                    self._close_devices(sel)
+                    time.sleep(1.0)
+        finally:
+            self._set_grab(False)
+            self._close_ui()
+            self.sock.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="VKB HOTAS bridge for Ace Combat 8")
+    parser.add_argument("--debug", action="store_true", help="Print raw VKB button presses")
+    args = parser.parse_args()
+
+    def handle_sig(signum, frame):
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, handle_sig)
+    signal.signal(signal.SIGTERM, handle_sig)
+
+    bridge = AC8HotasBridge(debug=args.debug)
+    bridge.run()
+
+
+if __name__ == "__main__":
+    main()

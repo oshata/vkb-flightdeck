@@ -1,0 +1,206 @@
+Form25: TForm25
+  Left = 0
+  Top = 0
+  AlphaBlend = True
+  BorderStyle = 'bsDialog'
+  Caption = 'Form25'
+  ClientHeight = 733
+  ClientWidth = 1015
+  Color = 'clBtnFace'
+  DoubleBuffered = True
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  Scaled = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  Image3: TImage
+    Left = 17
+    Top = 18
+    Width = 500
+    Height = 500
+    ParentShowHint = False
+    ShowHint = False
+    Transparent = True
+    Visible = False
+    OnMouseDown = 'Image1MouseDown'
+    OnMouseMove = 'Image1MouseMove'
+    OnMouseUp = 'Image1MouseUp'
+  sLabel1: TsLabel
+    Left = 681
+    Top = 639
+    Width = 36
+    Height = 13
+    Caption = 'sLabel1'
+  sLabel2: TsLabel
+    Left = 681
+    Top = 658
+    Width = 36
+    Height = 13
+    Caption = 'sLabel2'
+  sLabel3: TsLabel
+    Left = 681
+    Top = 687
+    Width = 36
+    Height = 13
+    Caption = 'sLabel3'
+  sLabel4: TsLabel
+    Left = 681
+    Top = 717
+    Width = 36
+    Height = 13
+    Caption = 'sLabel4'
+  sLabel5: TsLabel
+    Left = 681
+    Top = 736
+    Width = 36
+    Height = 13
+    Caption = 'sLabel5'
+  Image2: TImage
+    Left = 670
+    Top = 8
+    Width = 500
+    Height = 500
+    Visible = False
+    OnMouseDown = 'Image1MouseDown'
+    OnMouseMove = 'Image1MouseMove'
+    OnMouseUp = 'Image1MouseUp'
+  sLabel6: TsLabel
+    Left = 681
+    Top = 760
+    Width = 36
+    Height = 13
+    Caption = 'sLabel6'
+  btn_Reset: TButton
+    Left = 541
+    Top = 233
+    Width = 96
+    Height = 38
+    Caption = 'Reset Curve'
+    TabOrder = 0
+    OnClick = 'btn_ResetClick'
+  Memo1: TMemo
+    Left = 18
+    Top = 563
+    Width = 500
+    Height = 226
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -13
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    Lines.Strings = [('string', 'Memo1')]
+    ParentFont = False
+    ScrollBars = 'ssVertical'
+    TabOrder = 1
+  btn_Cancel: TButton
+    Left = 541
+    Top = 475
+    Width = 96
+    Height = 25
+    Cancel = True
+    Caption = 'Cancel'
+    TabOrder = 3
+    OnClick = 'btn_CancelClick'
+  btn_OK: TButton
+    Left = 541
+    Top = 427
+    Width = 96
+    Height = 25
+    Caption = 'OK'
+    TabOrder = 4
+    OnClick = 'btn_OKClick'
+  Button1: TButton
+    Left = 541
+    Top = 277
+    Width = 96
+    Height = 38
+    Caption = 'Reset 2 Original'
+    TabOrder = 5
+    OnClick = 'Button1Click'
+  sButton1: TsButton
+    Left = 681
+    Top = 559
+    Width = 75
+    Height = 25
+    Caption = 'Convert'
+    TabOrder = 6
+    OnClick = 'sButton1Click'
+  cb_Values_EQ: TsCheckBox
+    Left = 541
+    Top = 24
+    Width = 99
+    Height = 17
+    Caption = 'Show Values EQ'
+    Color = 'clBtnFace'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -11
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    ParentColor = False
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = False
+    TabOrder = 7
+    OnClick = 'cb_Values_EQClick'
+  cbLinked: TsCheckBox
+    Left = 541
+    Top = 47
+    Width = 52
+    Height = 17
+    Caption = 'Linked'
+    Checked = True
+    State = 'cbChecked'
+    TabOrder = 8
+    OnClick = 'cbLinkedClick'
+  sButton2: TsButton
+    Left = 536
+    Top = 595
+    Width = 75
+    Height = 25
+    Caption = 'Clear'
+    TabOrder = 9
+    OnClick = 'sButton2Click'
+  sPanel1: TsPanel
+    Left = 12
+    Top = 14
+    Width = 506
+    Height = 506
+    TabOrder = 10
+    Image1: TImage
+      Left = 0
+      Top = 4
+      Width = 500
+      Height = 500
+      ParentShowHint = False
+      ShowHint = False
+      OnMouseDown = 'Image1MouseDown'
+      OnMouseMove = 'Image1MouseMove'
+      OnMouseUp = 'Image1MouseUp'
+  LinkedType: TsRadioGroup
+    Left = 538
+    Top = 86
+    Width = 102
+    Height = 91
+    TabOrder = 11
+    ItemIndex = 0
+    Items.Strings = [('string', 'Proportional'), ('string', 'Square'), ('string', 'Cubic (Bezier)')]
+    OnChange = 'LinkedTypeChange'
+  sProgressBar1: TsProgressBar
+    Left = 681
+    Top = 590
+    Width = 249
+    Height = 17
+    Step = 5
+    TabOrder = 2
+    Visible = False
+  Timer1: TTimer
+    Interval = 50
+    OnTimer = 'Timer1Timer'
+    Left = 448
+    Top = 32

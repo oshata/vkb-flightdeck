@@ -1,0 +1,57 @@
+# VKB FlightDeck
+
+Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-engineered **VKBDevCfg USB HID protocol port** (`Gladiator EVO / SCG`, `Gunfighter`, `STECS Mini / Mk1 / Mk2`, `THQ`, `SEM`, `FSM`).
+
+## Two Layers in One App
+
+1. **HOTAS Bridge & Visual Configurator (`vkb-ac8-configurator.py` + `vkb-ac8-hotas.py`):**
+   - **Visual VKB PDF Configurator:** Interactive dropdowns overlaid directly on VKB's official diagrams with live pressed-button, hat, and axis highlighting.
+   - **Output Modes:** Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) for true analog rudder/yaw and full-range throttle.
+   - **Shift Layer & Flight Tuning:** Shift modifier layer, Deadzone, Expo curve (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, and axis inversions.
+   - **Grab Mode, Pause Combo & Profiles:** Exclusively grab raw VKB devices from Steam/Proton, hold STECS `SYS + START` (`B1 + B2`) 1s in-game to pause/resume, and manage per-game profiles (`~/.config/vkb-ac8-hotas/profiles/`).
+2. **VKBDevCfg USB HID Protocol Port & Hardware Bench (`port/` + embedded **Hardware Bench** tab):**
+   - **Mounted directly inside FlightDeck** under the **Hardware Bench** tab (and available standalone via `python3 -m port --mock ui` or the 13-verb CLI `python3 -m port`).
+   - **What it covers today:** HID device scan (`hidapi`), Engine A `read` / `backup` (with SHA-256 / CRC-32 manifests), byte-by-byte `diff`, Engine B `write` / `restore`, §10.2 / §10.3 section-list mask builder & dry-run inspector, live feature-report `monitor` + `--tap` recording, §E hex-frame import, §6 `analyse`, and `--from-capture` replay.
+   - **Safety gate:** State-changing hardware operations (`write`, `restore`, `partial`, `short`, `monitor --cmd`) refuse without `--yes` (CLI) or explicit `<dialog>` confirmation (HTTP `409` in the UI).
+   - **Honest status (§6):** The hardware bench deliberately offers no flash profile/curve/button/LED editor yet — six protocol questions in [`docs/protocol_spec.md`](docs/protocol_spec.md) §6 remain gated on `zconfig*.ini` from a Windows VKBDevCfg install and one logged capture with a real device ([`docs/capture_checklist.md`](docs/capture_checklist.md)).
+
+## Quick Start
+
+```bash
+# 1. Launch the unified VKB FlightDeck app (HOTAS Configurator + Hardware Bench tab)
+python3 vkb-ac8-configurator.py
+
+# 2. Or run the standalone protocol bench / CLI offline with MockLink
+python3 -m port --mock ui
+python3 -m port --help
+python3 -m port --mock --ng --force-keys mask --on Curves --on Buttons
+```
+
+For Steam auto-launch, set your game's **Launch Options** to:
+```bash
+"/home/lrose/Dev/VKB FlightDeck/vkb-ac8-launch.sh" %command%
+```
+*(Or load a specific profile automatically with `--profile <name>` before `%command%`.)*
+
+Optional systemd `--user` auto-start for the HOTAS bridge:
+```bash
+bash "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-install-service.sh"
+```
+
+## Offline Tests & Layout
+
+```bash
+python3 -m unittest discover -s tests -q   # 102 cases (protocol, CLI, capture, web UI, FlightDeck)
+```
+
+| Path | What it is |
+| --- | --- |
+| `vkb-ac8-configurator.py` | Unified local web app (HOTAS visual configurator + mounted Hardware Bench tab) |
+| `vkb-ac8-hotas.py` | `evdev` → `uinput` / `uhid` HOTAS translation daemon |
+| `vkb-ac8-launch.sh`, `vkb-ac8-install-service.sh` | Steam launch wrapper and systemd user service installer |
+| `port/` | Stdlib-only VKBDevCfg HID transport (`block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`) |
+| `docs/protocol_spec.md`, `docs/capture_checklist.md` | Reverse-engineered VKBDevCfg protocol spec (A/B/C graded) and hardware capture guide |
+| `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts & tooling from `VKBDevCfg-C.exe` v0.93.89 |
+| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 3 unified FlightDeck tests |
+
+Both `VKBDevCfg-C_v0.93.89/VKBDevCfg-C.exe` (proprietary Windows binary) and `disasm/text.asm` (166 MB `objdump`) are intentionally excluded via `.gitignore`.

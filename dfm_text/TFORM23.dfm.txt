@@ -1,0 +1,20 @@
+Form23: TForm23
+  Left = 0
+  Top = 0
+  AutoSize = True
+  BorderIcons = ['biSystemMenu']
+  Caption = 'Direct input axes  test'
+  ClientHeight = 296
+  ClientWidth = 539
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -9
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  Position = 'poDesktopCenter'
+  OnActivate = 'FormActivate'
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 11

@@ -1,0 +1,1833 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>vkb-linux // Phase 1 Bench UI</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+
+      --bg-light: #f6f8fa;
+      --bg-dark: #0d1117;
+      --panel-light: #ffffff;
+      --panel-dark: #161b22;
+      --panel2-light: #eef2f6;
+      --panel2-dark: #11151b;
+      --line-light: #d0d7de;
+      --line-dark: #242c37;
+      --fg-light: #1f2328;
+      --fg-dark: #d7dee8;
+      --dim-light: #59636e;
+      --dim-dark: #8b98a9;
+      --acc-light: #0969da;
+      --acc-dark: #4cc2ff;
+      --ok-light: #1a7f37;
+      --ok-dark: #7ee787;
+      --warn-light: #9a6700;
+      --warn-dark: #e3a008;
+      --err-light: #cf222e;
+      --err-dark: #f85149;
+
+      --bg: var(--bg-dark);
+      --panel: var(--panel-dark);
+      --panel2: var(--panel2-dark);
+      --line: var(--line-dark);
+      --fg: var(--fg-dark);
+      --dim: var(--dim-dark);
+      --acc: var(--acc-dark);
+      --ok: var(--ok-dark);
+      --warn: var(--warn-dark);
+      --err: var(--err-dark);
+      --scroll-track: #11151b;
+      --scroll-thumb: #3b4656;
+
+      @media (prefers-color-scheme: light) {
+        --bg: var(--bg-light);
+        --panel: var(--panel-light);
+        --panel2: var(--panel2-light);
+        --line: var(--line-light);
+        --fg: var(--fg-light);
+        --dim: var(--dim-light);
+        --acc: var(--acc-light);
+        --ok: var(--ok-light);
+        --warn: var(--warn-light);
+        --err: var(--err-light);
+        --scroll-track: #eaeef2;
+        --scroll-thumb: #959da5;
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --panel: light-dark(var(--panel-light), var(--panel-dark));
+        --panel2: light-dark(var(--panel2-light), var(--panel2-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --fg: light-dark(var(--fg-light), var(--fg-dark));
+        --dim: light-dark(var(--dim-light), var(--dim-dark));
+        --acc: light-dark(var(--acc-light), var(--acc-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --scroll-track: light-dark(#eaeef2, #11151b);
+        --scroll-thumb: light-dark(#959da5, #3b4656);
+      }
+
+      --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+      --sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+      accent-color: var(--acc);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.5 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    body.embedded header.topbar { padding: 8px 14px; }
+    body.embedded main { padding: 12px 14px 36px; }
+
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 18px;
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand b { color: var(--acc); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      text-transform: uppercase;
+    }
+    .pill.mock { color: var(--acc); border-color: var(--acc); }
+    .pill.hardware { color: var(--warn); border-color: var(--warn); }
+    .pill.replay { color: var(--ok); border-color: var(--ok); }
+    .pill.vkb { color: var(--ok); border-color: var(--ok); }
+    .pill.danger { color: var(--err); border-color: var(--err); }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-left: auto;
+    }
+    .inline-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px 18px 64px;
+    }
+
+    .honest-banner {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-inline-start: 3px solid var(--acc);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .honest-banner span.muted { color: var(--dim); }
+
+    .status-toast {
+      min-height: 24px;
+      margin-bottom: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-toast.ok { border-color: var(--ok); color: var(--ok); }
+    .status-toast.err { border-color: var(--err); color: var(--err); }
+    .status-toast.warn { border-color: var(--warn); color: var(--warn); }
+
+    /* Single-row accessible tablist */
+    .tablist {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 16px;
+      scrollbar-width: thin;
+    }
+    .tablist [role="tab"] {
+      flex: none;
+      position: relative;
+      background: transparent;
+      border: 0;
+      color: var(--dim);
+      font: 600 13px/1.4 var(--sans);
+      padding: 10px 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tablist [role="tab"]:hover { color: var(--fg); }
+    .tablist [role="tab"][aria-selected="true"] { color: var(--acc); }
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--acc);
+    }
+
+    .panel-body {
+      display: grid;
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .card h2, .card h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card p.hint {
+      margin: 0 0 12px;
+      color: var(--dim);
+      font-size: 12.5px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    label.check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    input, select, textarea {
+      font: 13px/1.4 var(--mono);
+      color: var(--fg);
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    textarea { width: 100%; min-height: 96px; resize: vertical; }
+    input[type="checkbox"] { padding: 0; width: 15px; height: 15px; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button.btn, .btn {
+      font: 600 12.5px/1.3 var(--sans);
+      color: var(--fg);
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    button.btn:hover, .btn:hover { border-color: var(--acc); }
+    button.btn.primary {
+      background: var(--acc);
+      color: #06131c;
+      border-color: var(--acc);
+    }
+    button.btn.warn {
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+    button.btn.danger {
+      background: var(--err);
+      color: #fff;
+      border-color: var(--err);
+    }
+    button.btn.small { padding: 4px 8px; font-size: 11.5px; }
+
+    pre.code {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel2);
+      font: 12px/1.5 var(--mono);
+      overflow: auto;
+      max-height: 320px;
+      white-space: pre;
+    }
+
+    /* Responsive tables */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(440px, 65vh);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      container-type: inline-size;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12.5px;
+    }
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--panel2);
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+    th { font-weight: 600; color: var(--dim); white-space: nowrap; }
+    td.mono, th.mono { font-family: var(--mono); }
+    tbody tr:hover { background: color-mix(in srgb, var(--acc) 7%, transparent); }
+
+    @container (width < 600px) {
+      table.responsive, table.responsive thead, table.responsive tbody,
+      table.responsive tr, table.responsive th, table.responsive td {
+        display: block;
+      }
+      table.responsive thead { display: none; }
+      table.responsive tr {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        margin: 8px;
+        padding: 4px 8px;
+      }
+      table.responsive td { border-bottom: 0; padding: 3px 4px; }
+      table.responsive td[data-label]::before {
+        content: attr(data-label) ": ";
+        font-weight: 600;
+        color: var(--dim);
+      }
+    }
+
+    /* Mask checkbox grid */
+    .mask-panels {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 10px 0;
+    }
+    .mask-group {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--panel2);
+    }
+    .mask-group h4 {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+    .mask-list {
+      display: grid;
+      gap: 6px;
+    }
+    .mask-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .mask-item code {
+      font-family: var(--mono);
+      color: var(--dim);
+      font-size: 11px;
+      min-width: 34px;
+    }
+
+    .findings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .finding-box {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--panel2);
+      font-size: 12.5px;
+    }
+    .finding-box h4 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--acc);
+    }
+
+    .filter-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .chip {
+      font: 600 11.5px/1.2 var(--mono);
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--panel2);
+      color: var(--dim);
+      cursor: pointer;
+    }
+    .chip.active {
+      border-color: var(--acc);
+      color: var(--acc);
+    }
+
+    /* Native modal dialog */
+    dialog:modal {
+      overscroll-behavior: contain;
+      background: var(--panel);
+      color: var(--fg);
+      border: 1px solid var(--warn);
+      border-radius: 10px;
+      padding: 18px 20px;
+      max-width: min(480px, 92vw);
+    }
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgb(0 0 0 / 0.65);
+    }
+    dialog h1 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      color: var(--warn);
+    }
+    dialog p { margin: 0 0 14px; font-size: 13.5px; }
+    dialog .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span><b>vkb-linux</b> // bench</span>
+        <span id="mode-pill" class="pill mock">MOCK</span>
+      </div>
+      <div class="controls-bar">
+        <label class="inline-field">Mode
+          <select id="global-mode">
+            <option value="mock">Mock (offline)</option>
+            <option value="hardware">Hardware (hidapi)</option>
+            <option value="replay">Replay (capture)</option>
+          </select>
+        </label>
+        <label class="inline-field" id="replay-picker-wrap" hidden>Capture
+          <select id="global-replay-file"></select>
+        </label>
+        <label class="check" title="Next-gen 16-bit mask word (0xf086e4)">
+          <input type="checkbox" id="global-ng"> NG (16-bit)
+        </label>
+        <label class="inline-field">Tap file
+          <input id="global-tap" type="text" placeholder="optional .jsonl" size="16">
+        </label>
+        <span id="target-badge" class="pill">target: mock</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="honest-banner">
+      <div>
+        <strong>Phase 1 Transport &amp; Capture Bench</strong> —
+        <span class="muted">Covers device scan, raw block read/write, backup/diff/restore, §10.2 section masks, and §6 capture analysis. No profile/curve/button/LED editor until §6 items 1–5 are closed on hardware.</span>
+      </div>
+      <button type="button" class="btn small" id="refresh-all-btn">Refresh State</button>
+    </div>
+
+    <div id="status-toast" class="status-toast" role="status" aria-live="polite">
+      <span id="status-text">Ready.</span>
+      <span id="tap-note"></span>
+    </div>
+
+    <div class="tablist" role="tablist" aria-label="Bench sections">
+      <button type="button" role="tab" id="tab-devices" aria-selected="true" tabindex="0">Devices</button>
+      <button type="button" role="tab" id="tab-backup" aria-selected="false" tabindex="-1">Backup / Diff / Restore</button>
+      <button type="button" role="tab" id="tab-masks" aria-selected="false" tabindex="-1">Section Masks</button>
+      <button type="button" role="tab" id="tab-capture" aria-selected="false" tabindex="-1">Capture &amp; §6 Analyser</button>
+      <button type="button" role="tab" id="tab-raw" aria-selected="false" tabindex="-1">Raw &amp; Config</button>
+    </div>
+
+    <!-- TAB 1: DEVICES -->
+    <section role="tabpanel" id="panel-devices" aria-labelledby="tab-devices" tabindex="0">
+      <div class="panel-body">
+        <div class="card">
+          <h2>
+            <span>HID Devices (<code>hidapi</code>)</span>
+            <button type="button" class="btn primary small" id="scan-btn">Scan HID</button>
+          </h2>
+          <p class="hint" id="scan-hint">Lists HID devices visible to hidapi. VKB VIDs (<code>0x231d</code> / <code>0x007e</code>) are highlighted.</p>
+          <div tabindex="0" role="region" aria-labelledby="tab-devices" class="table-wrapper">
+            <table class="responsive">
+              <thead>
+                <tr>
+                  <th>VID</th>
+                  <th>PID</th>
+                  <th>Product</th>
+                  <th>IF / Usage</th>
+                  <th>Path</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="devices-tbody">
+                <tr><td colspan="6">Click Scan HID to enumerate connected devices.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Offline Mock Device (<code>port.mock.MockLink</code>)</span>
+            <button type="button" class="btn small" id="mock-reset-btn">Reset Mock Memory</button>
+          </h2>
+          <p class="hint">4 KiB deterministic memory initialized with <code>ramp(4096)</code>. Persists writes across Backup/Diff/Restore tests.</p>
+          <div class="btn-row">
+            <label class="check">
+              <input type="checkbox" id="mock-partial-ack" checked>
+              Answer §10.2 section-list ACKs (uncheck to simulate <code>cmd Partial Write Fault</code>)
+            </label>
+            <span id="mock-stats" class="pill">mem: 4096B</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BACKUP / DIFF / RESTORE -->
+    <section role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" hidden>
+      <div class="panel-body">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Backup Region (Engine A)</h2>
+            <p class="hint">Reads a region and saves <code>.bin</code> + <code>.bin.json</code> manifest (SHA-256, CRC-32, address).</p>
+            <div class="form-grid">
+              <label class="field">Cmd <input id="bk-cmd" value="0x0f"></label>
+              <label class="field">Addr <input id="bk-addr" value="0x0000"></label>
+              <label class="field">Size (bytes) <input id="bk-size" value="64"></label>
+              <label class="field">Backup Name <input id="bk-name" value="region.bin"></label>
+            </div>
+            <div class="btn-row">
+              <label class="check"><input type="checkbox" id="bk-fw"> Bootloader/FW chunk ladder</label>
+              <button type="button" class="btn primary" id="bk-run-btn">Run Backup</button>
+            </div>
+            <div style="margin-top:10px">
+              <pre id="bk-out" class="code">No backup run yet.</pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Saved Backups</h2>
+            <p class="hint">Stored in <code>backups/</code>. Select any snapshot to Diff against the device or Restore.</p>
+            <div tabindex="0" role="region" aria-label="Saved backups" class="table-wrapper">
+              <table class="responsive">
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Addr</th>
+                    <th>Size</th>
+                    <th>SHA-256</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="backups-tbody">
+                  <tr><td colspan="5">No saved backups yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h2>Diff Device vs Backup / File</h2>
+            <p class="hint">Reads from the device and compares byte-for-byte (up to 64 diffs shown).</p>
+            <div class="form-grid">
+              <label class="field">Cmd <input id="df-cmd" value="0x0f"></label>
+              <label class="field">Addr <input id="df-addr" value="0x0000"></label>
+              <label class="field">Size (0 = file len) <input id="df-size" value="0"></label>
+              <label class="field">Saved Backup <select id="df-backup"></select></label>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <label class="field" style="flex:1">Or upload .bin file
+                <input type="file" id="df-file" accept=".bin,application/octet-stream">
+              </label>
+              <button type="button" class="btn primary" id="df-run-btn">Run Diff</button>
+            </div>
+            <pre id="df-out" class="code">No diff run yet.</pre>
+          </div>
+
+          <div class="card">
+            <h2>Restore to Device (Engine B)</h2>
+            <p class="hint">Writes a saved backup or uploaded <code>.bin</code> back to flash. Honours manifest <code>addr</code> if left blank. Requires confirmation on hardware.</p>
+            <div class="form-grid">
+              <label class="field">Cmd <input id="rs-cmd" value="0x0f"></label>
+              <label class="field">Addr (blank = manifest) <input id="rs-addr" placeholder="auto"></label>
+              <label class="field">Saved Backup <select id="rs-backup"></select></label>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <label class="field" style="flex:1">Or upload .bin file
+                <input type="file" id="rs-file" accept=".bin,application/octet-stream">
+              </label>
+              <label class="check"><input type="checkbox" id="rs-no-ack"> No ACK advance</label>
+              <button type="button" class="btn warn" id="rs-run-btn">Restore</button>
+            </div>
+            <pre id="rs-out" class="code">No restore run yet.</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SECTION MASKS -->
+    <section role="tabpanel" id="panel-masks" aria-labelledby="tab-masks" hidden>
+      <div class="panel-body">
+        <div class="card">
+          <h2>
+            <span>§10.2 / §10.3 Section-List Mask Builder</span>
+            <span id="mask-ini-pill" class="pill">PartialWriteMask=none</span>
+          </h2>
+          <p class="hint">Captions match <code>TFORM17.dfm.txt</code> verbatim; bit indices and the 8/16 split at bit 8 follow <code>0xf086e3</code> / <code>0xf086e4</code>.</p>
+          <div class="form-grid">
+            <label class="field">Mask Hex (or <code>none</code>)
+              <input id="mk-hex" value="3F" placeholder="FF / FFFF / none">
+            </label>
+            <label class="field">Short Cmd Override (§6 #5)
+              <input id="mk-cmd" placeholder="default: ReportID">
+            </label>
+            <label class="field">Mask Target
+              <select id="mk-cal">
+                <option value="0">Profile / Global (§10.3)</option>
+                <option value="1">Calibration (8-bit, TFORM18)</option>
+              </select>
+            </label>
+          </div>
+          <div class="btn-row">
+            <label class="check"><input type="checkbox" id="mk-gate-pw" checked> PartialWrite / Calibration gate</label>
+            <label class="check"><input type="checkbox" id="mk-gate-fk"> Right Alt/Ctrl override (<code>--force-keys</code>)</label>
+            <label class="check"><input type="checkbox" id="mk-tolerate" checked> Tolerate ACK fault (binary behaviour)</label>
+            <button type="button" class="btn small" id="mk-all-btn">All</button>
+            <button type="button" class="btn small" id="mk-none-btn">Clear (00)</button>
+            <button type="button" class="btn small" id="mk-invert-btn">Invert</button>
+            <button type="button" class="btn warn" id="mk-send-btn">Send Partial Mask</button>
+          </div>
+
+          <div id="mask-panels" class="mask-panels"></div>
+
+          <h3>Dry-Run §4 Frame Preview</h3>
+          <pre id="mk-preview-out" class="code">Loading preview...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CAPTURE & ANALYSER -->
+    <section role="tabpanel" id="panel-capture" aria-labelledby="tab-capture" hidden>
+      <div class="panel-body">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Saved Captures (<code>captures/*.jsonl</code>)</h2>
+            <p class="hint">Select a recorded tap or imported capture to inspect §6 findings or replay as a device double.</p>
+            <div class="btn-row" style="margin-bottom:10px">
+              <select id="cap-select" style="flex:1"></select>
+              <button type="button" class="btn primary small" id="cap-analyse-btn">Analyse</button>
+              <button type="button" class="btn small" id="cap-use-replay-btn">Use as Replay</button>
+            </div>
+            <h3>Live Feature-Report Monitor</h3>
+            <div class="form-grid">
+              <label class="field">Probe Cmd (optional) <input id="mon-cmd" placeholder="none"></label>
+              <label class="field">Byte <input id="mon-byte" value="0"></label>
+              <label class="field">Word <input id="mon-word" value="0"></label>
+              <label class="field">Polls <input id="mon-polls" value="10"></label>
+              <label class="field">Interval ms <input id="mon-interval" value="10"></label>
+              <label class="field">Max ms <input id="mon-max" value="1000"></label>
+            </div>
+            <div class="btn-row">
+              <label class="check"><input type="checkbox" id="mon-no-drain"> Skip initial drain</label>
+              <button type="button" class="btn primary small" id="mon-run-btn">Run Monitor</button>
+            </div>
+            <pre id="mon-out" class="code" style="margin-top:8px">No monitor run yet.</pre>
+          </div>
+
+          <div class="card">
+            <h2>Import Capture (<code>.jsonl</code> or §E hex lines)</h2>
+            <p class="hint">Upload a <code>.jsonl</code> tap or paste <code>tx</code>/<code>rx</code>/<code>-</code> hex lines from USBPcap / <code>usbmon</code> (per <code>docs/capture_checklist.md</code> §E).</p>
+            <div class="form-grid">
+              <label class="field">Save as name <input id="imp-name" value="imported.jsonl"></label>
+              <label class="field">Upload .jsonl <input type="file" id="imp-file" accept=".jsonl,.json,.txt"></label>
+            </div>
+            <textarea id="imp-frames" placeholder="tx 00 a5 8f 40 00 ...&#10;rx -&#10;rx 00 5a 8f 20 00 ..."></textarea>
+            <div class="btn-row" style="margin-top:8px">
+              <button type="button" class="btn primary small" id="imp-frames-btn">Import Hex Lines &amp; Analyse</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>§6 Protocol Findings</h2>
+          <div id="cap-findings-grid" class="findings-grid">
+            <div class="finding-box"><h4>No capture analysed</h4>Select or import a capture above.</div>
+          </div>
+          <h3>Full Summary &amp; Transactions</h3>
+          <pre id="cap-summary" class="code">No summary yet.</pre>
+        </div>
+
+        <div class="card">
+          <h2>Frame Table</h2>
+          <div id="cap-filters" class="filter-chips"></div>
+          <div tabindex="0" role="region" aria-label="Capture frame table" class="table-wrapper">
+            <table class="responsive">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>t (ms)</th>
+                  <th>Dir</th>
+                  <th>Kind</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="cap-frames-tbody">
+                <tr><td colspan="5">No frames loaded.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: RAW & CONFIG -->
+    <section role="tabpanel" id="panel-raw" aria-labelledby="tab-raw" hidden>
+      <div class="panel-body">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Raw Engine A Read / Engine B Write</h2>
+            <div class="form-grid">
+              <label class="field">Cmd <input id="raw-cmd" value="0x0f"></label>
+              <label class="field">Addr <input id="raw-addr" value="0x0000"></label>
+              <label class="field">Read Size <input id="raw-size" value="64"></label>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <label class="check"><input type="checkbox" id="raw-fw"> FW chunk size</label>
+              <button type="button" class="btn primary small" id="raw-read-btn">Read Block</button>
+            </div>
+            <label class="field" style="margin-bottom:8px">Write Hex Payload (for Engine B Write)
+              <textarea id="raw-write-hex" placeholder="00 01 02 03 ..."></textarea>
+            </label>
+            <div class="btn-row" style="margin-bottom:10px">
+              <label class="check"><input type="checkbox" id="raw-no-ack"> No ACK advance</label>
+              <button type="button" class="btn warn small" id="raw-write-btn">Write Block</button>
+            </div>
+            <pre id="raw-io-out" class="code">No raw transfer yet.</pre>
+          </div>
+
+          <div class="card">
+            <h2>§4 Short Command (Headerless 5-Byte Frame)</h2>
+            <p class="hint">Sends <code>[cmd][0xA5][byte][word_lo][word_hi]</code>. Requires confirmation on real hardware.</p>
+            <div class="form-grid">
+              <label class="field">Cmd <input id="sh-cmd" value="0x12"></label>
+              <label class="field">Byte Param <input id="sh-byte" value="0x00"></label>
+              <label class="field">Word Param <input id="sh-word" value="0x2211"></label>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <label class="check"><input type="checkbox" id="sh-no-reply"> No reply expected</label>
+              <button type="button" class="btn warn small" id="sh-send-btn">Send Short Cmd</button>
+            </div>
+            <pre id="sh-out" class="code">No short command sent yet.</pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Link Geometry &amp; Timing (<code>port/config.py</code>)</span>
+            <button type="button" class="btn primary small" id="cfg-save-btn">Apply Config</button>
+          </h2>
+          <div class="form-grid" id="cfg-fields">
+            <label class="field">VID (hex/dec) <input data-cfg="vid" placeholder="0x231d"></label>
+            <label class="field">PID (hex/dec) <input data-cfg="pid" placeholder="0x0200"></label>
+            <label class="field">HID Path <input data-cfg="path" placeholder="auto"></label>
+            <label class="field">ReportID <input data-cfg="report_id"></label>
+            <label class="field">Input_ID <input data-cfg="input_id"></label>
+            <label class="field">FeatureReportLen <input data-cfg="report_size"></label>
+            <label class="field">FW ReportLen <input data-cfg="fw_report_size"></label>
+            <label class="field">Report ID Mode
+              <select data-cfg="report_id_mode">
+                <option value="prepend">prepend</option>
+                <option value="inline">inline</option>
+              </select>
+            </label>
+            <label class="field">HDR Offset <input data-cfg="header_offset"></label>
+            <label class="field">Reply HDR Offset <input data-cfg="reply_header_offset"></label>
+            <label class="field">Write HDR Offset <input data-cfg="long_write_header_offset"></label>
+            <label class="field">Reply CRC Scope
+              <select data-cfg="reply_crc_scope">
+                <option value="payload">payload</option>
+                <option value="cumulative">cumulative</option>
+              </select>
+            </label>
+            <label class="field">Poll ms <input data-cfg="poll_ms"></label>
+            <label class="field">First Reply Polls <input data-cfg="first_reply_polls"></label>
+            <label class="field">Reply Timeout ms <input data-cfg="reply_timeout_ms"></label>
+            <label class="field">Write Retries <input data-cfg="write_retries"></label>
+            <label class="field">Read_Delay1 ms <input data-cfg="read_delay1_ms"></label>
+            <label class="field">Read_Delay2 ms <input data-cfg="inter_chunk_delay_ms"></label>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <label class="check"><input type="checkbox" data-cfg-bool="advance_addr_per_chunk"> Advance HDR+4 per chunk</label>
+            <label class="check"><input type="checkbox" data-cfg-bool="verify_reply_crc"> Verify reply CRC-16</label>
+          </div>
+          <h3>Resolved §10.1 INI Snapshot</h3>
+          <pre id="cfg-ini-out" class="code"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h1 id="confirm-title">Confirm Hardware Operation</h1>
+    <p id="confirm-message">This operation modifies state on real HID hardware.</p>
+    <form method="dialog">
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn danger">Confirm Hardware Write</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const urlParams = new URLSearchParams(location.search);
+      const API_BASE = (urlParams.get("api") || "/api").replace(/\/+$/, "");
+      const themeParam = urlParams.get("theme");
+      if (themeParam === "dark" || themeParam === "light") {
+        document.documentElement.style.colorScheme = themeParam;
+      }
+      if (urlParams.get("embed") === "1") {
+        document.body.classList.add("embedded");
+      }
+      let appState = null;
+      let currentAnalysis = null;
+      let activeKindFilter = "all";
+      let pendingDiffFileB64 = null;
+      let pendingRestoreFileB64 = null;
+
+      function setStatus(text, level = "", tapFile = null) {
+        const toast = $("status-toast");
+        toast.className = "status-toast" + (level ? " " + level : "");
+        $("status-text").textContent = text;
+        $("tap-note").textContent = tapFile ? `tapped -> ${tapFile}` : "";
+      }
+
+      async function api(url, opts = {}) {
+        const target = url.replace(/^\/api(?=\/|$)/, API_BASE);
+        const res = await fetch(target, {
+          headers: opts.body ? { "Content-Type": "application/json" } : {},
+          ...opts,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const err = new Error(data.message || `HTTP ${res.status}`);
+          err.status = res.status;
+          err.code = data.error;
+          throw err;
+        }
+        return data;
+      }
+
+      function confirmHardwareWrite(message) {
+        const dialog = $("confirm-dialog");
+        $("confirm-message").textContent = message;
+        return new Promise((resolve) => {
+          const onClose = () => {
+            const val = dialog.returnValue;
+            dialog.returnValue = "";
+            resolve(val === "confirm");
+          };
+          dialog.addEventListener("close", onClose, { once: true });
+          dialog.showModal();
+        });
+      }
+
+      async function postWithHardwareConfirm(url, payload, actionDesc) {
+        const tap = $("global-tap").value.trim();
+        if (tap) payload.tap = tap;
+        try {
+          return await api(url, { method: "POST", body: JSON.stringify(payload) });
+        } catch (err) {
+          if (err.status === 409 && err.code === "confirmation_required") {
+            const ok = await confirmHardwareWrite(
+              `${err.message} Proceed with ${actionDesc}?`
+            );
+            if (!ok) {
+              setStatus(`Cancelled ${actionDesc}.`, "warn");
+              return null;
+            }
+            payload.confirm_write = true;
+            return await api(url, { method: "POST", body: JSON.stringify(payload) });
+          }
+          throw err;
+        }
+      }
+
+      function getTap() {
+        const t = $("global-tap").value.trim();
+        return t ? t : null;
+      }
+
+      // Tabs with keyboard arrow navigation
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+      function selectTab(tab, focusIt = false) {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute("aria-selected", on ? "true" : "false");
+          t.tabIndex = on ? 0 : -1;
+        }
+        for (const p of panels) {
+          p.hidden = p.getAttribute("aria-labelledby") !== tab.id;
+        }
+        if (focusIt) tab.focus();
+      }
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener("click", () => selectTab(tab));
+        tab.addEventListener("keydown", (e) => {
+          let next = null;
+          if (e.key === "ArrowRight") next = tabs[(idx + 1) % tabs.length];
+          else if (e.key === "ArrowLeft") next = tabs[(idx - 1 + tabs.length) % tabs.length];
+          else if (e.key === "Home") next = tabs[0];
+          else if (e.key === "End") next = tabs[tabs.length - 1];
+          if (next) {
+            e.preventDefault();
+            selectTab(next, true);
+          }
+        });
+      });
+
+      function renderState(s) {
+        appState = s;
+        const pill = $("mode-pill");
+        pill.textContent = s.mode.toUpperCase();
+        pill.className = "pill " + s.mode;
+        $("global-mode").value = s.mode;
+        $("global-ng").checked = Boolean(s.ng);
+        $("replay-picker-wrap").hidden = s.mode !== "replay";
+
+        const cfg = s.cfg;
+        if (s.mode === "mock") {
+          $("target-badge").textContent = "target: MockLink (4 KiB)";
+        } else if (s.mode === "replay") {
+          $("target-badge").textContent = `target: ${s.replay_file || "none"}`;
+        } else {
+          const vid = cfg.vid != null ? "0x" + cfg.vid.toString(16).padStart(4, "0") : "unset";
+          const pid = cfg.pid != null ? "0x" + cfg.pid.toString(16).padStart(4, "0") : "unset";
+          $("target-badge").textContent = cfg.path ? `target: ${cfg.path}` : `target: ${vid}:${pid}`;
+        }
+
+        $("mock-partial-ack").checked = Boolean(s.mock.partial_ack);
+        $("mock-stats").textContent =
+          `mem: ${s.mock.mem_size}B | reqs: ${s.mock.requests_count}`;
+
+        // Sync Raw & Config form
+        document.querySelectorAll("[data-cfg]").forEach((el) => {
+          const key = el.getAttribute("data-cfg");
+          const val = cfg[key];
+          if ((key === "vid" || key === "pid") && typeof val === "number") {
+            el.value = "0x" + val.toString(16).padStart(4, "0");
+          } else {
+            el.value = val == null ? "" : String(val);
+          }
+        });
+        document.querySelectorAll("[data-cfg-bool]").forEach((el) => {
+          el.checked = Boolean(cfg[el.getAttribute("data-cfg-bool")]);
+        });
+        $("cfg-ini-out").textContent = s.ini_lines.join("\n");
+      }
+
+      async function refreshState() {
+        const s = await api("/api/state");
+        renderState(s);
+        await Promise.all([refreshBackups(), refreshCaptures(), refreshMaskPreview()]);
+      }
+
+      // Global bar events
+      $("global-mode").addEventListener("change", async (e) => {
+        try {
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ mode: e.target.value }),
+          });
+          renderState(s);
+          setStatus(`Mode switched to ${s.mode}.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("global-ng").addEventListener("change", async (e) => {
+        try {
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ ng: e.target.checked }),
+          });
+          renderState(s);
+          await refreshMaskPreview();
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("global-replay-file").addEventListener("change", async (e) => {
+        try {
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ replay_file: e.target.value || null }),
+          });
+          renderState(s);
+          setStatus(`Replay source set to ${s.replay_file || "none"}.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("refresh-all-btn").addEventListener("click", () => {
+        refreshState().then(() => setStatus("Refreshed.", "ok"))
+          .catch((e) => setStatus(e.message, "err"));
+      });
+
+      // Devices tab
+      $("scan-btn").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/scan");
+          $("scan-hint").textContent = res.hint;
+          const tbody = $("devices-tbody");
+          tbody.textContent = "";
+          if (!res.devices.length) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 6;
+            td.textContent = res.hidapi_available
+              ? "No HID devices enumerated."
+              : "hidapi not installed (Mock & Replay remain available).";
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            setStatus("Scan finished (0 HID devices).", "warn");
+            return;
+          }
+          for (const d of res.devices) {
+            const tr = document.createElement("tr");
+            const addTd = (label, text, cls = "") => {
+              const td = document.createElement("td");
+              td.setAttribute("data-label", label);
+              if (cls) td.className = cls;
+              td.textContent = text;
+              tr.appendChild(td);
+              return td;
+            };
+            const vidTd = addTd("VID", d.vendor_hex + (d.is_vkb ? " (VKB)" : ""), "mono");
+            if (d.is_vkb) vidTd.style.color = "var(--ok)";
+            addTd("PID", d.product_hex, "mono");
+            addTd("Product", d.product_string || d.manufacturer_string || "(unnamed)");
+            addTd("IF / Usage", `if=${d.interface_number ?? "-"} up=${d.usage_page ?? "-"}`, "mono");
+            addTd("Path", d.path, "mono");
+            const actTd = document.createElement("td");
+            actTd.setAttribute("data-label", "Action");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn small primary";
+            btn.textContent = "Use Device";
+            btn.addEventListener("click", async () => {
+              try {
+                const s = await api("/api/config", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    mode: "hardware",
+                    vid: d.vendor_id,
+                    pid: d.product_id,
+                    path: d.path,
+                  }),
+                });
+                renderState(s);
+                setStatus(`Selected ${d.vendor_hex}:${d.product_hex} in hardware mode.`, "ok");
+              } catch (err) {
+                setStatus(err.message, "err");
+              }
+            });
+            actTd.appendChild(btn);
+            tr.appendChild(actTd);
+            tbody.appendChild(tr);
+          }
+          setStatus(`Found ${res.devices.length} HID device(s).`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("mock-partial-ack").addEventListener("change", async (e) => {
+        try {
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ mock_partial_ack: e.target.checked }),
+          });
+          renderState(s);
+          setStatus(`Mock partial ACK = ${e.target.checked}.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("mock-reset-btn").addEventListener("click", async () => {
+        try {
+          const s = await api("/api/mock/reset", { method: "POST", body: "{}" });
+          renderState(s);
+          setStatus("Mock memory reset to ramp(4096).", "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      // Backups / Diff / Restore
+      async function refreshBackups() {
+        const res = await api("/api/backups");
+        const tbody = $("backups-tbody");
+        tbody.textContent = "";
+        const selDiff = $("df-backup");
+        const selRes = $("rs-backup");
+        const prevDiff = selDiff.value;
+        const prevRes = selRes.value;
+        selDiff.textContent = "";
+        selRes.textContent = "";
+
+        if (!res.backups.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.textContent = "No saved backups in backups/ yet.";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const b of res.backups) {
+          for (const sel of [selDiff, selRes]) {
+            const opt = document.createElement("option");
+            opt.value = b.name;
+            opt.textContent = b.name;
+            sel.appendChild(opt);
+          }
+          const tr = document.createElement("tr");
+          const mk = (lbl, txt, cls = "") => {
+            const td = document.createElement("td");
+            td.setAttribute("data-label", lbl);
+            if (cls) td.className = cls;
+            td.textContent = txt;
+            tr.appendChild(td);
+          };
+          mk("File", b.name, "mono");
+          mk("Addr", b.manifest ? `0x${Number(b.manifest.addr).toString(16).padStart(4, "0")}` : "-", "mono");
+          mk("Size", `${b.size} B`, "mono");
+          mk("SHA-256", b.manifest?.sha256 ? b.manifest.sha256.slice(0, 12) + "…" : "-", "mono");
+
+          const act = document.createElement("td");
+          act.setAttribute("data-label", "Actions");
+          const row = document.createElement("div");
+          row.className = "btn-row";
+
+          const bDiff = document.createElement("button");
+          bDiff.type = "button";
+          bDiff.className = "btn small";
+          bDiff.textContent = "Diff";
+          bDiff.addEventListener("click", () => {
+            selDiff.value = b.name;
+            if (b.manifest) {
+              $("df-cmd").value = `0x${Number(b.manifest.cmd).toString(16).padStart(2, "0")}`;
+              $("df-addr").value = `0x${Number(b.manifest.addr).toString(16).padStart(4, "0")}`;
+            }
+          });
+
+          const bRes = document.createElement("button");
+          bRes.type = "button";
+          bRes.className = "btn small";
+          bRes.textContent = "Stage Restore";
+          bRes.addEventListener("click", () => {
+            selRes.value = b.name;
+            if (b.manifest) {
+              $("rs-cmd").value = `0x${Number(b.manifest.cmd).toString(16).padStart(2, "0")}`;
+              $("rs-addr").value = "";
+            }
+          });
+
+          const bHex = document.createElement("button");
+          bHex.type = "button";
+          bHex.className = "btn small";
+          bHex.textContent = "Hex";
+          bHex.addEventListener("click", async () => {
+            try {
+              const info = await api(`/api/backups/${encodeURIComponent(b.name)}?format=hex`);
+              $("bk-out").textContent = `${info.name} (${info.size} B)\n${info.hexdump}`;
+            } catch (err) {
+              setStatus(err.message, "err");
+            }
+          });
+
+          const dl = document.createElement("a");
+          dl.className = "btn small";
+          dl.href = `${API_BASE}/backups/${encodeURIComponent(b.name)}`;
+          dl.textContent = "Download";
+
+          row.append(bDiff, bRes, bHex, dl);
+          act.appendChild(row);
+          tr.appendChild(act);
+          tbody.appendChild(tr);
+        }
+        if (prevDiff) selDiff.value = prevDiff;
+        if (prevRes) selRes.value = prevRes;
+      }
+
+      $("bk-run-btn").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/backup", {
+            method: "POST",
+            body: JSON.stringify({
+              cmd: $("bk-cmd").value,
+              addr: $("bk-addr").value,
+              size: $("bk-size").value,
+              name: $("bk-name").value,
+              fw: $("bk-fw").checked,
+              tap: getTap(),
+            }),
+          });
+          $("bk-out").textContent =
+            `Saved ${res.name} (${res.manifest.size} B, chunk_ceiling=${res.chunk_ceiling})\n` +
+            `sha256: ${res.manifest.sha256}\ncrc32 : ${res.manifest.crc32} | reply CRC: ${res.crc_ok}\n\n` +
+            res.hexdump;
+          await refreshBackups();
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Backed up ${res.manifest.size} B to ${res.name}.`, "ok", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      function readFileB64(inputEl, setter) {
+        const f = inputEl.files[0];
+        if (!f) { setter(null); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const bytes = new Uint8Array(reader.result);
+          let bin = "";
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          setter(btoa(bin));
+        };
+        reader.readAsArrayBuffer(f);
+      }
+      $("df-file").addEventListener("change", (e) => readFileB64(e.target, (v) => { pendingDiffFileB64 = v; }));
+      $("rs-file").addEventListener("change", (e) => readFileB64(e.target, (v) => { pendingRestoreFileB64 = v; }));
+
+      $("df-run-btn").addEventListener("click", async () => {
+        try {
+          const body = {
+            cmd: $("df-cmd").value,
+            addr: $("df-addr").value,
+            size: $("df-size").value || "0",
+            tap: getTap(),
+          };
+          if (pendingDiffFileB64) {
+            body.data_b64 = pendingDiffFileB64;
+            body.name = $("df-file").files[0]?.name || "upload.bin";
+          } else {
+            body.name = $("df-backup").value;
+          }
+          const res = await api("/api/diff", { method: "POST", body: JSON.stringify(body) });
+          const lines = [];
+          if (res.identical) {
+            lines.push(`IDENTICAL over ${res.file_len} byte(s) at 0x${res.addr.toString(16).padStart(4, "0")}`);
+          } else {
+            lines.push(
+              `DIFFERENT vs ${res.source}: ${res.differing_count} differing byte(s), ` +
+              `first at ${res.first_diff_offset != null ? "+0x" + res.first_diff_offset.toString(16).padStart(4, "0") : "length mismatch"} ` +
+              `(device=${res.device_len} B, file=${res.file_len} B)`
+            );
+            for (const d of res.diffs) {
+              lines.push(`  ${d.offset_hex}: device=${d.device_byte} file=${d.file_byte}`);
+            }
+          }
+          lines.push("", "--- device ---", res.device_hexdump, "", "--- file ---", res.file_hexdump);
+          $("df-out").textContent = lines.join("\n");
+          setStatus(res.identical ? "Diff: identical." : "Diff: differences found.", res.identical ? "ok" : "warn", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("rs-run-btn").addEventListener("click", async () => {
+        try {
+          const body = {
+            cmd: $("rs-cmd").value,
+            no_ack: $("rs-no-ack").checked,
+          };
+          const addr = $("rs-addr").value.trim();
+          if (addr) body.addr = addr;
+          if (pendingRestoreFileB64) {
+            body.data_b64 = pendingRestoreFileB64;
+          } else {
+            body.name = $("rs-backup").value;
+          }
+          const res = await postWithHardwareConfirm("/api/restore", body, "Engine B restore");
+          if (!res) return;
+          $("rs-out").textContent =
+            `Restored ${res.sent} of ${res.total} byte(s) at 0x${res.addr.toString(16).padStart(4, "0")}\n` +
+            `sha256: ${res.sha256}\ncrc32 : ${res.crc32}` +
+            (res.manifest_mismatch ? "\nNOTE: payload sha256 differed from manifest" : "");
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Restored ${res.sent}/${res.total} bytes.`, "ok", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      // Section Masks
+      async function refreshMaskPreview() {
+        const cal = $("mk-cal").value === "1";
+        const ng = $("global-ng").checked;
+        const hexText = $("mk-hex").value.trim();
+        const cmdText = $("mk-cmd").value.trim();
+        const payload = {
+          ng,
+          calibration: cal,
+          mask: hexText || "none",
+          partial_write: !cal && $("mk-gate-pw").checked,
+          partial_calibration: cal && $("mk-gate-pw").checked,
+          force_keys: $("mk-gate-fk").checked,
+          partial_cmd: cmdText || null,
+        };
+        const res = await api("/api/mask/preview", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        $("mask-ini-pill").textContent = res.ini_literal;
+
+        const container = $("mask-panels");
+        container.textContent = "";
+        const groups = {};
+        for (const sec of res.sections) {
+          (groups[sec.panel] = groups[sec.panel] || []).push(sec);
+        }
+        const titles = {
+          profile: "Profile Panel (bits 0–7, 0xf086e3)",
+          global: "Global Panel (bits 8–15, 0xf086e4 NG only)",
+          calibration: "Calibration Mask (bits 0–7, TFORM18)",
+        };
+        for (const [panelName, items] of Object.entries(groups)) {
+          const box = document.createElement("div");
+          box.className = "mask-group";
+          const h4 = document.createElement("h4");
+          h4.textContent = titles[panelName] || panelName;
+          box.appendChild(h4);
+          const list = document.createElement("div");
+          list.className = "mask-list";
+          for (const item of items) {
+            const lbl = document.createElement("label");
+            lbl.className = "mask-item";
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = item.checked;
+            cb.addEventListener("change", () => {
+              let m = res.raw_mask == null ? 0 : res.raw_mask;
+              if (cb.checked) m |= (1 << item.bit);
+              else m &= ~(1 << item.bit);
+              $("mk-hex").value = m.toString(16).toUpperCase().padStart(res.width / 4, "0");
+              refreshMaskPreview().catch((e) => setStatus(e.message, "err"));
+            });
+            const code = document.createElement("code");
+            code.textContent = `b${String(item.bit).padStart(2, "0")}`;
+            const span = document.createElement("span");
+            span.textContent = item.label;
+            lbl.append(cb, code, span);
+            list.appendChild(lbl);
+          }
+          box.appendChild(list);
+          container.appendChild(box);
+        }
+
+        const dr = res.dry_run;
+        const out = [`${res.ini_literal} (${res.width}-bit, gate=${res.gate_open ? "OPEN" : "closed"})`];
+        if (!dr.frame_hex) {
+          out.push(`Nothing to send: ${dr.reason}`);
+        } else {
+          out.push(`form: ${dr.form} | status: ${dr.reason}`);
+          out.push(`frame: ${dr.frame_hex}`);
+          for (const b of dr.bytes_breakdown) {
+            out.push(`  [${b.index}] ${b.hex}  ${b.note}`);
+          }
+        }
+        $("mk-preview-out").textContent = out.join("\n");
+      }
+
+      ["mk-hex", "mk-cmd", "mk-cal", "mk-gate-pw", "mk-gate-fk"].forEach((id) => {
+        $(id).addEventListener("change", () => refreshMaskPreview().catch((e) => setStatus(e.message, "err")));
+      });
+      $("mk-all-btn").addEventListener("click", () => {
+        const ng = $("global-ng").checked && $("mk-cal").value !== "1";
+        $("mk-hex").value = ng ? "FFFF" : "FF";
+        refreshMaskPreview().catch((e) => setStatus(e.message, "err"));
+      });
+      $("mk-none-btn").addEventListener("click", () => {
+        const ng = $("global-ng").checked && $("mk-cal").value !== "1";
+        $("mk-hex").value = ng ? "0000" : "00";
+        refreshMaskPreview().catch((e) => setStatus(e.message, "err"));
+      });
+      $("mk-invert-btn").addEventListener("click", () => {
+        const ng = $("global-ng").checked && $("mk-cal").value !== "1";
+        const width = ng ? 16 : 8;
+        const cur = parseInt($("mk-hex").value.trim() || "0", 16) || 0;
+        const inv = (~cur) & ((1 << width) - 1);
+        $("mk-hex").value = inv.toString(16).toUpperCase().padStart(width / 4, "0");
+        refreshMaskPreview().catch((e) => setStatus(e.message, "err"));
+      });
+      $("mk-send-btn").addEventListener("click", async () => {
+        try {
+          const cal = $("mk-cal").value === "1";
+          const ng = $("global-ng").checked;
+          const body = {
+            ng,
+            calibration: cal,
+            mask: $("mk-hex").value.trim() || "none",
+            partial_write: !cal && $("mk-gate-pw").checked,
+            partial_calibration: cal && $("mk-gate-pw").checked,
+            force_keys: $("mk-gate-fk").checked,
+            partial_cmd: $("mk-cmd").value.trim() || null,
+            tolerate_fault: $("mk-tolerate").checked,
+          };
+          const res = await postWithHardwareConfirm("/api/partial/send", body, "§10.2 partial mask send");
+          if (!res) return;
+          setStatus(`Partial outcome: ${res.status} (${res.description})`, res.ok ? "ok" : "warn", res.tap_file);
+          if (res.tap_file) await refreshCaptures();
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      // Capture & §6 Analyser
+      async function refreshCaptures() {
+        const res = await api("/api/captures");
+        const sel = $("cap-select");
+        const gsel = $("global-replay-file");
+        const prev = sel.value;
+        const prevG = gsel.value;
+        sel.textContent = "";
+        gsel.textContent = "";
+        for (const c of res.captures) {
+          for (const target of [sel, gsel]) {
+            const opt = document.createElement("option");
+            opt.value = c.name;
+            opt.textContent = `${c.name} (${c.size} B)`;
+            target.appendChild(opt);
+          }
+        }
+        if (prev) sel.value = prev;
+        if (prevG) gsel.value = prevG;
+        if (!gsel.value && appState?.replay_file) {
+          const opt = document.createElement("option");
+          opt.value = appState.replay_file;
+          opt.textContent = appState.replay_file;
+          gsel.appendChild(opt);
+          gsel.value = appState.replay_file;
+        }
+      }
+
+      function renderAnalysis(data) {
+        currentAnalysis = data;
+        activeKindFilter = "all";
+        const f = data.findings;
+        const grid = $("cap-findings-grid");
+        grid.textContent = "";
+        const addBox = (title, lines) => {
+          const box = document.createElement("div");
+          box.className = "finding-box";
+          const h4 = document.createElement("h4");
+          h4.textContent = title;
+          box.appendChild(h4);
+          for (const line of lines) {
+            const p = document.createElement("div");
+            p.textContent = line;
+            box.appendChild(p);
+          }
+          grid.appendChild(box);
+        };
+        addBox("§6 #1 Report ID / Offsets", [
+          `tx byte0: ${JSON.stringify(f.tx_byte0)}`,
+          `reply offsets: ${JSON.stringify(f.reply_offsets)}`,
+        ]);
+        addBox("§6 #2 Cmd Decoration", [
+          `tx cmd_raw: ${JSON.stringify(f.request_cmd_raw)}`,
+          `rx cmd_raw: ${JSON.stringify(f.reply_cmd_raw)}`,
+        ]);
+        addBox("§6 #3/#4/#5 Commands & Addr", [
+          `block cmds: ${Object.keys(f.commands).map((c) => "0x" + Number(c).toString(16)).join(", ") || "none"}`,
+          `short cmds: ${Object.keys(f.shorts).map((c) => "0x" + Number(c).toString(16)).join(", ") || "none"}`,
+          `addr runs: ${f.addr_runs.length}`,
+        ]);
+        addBox("§5 CRC & §10.2 ACKs & Timing", [
+          `CRC: ${JSON.stringify(f.crc)}`,
+          `Partial ACKs: ${JSON.stringify(f.partial_acks)}`,
+          `First reply: ${f.first_reply_s != null ? (f.first_reply_s * 1000).toFixed(1) + " ms" : "none"} (${f.empty_polls_before_first_reply} empty)`,
+        ]);
+
+        const txLines = data.transactions.slice(0, 12).map(
+          (t) => `  tx #${t.index} @ ${(t.t * 1000).toFixed(1)}ms rc=${t.rc} -> ${t.reply_count} rep(s)`
+        );
+        $("cap-summary").textContent =
+          data.summary_lines.join("\n") +
+          (txLines.length ? "\n\ntransactions:\n" + txLines.join("\n") : "");
+
+        renderFrameFilters();
+        renderFrameTable();
+      }
+
+      function renderFrameFilters() {
+        const wrap = $("cap-filters");
+        wrap.textContent = "";
+        if (!currentAnalysis) return;
+        const kinds = ["all", ...Object.keys(currentAnalysis.findings.kinds).sort()];
+        for (const k of kinds) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip" + (activeKindFilter === k ? " active" : "");
+          const count = k === "all"
+            ? currentAnalysis.frames.length
+            : currentAnalysis.findings.kinds[k];
+          btn.textContent = `${k} (${count})`;
+          btn.addEventListener("click", () => {
+            activeKindFilter = k;
+            renderFrameFilters();
+            renderFrameTable();
+          });
+          wrap.appendChild(btn);
+        }
+      }
+
+      function renderFrameTable() {
+        const tbody = $("cap-frames-tbody");
+        tbody.textContent = "";
+        if (!currentAnalysis) return;
+        const rows = currentAnalysis.frames.filter(
+          (fr) => activeKindFilter === "all" || fr.kind === activeKindFilter
+        );
+        if (!rows.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.textContent = "No frames match filter.";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const fr of rows) {
+          const tr = document.createElement("tr");
+          const detail = Object.entries(fr)
+            .filter(([k]) => !["i", "t", "dir", "kind"].includes(k))
+            .map(([k, v]) => `${k}=${v}`)
+            .join(" ");
+          const mk = (lbl, txt, cls = "") => {
+            const td = document.createElement("td");
+            td.setAttribute("data-label", lbl);
+            if (cls) td.className = cls;
+            td.textContent = txt;
+            tr.appendChild(td);
+          };
+          mk("#", String(fr.i), "mono");
+          mk("t (ms)", (fr.t * 1000).toFixed(2), "mono");
+          mk("Dir", fr.dir, "mono");
+          mk("Kind", fr.kind, "mono");
+          mk("Details", detail, "mono");
+          tbody.appendChild(tr);
+        }
+      }
+
+      $("cap-analyse-btn").addEventListener("click", async () => {
+        try {
+          const name = $("cap-select").value;
+          if (!name) return;
+          const res = await api("/api/captures/analyse", {
+            method: "POST",
+            body: JSON.stringify({ name }),
+          });
+          renderAnalysis(res);
+          setStatus(`Analysed ${name}.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("cap-use-replay-btn").addEventListener("click", async () => {
+        try {
+          const name = $("cap-select").value;
+          if (!name) return;
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ mode: "replay", replay_file: name }),
+          });
+          renderState(s);
+          setStatus(`Switched to Replay mode using ${name}.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("imp-file").addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = async () => {
+          try {
+            const name = $("imp-name").value.trim() || f.name;
+            const res = await api("/api/captures/import", {
+              method: "POST",
+              body: JSON.stringify({ name, jsonl: r.result }),
+            });
+            await refreshCaptures();
+            $("cap-select").value = res.name;
+            renderAnalysis(res);
+            setStatus(`Imported & analysed ${res.name}.`, "ok");
+          } catch (err) {
+            setStatus(err.message, "err");
+          }
+        };
+        r.readAsText(f);
+      });
+
+      $("imp-frames-btn").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/captures/import", {
+            method: "POST",
+            body: JSON.stringify({
+              name: $("imp-name").value.trim() || "imported.jsonl",
+              frames_text: $("imp-frames").value,
+            }),
+          });
+          await refreshCaptures();
+          $("cap-select").value = res.name;
+          renderAnalysis(res);
+          setStatus(`Imported ${res.name} and ran §6 analysis.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("mon-run-btn").addEventListener("click", async () => {
+        try {
+          const cmd = $("mon-cmd").value.trim();
+          const body = {
+            cmd: cmd || null,
+            byte: $("mon-byte").value,
+            word: $("mon-word").value,
+            polls: $("mon-polls").value,
+            interval_ms: $("mon-interval").value,
+            max_ms: $("mon-max").value,
+            no_drain: $("mon-no-drain").checked,
+          };
+          let res;
+          if (cmd) {
+            res = await postWithHardwareConfirm("/api/monitor", body, `monitor probe (${cmd})`);
+            if (!res) return;
+          } else {
+            const tap = getTap();
+            if (tap) body.tap = tap;
+            res = await api("/api/monitor", { method: "POST", body: JSON.stringify(body) });
+          }
+          const lines = [`probe=${res.probe_hex || "none"} | received=${res.count}`];
+          for (const r of res.reports) {
+            lines.push(`  [${r.index}] ${r.length}B ${r.kind} ${r.detail} | ${r.hex}`);
+          }
+          $("mon-out").textContent = lines.join("\n");
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Monitor collected ${res.count} report(s).`, "ok", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      // Raw & Config tab
+      $("raw-read-btn").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/read", {
+            method: "POST",
+            body: JSON.stringify({
+              cmd: $("raw-cmd").value,
+              addr: $("raw-addr").value,
+              size: $("raw-size").value,
+              fw: $("raw-fw").checked,
+              tap: getTap(),
+            }),
+          });
+          $("raw-io-out").textContent =
+            `read ${res.size}/${res.requested} B (ceiling=${res.chunk_ceiling}, crc_ok=${res.crc_ok})\n` +
+            `last reply: cmd_raw=0x${res.header.cmd_raw.toString(16)} size=${res.header.size} addr=0x${res.header.addr.toString(16)}\n\n` +
+            res.hexdump;
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Read ${res.size} bytes.`, "ok", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("raw-write-btn").addEventListener("click", async () => {
+        try {
+          const hex = $("raw-write-hex").value.replace(/[^0-9a-fA-F]/g, "");
+          if (!hex || hex.length % 2 !== 0) {
+            setStatus("Enter an even number of hex characters for write payload.", "err");
+            return;
+          }
+          const bytes = new Uint8Array(hex.length / 2);
+          for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+          }
+          let bin = "";
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          const res = await postWithHardwareConfirm("/api/write", {
+            cmd: $("raw-cmd").value,
+            addr: $("raw-addr").value,
+            no_ack: $("raw-no-ack").checked,
+            data_b64: btoa(bin),
+          }, `Engine B write (${bytes.length} B)`);
+          if (!res) return;
+          $("raw-io-out").textContent =
+            `wrote ${res.sent} of ${res.total} byte(s) at 0x${res.addr.toString(16).padStart(4, "0")}`;
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Wrote ${res.sent}/${res.total} bytes.`, "ok", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("sh-send-btn").addEventListener("click", async () => {
+        try {
+          const res = await postWithHardwareConfirm("/api/short", {
+            cmd: $("sh-cmd").value,
+            byte: $("sh-byte").value,
+            word: $("sh-word").value,
+            no_reply: $("sh-no-reply").checked,
+          }, `§4 short command ${$("sh-cmd").value}`);
+          if (!res) return;
+          $("sh-out").textContent = res.no_reply
+            ? "Sent (no reply requested)."
+            : `reply_ok=${res.reply_ok} marker=${res.reply_marker != null ? "0x" + res.reply_marker.toString(16) : "none"}\n${res.hexdump}`;
+          if (res.tap_file) await refreshCaptures();
+          setStatus(`Short command complete (reply_ok=${res.reply_ok}).`, res.reply_ok ? "ok" : "warn", res.tap_file);
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("cfg-save-btn").addEventListener("click", async () => {
+        try {
+          const cfg = {};
+          document.querySelectorAll("[data-cfg]").forEach((el) => {
+            const k = el.getAttribute("data-cfg");
+            const v = el.value.trim();
+            if (k === "vid" || k === "pid") cfg[k] = v || null;
+            else if (k === "path") cfg[k] = v || null;
+            else cfg[k] = v;
+          });
+          document.querySelectorAll("[data-cfg-bool]").forEach((el) => {
+            cfg[el.getAttribute("data-cfg-bool")] = el.checked;
+          });
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ cfg }),
+          });
+          renderState(s);
+          await refreshMaskPreview();
+          setStatus("Config updated.", "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      refreshState().catch((err) => setStatus(err.message, "err"));
+    })();
+  </script>
+</body>
+</html>

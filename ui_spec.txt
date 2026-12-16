@@ -1,0 +1,305 @@
+=== FORMS ===
+TACMAGNFORM.dfm.txt          root=TacMagnForm        components=9
+TFORM10.dfm.txt              root=TForm10            components=30
+TFORM11.dfm.txt              root=TForm11            components=22
+TFORM12.dfm.txt              root=TForm12            components=49
+TFORM13.dfm.txt              root=TForm13            components=64
+TFORM15.dfm.txt              root=TForm15            components=10
+TFORM16.dfm.txt              root=TForm16            components=11
+TFORM17.dfm.txt              root=TForm17            components=23
+TFORM18.dfm.txt              root=TForm18            components=14
+TFORM19.dfm.txt              root=TForm19            components=8
+TFORM20.dfm.txt              root=TForm20            components=16
+TFORM23.dfm.txt              root=TForm23            components=1
+TFORM25.dfm.txt              root=TForm25            components=23
+TFORM26.dfm.txt              root=TForm26            components=9
+TFORM27.dfm.txt              root=TForm27            components=17
+TFORM28.dfm.txt              root=TForm28            components=14
+TFORM29.dfm.txt              root=TForm29            components=61
+TFORM30.dfm.txt              root=TForm30            components=3
+TFORM31.dfm.txt              root=TForm31            components=11
+TFORM32.dfm.txt              root=TForm32            components=1
+TFORM33.dfm.txt              root=TForm33            components=24
+TFORM34.dfm.txt              root=TForm34            components=8
+TFORM35.dfm.txt              root=TForm35            components=3
+TFORM36.dfm.txt              root=TForm36            components=108
+TFORM37.dfm.txt              root=TForm37            components=8
+TFORM37A.dfm.txt             root=TForm37A           components=31
+TFORM38.dfm.txt              root=TForm38            components=9
+TFORM39.dfm.txt              root=TForm39            components=8
+TFORM4.dfm.txt               root=TForm4             components=16
+TFORM40.dfm.txt              root=TForm40            components=10
+TFORM41.dfm.txt              root=TForm41            components=8
+TFORM42.dfm.txt              root=TForm42            components=8
+TFORM43.dfm.txt              root=TForm43            components=5
+TFORM44.dfm.txt              root=TForm44            components=8
+TFORM45.dfm.txt              root=TForm45            components=6
+TFORM46.dfm.txt              root=TForm46            components=2
+TFORM47.dfm.txt              root=TForm47            components=9
+TFORM48.dfm.txt              root=TForm48            components=7
+TFORM5.dfm.txt               root=TForm5             components=12
+TFORM6.dfm.txt               root=TForm6             components=11
+TFORM7.dfm.txt               root=TForm7             components=2
+TFORM8.dfm.txt               root=TForm8             components=3
+TFORM9.dfm.txt               root=TForm9             components=9
+TFORMX.dfm.txt               root=TFormX             components=1
+TFRAME14.dfm.txt             root=TFrame14           components=1
+TFRAMEHINT1.dfm.txt          root=TFrameHint1        components=4
+TFRXDIALOGFORM.dfm.txt       root=TfrxDialogForm     components=1
+TFRXFORMATEDITORFORM.dfm.txt root=TfrxFormatEditorForm components=12
+TFRXHIGHLIGHTEDITORFORM.dfm.txt root=TfrxHighlightEditorForm components=15
+TFRXHTMLEXPORTDIALOG.dfm.txt root=TfrxHTMLExportDialog components=20
+TFRXIMGEXPORTDIALOG.dfm.txt  root=TfrxIMGExportDialog components=18
+TFRXINHERITERRORFORM.dfm.txt root=TfrxInheritErrorForm components=8
+TFRXMEMOEDITORFORM.dfm.txt   root=TfrxMemoEditorForm components=12
+TFRXPAGESETTINGSFORM.dfm.txt root=TfrxPageSettingsForm components=32
+TFRXPASSWORDFORM.dfm.txt     root=TfrxPasswordForm   components=6
+TFRXPDFEXPORTDIALOG.dfm.txt  root=TfrxPDFExportDialog components=52
+TFRXPREVIEWFORM.dfm.txt      root=TfrxPreviewForm    components=36
+TFRXPRINTDIALOG.dfm.txt      root=TfrxPrintDialog    components=37
+TFRXPROGRESS.dfm.txt         root=TfrxProgress       components=5
+TFRXRICHEDITORFORM.dfm.txt   root=TfrxRichEditorForm components=32
+TFRXSEARCHDIALOG.dfm.txt     root=TfrxSearchDialog   components=13
+TFRXSYSMEMOEDITORFORM.dfm.txt root=TfrxSysMemoEditorForm components=24
+TINFOFORM.dfm.txt            root=TInfoForm          components=25
+TMAGNIFIEROWNER.dfm.txt      root=TMagnifierOwner    components=1
+TMAINFORM.dfm.txt            root=TMainForm          components=343
+TPATHDIALOGFORM.dfm.txt      root=TPathDialogForm    components=8
+TSCALCFORM.dfm.txt           root=TsCalcForm         components=37
+TSCOLORDIALOGFORM.dfm.txt    root=TsColorDialogForm  components=1
+TSPOPUPCALENDAR.dfm.txt      root=TsPopupCalendar    components=2
+
+=== ENUMERATIONS (combo box items) ===
+TFORM12.dfm.txt          Function         [('string', 'OFF'), ('string', 'NOT'), ('string', '2 AND'), ('string', '2 OR'), ('string', '2 XOR'), ('string', '3 AND'), ('string', '3 OR'), ('string', '3 XOR'), ('string', 'RS Trigger'), ('string', 
+TFORM12.dfm.txt          In2_Layer        [('string', 'Physical'), ('string', 'Virtual'), ('string', 'Logical'), ('string', 'P-Alt'), ('string', 'SHIFT'), ('string', 'sSHIFT'), ('string', 'Boolean'), ('string', 'LED Event')]
+TFORM12.dfm.txt          In3_Layer        [('string', 'Physical'), ('string', 'Virtual'), ('string', 'Logical'), ('string', 'P-Alt'), ('string', 'SHIFT'), ('string', 'sSHIFT'), ('string', 'Boolean'), ('string', 'LED Event')]
+TFORM12.dfm.txt          Out_Layer        [('string', 'Physical'), ('string', 'Virtual'), ('string', 'SHIFT'), ('string', 'SubSHIFT'), ('string', 'Free')]
+TFORM12.dfm.txt          Hyst             [('string', '0'), ('string', '0.1'), ('string', '0.2'), ('string', '0.5')]
+TFORM12.dfm.txt          OUT_Single       [('string', 'Single'), ('string', 'Multi')]
+TFORM12.dfm.txt          MC_MODE          [('string', 'Standard'), ('string', 'No Overload'), ('string', 'Auto Reverse')]
+TFORM12.dfm.txt          Pulse_MPL        [('string', 'x1'), ('string', 'x10'), ('string', 'x100'), ('string', 'x1000')]
+TFORM12.dfm.txt          Pulse_Mode       [('string', 'Pulse'), ('string', 'Delay ')]
+TFORM12.dfm.txt          GenFunction      [('string', 'Const'), ('string', 'Square'), ('string', 'Sine'), ('string', 'Triangle'), ('string', 'Saw+'), ('string', 'Saw -')]
+TFORM13.dfm.txt          cmb_MM           [('strings', []), ('ident', 'sPanel\tpnl_MOUSE\x04Left\x03#\x02\x03Top\x03\x05\x01\x05Width\x03ë\x01\x06Height\x02u\x0cMargins.Left\x02\x04\x0bMargins.Top\x02\x04\rMargi'), ('raw', 110), ('raw', 115),
+TFORM13.dfm.txt          cmb_SCROLL_Delay [('string', '100'), ('string', '200'), ('string', '300'), ('string', '400')]
+TFORM27.dfm.txt          Type             [('string', 'None'), ('string', 'GENERIC'), ('string', 'POT+3BUT'), ('string', 'ENC+3BUT'), ('string', 'SW8+3BUT'), ('string', 'BUTTON'), ('string', 'TOGGLE'), ('string', 'LED 7 Segment')]
+TFORM27.dfm.txt          LCD_Type         [('string', 'None'), ('string', '160x80'), ('string', '160x160')]
+TFORM27.dfm.txt          Mode             [('string', 'Text'), ('string', 'Image')]
+TFORM29.dfm.txt          ColorDepth       [('string', '16 bit'), ('string', '15 bit'), ('string', '12 bit'), ('string', ' 9 bit'), ('string', 'B/W')]
+TFORM29.dfm.txt          CHARSET_TYPE     [('string', 'ANSI_CHARSET'), ('string', 'ARABIC_CHARSET'), ('string', 'BALTIC_CHARSET'), ('string', 'CHINESEBIG5_CHARSET'), ('string', 'DEFAULT_CHARSET'), ('string', 'EASTEUROPE_CHARSET'), ('string', 
+TFORM31.dfm.txt          sComboBox1       [('string', 'NONE')]
+TFORM31.dfm.txt          cmbFLAPS         [('string', 'BUTTONS'), ('string', 'AXIS')]
+TFORM31.dfm.txt          sComboBox2       [('string', 'NONE')]
+TFORM31.dfm.txt          cmbGEAR          [('string', 'BUTTONS'), ('string', 'AXIS')]
+TFORM37.dfm.txt          Trim             [('string', 'OFF'), ('string', '+'), ('string', '-'), ('string', 'Input')]
+TFORM37.dfm.txt          TrimMode         [('string', '-1-'), ('string', '-2-')]
+TFORM37.dfm.txt          Src              [('string', 'AUX'), ('string', 'P.Norm.Axis'), ('string', 'Logical.Axis')]
+TFORM37A.dfm.txt         EQ               [('string', 'OFF'), ('string', 'ON')]
+TFORM38.dfm.txt          Sign             [('string', '-'), ('string', '+')]
+TFORM39.dfm.txt          Mode             [('string', 'Absolute'), ('string', 'Relative')]
+TFORM39.dfm.txt          Mpl              [('string', '1x'), ('string', '2x'), ('string', '4x'), ('string', '8x')]
+TFORM39.dfm.txt          Curve            [('string', 'Linear'), ('string', 'Square')]
+TFORM40.dfm.txt          EQ               [('string', 'OFF'), ('string', 'ON')]
+TFORM41.dfm.txt          TYPE             [('string', 'Manual'), ('string', 'Dynamic')]
+TFORM42.dfm.txt          HIST             [('string', '0'), ('string', '1'), ('string', '3'), ('string', '5')]
+TFORM43.dfm.txt          PRESET           [('string', 'DCS P51'), ('string', 'DCS Viggen'), ('string', 'DCS FW190 D9')]
+TFORM48.dfm.txt          INPUT            [('string', 'D_MaRS'), ('string', 'Analogue'), ('string', 'A_MaRS'), ('string', 'Virtual'), ('string', 'V_MaRS'), ('string', 'Trimmer'), ('string', 'Shunt')]
+TFRXHTMLEXPORTDIALOG.dfm.txt PFormatCB        [('string', 'None'), ('string', 'JPEG'), ('string', 'BMP'), ('string', 'GIF')]
+TFRXPRINTDIALOG.dfm.txt  PrintPagesCB     [('string', 'All Pages'), ('string', 'Odd Pages'), ('string', 'Even Pages')]
+TFRXSYSMEMOEDITORFORM.dfm.txt FunctionCB       [('string', 'SUM'), ('string', 'MIN'), ('string', 'MAX'), ('string', 'AVG'), ('string', 'COUNT')]
+TMAINFORM.dfm.txt        cmbKeyboardType  [('string', 'OFF'), ('string', 'Classic'), ('string', 'Modified')]
+TMAINFORM.dfm.txt        cmb_POV_As       [('string', 'NUMPAD'), ('string', 'ARROWS')]
+TMAINFORM.dfm.txt        cmb_POV_Way      [('string', '8'), ('string', '4')]
+TMAINFORM.dfm.txt        cmbKeyDelay      [('string', 'OFF'), ('string', '10'), ('string', '20'), ('string', '30'), ('string', '40'), ('string', '50'), ('string', '75'), ('string', '100')]
+TMAINFORM.dfm.txt        cmbCommand_Ext_Dev [('string', 'Reset'), ('string', 'Calibr.Start'), ('string', 'Calibr.End'), ('string', 'BackLight ON'), ('string', 'BackLight OFF'), ('string', 'GetInfo'), ('string', 'BootLoader')]
+TMAINFORM.dfm.txt        cmbDirectInputJoysticks [('string', '***')]
+
+=== SLIDER / TRACKBAR RANGES ===
+TFORM10.dfm.txt        S1_BUT                 MinValue=1 MaxValue=128
+TFORM10.dfm.txt        S2_BUT                 MinValue=1 MaxValue=128
+TFORM10.dfm.txt        CSW_positions          MinValue=2 MaxValue=8
+TFORM10.dfm.txt        CSW_BUT                MinValue=1 MaxValue=128
+TFORM11.dfm.txt        ENC_B1                 MinValue=1 MaxValue=128
+TFORM11.dfm.txt        ENC_B2                 MinValue=1 MaxValue=128
+TFORM11.dfm.txt        ENC_B3                 MinValue=1 MaxValue=128
+TFORM12.dfm.txt        MOD                    MinValue=2 MaxValue=9
+TFORM12.dfm.txt        HubN                   MinValue=2 MaxValue=4
+TFORM12.dfm.txt        Out                    MinValue=1 MaxValue=128
+TFORM12.dfm.txt        In2                    MinValue=1 MaxValue=128
+TFORM12.dfm.txt        In1                    MinValue=1 MaxValue=128
+TFORM12.dfm.txt        In3                    MinValue=1 MaxValue=128
+TFORM12.dfm.txt        Pulse_Time             MinValue=1 MaxValue=255
+TFORM13.dfm.txt        BUT1                   MaxValue=128
+TFORM13.dfm.txt        BUT2                   MaxValue=128
+TFORM13.dfm.txt        MACRO                  MinValue=1 MaxValue=118
+TFORM13.dfm.txt        MICE_Scroll_Speed      MinValue=1 MaxValue=7
+TFORM13.dfm.txt        POVL_N                 MinValue=1 MaxValue=4
+TFORM13.dfm.txt        POVL_VC                MinValue=1 MaxValue=4
+TFORM13.dfm.txt        LineN                  MinValue=1 MaxValue=128
+TFORM13.dfm.txt        Void_Delay             MaxValue=125
+TFORM26.dfm.txt        Deadzone               MinValue=1 MaxValue=8
+TFORM26.dfm.txt        Ax2                    MinValue=1 MaxValue=8
+TFORM27.dfm.txt        WU                     MinValue=1 MaxValue=8
+TFORM27.dfm.txt        HU                     MinValue=1 MaxValue=3
+TFORM27.dfm.txt        Axes                   MaxValue=7
+TFORM27.dfm.txt        Buttons                MaxValue=15
+TFORM27.dfm.txt        Encoders               MaxValue=3
+TFORM27.dfm.txt        Image_Index            MaxValue=255
+TFORM29.dfm.txt        X0                     MinValue=-50 MaxValue=200
+TFORM29.dfm.txt        Y0                     MinValue=-50 MaxValue=160
+TFORM29.dfm.txt        Font_Size              MinValue=8 MaxValue=200
+TFORM29.dfm.txt        sTrackBar2             Position=158 Frequency=25
+TFORM29.dfm.txt        sTrackBar1             Position=158 Frequency=25
+TFORM29.dfm.txt        CharWidth              MinValue=1 MaxValue=16
+TFORM29.dfm.txt        CharPixelWidth         MinValue=1 MaxValue=16
+TFORM29.dfm.txt        ZoomWidth              MinValue=-5
+TFORM36.dfm.txt        sSpinEdit3             MaxValue=1000
+TFORM36.dfm.txt        sSpinEdit4             MaxValue=1000
+TFORM36.dfm.txt        sSpinEdit1             MaxValue=1000
+TFORM36.dfm.txt        sSpinEdit2             MaxValue=1000
+TFORM36.dfm.txt        sSpinEdit5             MaxValue=1000
+TFORM37.dfm.txt        Src_Axis               MinValue=1 MaxValue=16
+TFORM37A.dfm.txt       AxisL_N                MinValue=1 MaxValue=16
+TFORM37A.dfm.txt       CurveN                 MaxValue=8
+TFORM37A.dfm.txt       KD_HI                  MaxValue=255
+TFORM37A.dfm.txt       KD_LO                  MaxValue=255
+TFORM37A.dfm.txt       BIAS                   MinValue=-32000 MaxValue=32000
+TFORM37A.dfm.txt       MPL                    MaxValue=15
+TFORM37A.dfm.txt       HF                     MaxValue=8
+TFORM38.dfm.txt        Src_Axis               MinValue=1 MaxValue=16
+TFORM38.dfm.txt        Percent                MaxValue=100
+TFORM4.dfm.txt         StartBut1              MinValue=1 MaxValue=128
+TFORM4.dfm.txt         EndBut1                MinValue=1 MaxValue=128
+TFORM4.dfm.txt         StartBut2              MinValue=1 MaxValue=128
+TFORM40.dfm.txt        CurveN                 MaxValue=8
+TFORM41.dfm.txt        Rang                   MinValue=1 MaxValue=8
+TFORM41.dfm.txt        HF                     MaxValue=8
+TFORM42.dfm.txt        NumZ                   MaxValue=15
+TFORM42.dfm.txt        VBUT                   MaxValue=128
+TFORM45.dfm.txt        MPL                    MinValue=1 MaxValue=15
+TFORM45.dfm.txt        KD_LO                  MinValue=1 MaxValue=255
+TFORM48.dfm.txt        Src_Axis               MinValue=1 MaxValue=16
+TFORM9.dfm.txt         Red                    MaxValue=7
+TFORM9.dfm.txt         Green                  MaxValue=7
+TFORM9.dfm.txt         Blue                   MaxValue=7
+TFRXPRINTDIALOG.dfm.txt UpDown1                Position=1
+TMAINFORM.dfm.txt      Input_ID               MaxValue=99
+TMAINFORM.dfm.txt      LED_N_FAST_TEST        MaxValue=128
+
+=== CHECKBOX CAPTIONS (flag bits) ===
+TFORM10.dfm.txt        cb_SHIFT1            'Use SHIFT1'
+TFORM10.dfm.txt        cb_SHIFT2            'Use SHIFT2'
+TFORM10.dfm.txt        cb_CSW_Reversible    'Reversible'
+TFORM10.dfm.txt        cb_ENC_SHIFT1        'SHIFT1'
+TFORM10.dfm.txt        cb_ENC_SHIFT2        'SHIFT2'
+TFORM11.dfm.txt        cb_ENC_SHIFT1        'SHIFT1'
+TFORM11.dfm.txt        cb_ENC_SHIFT2        'SHIFT2'
+TFORM12.dfm.txt        cb_HubINV            'Inv'
+TFORM12.dfm.txt        SeparatePlusMinus    'Separate +/-'
+TFORM13.dfm.txt        cb_Autofill          'Autofill'
+TFORM13.dfm.txt        cb_RCtrl             'Ctrl'
+TFORM13.dfm.txt        cb_RShift            'Shift'
+TFORM13.dfm.txt        cb_RAlt              'Alt'
+TFORM13.dfm.txt        cb_RWin              'WIN'
+TFORM13.dfm.txt        cb_LCtrl             'Ctrl'
+TFORM13.dfm.txt        cb_LShift            'Shift'
+TFORM13.dfm.txt        cb_LAlt              'Alt'
+TFORM13.dfm.txt        cb_LWin              'WIN'
+TFORM13.dfm.txt        cb_AutoMapping       'AutoMapping'
+TFORM13.dfm.txt        cb_BUT2              'Use 2 buttons'
+TFORM13.dfm.txt        cb_MACRO_R           'Repeat'
+TFORM13.dfm.txt        Void_10x             'x10'
+TFORM17.dfm.txt        sCheckBox1           'Virtual AXES'
+TFORM17.dfm.txt        sCheckBox2           'Logical AXES'
+TFORM17.dfm.txt        sCheckBox3           'Curves'
+TFORM17.dfm.txt        sCheckBox4           'Buttons'
+TFORM17.dfm.txt        sCheckBox5           'POVs'
+TFORM17.dfm.txt        sCheckBox6           'LED Events'
+TFORM17.dfm.txt        sCheckBox7           'Special (A2B)'
+TFORM17.dfm.txt        sCheckBox8           'Boolean'
+TFORM17.dfm.txt        sCheckBox9           'Common'
+TFORM17.dfm.txt        sCheckBox10          'Physical AXES'
+TFORM17.dfm.txt        sCheckBox11          'External  Devices'
+TFORM17.dfm.txt        sCheckBox12          'LED Events'
+TFORM17.dfm.txt        sCheckBox14          'Physical AXES'
+TFORM17.dfm.txt        sCheckBox15          'External  Devices'
+TFORM17.dfm.txt        sCheckBox16          'LED Events'
+TFORM17.dfm.txt        sCheckBox13          'Common'
+TFORM18.dfm.txt        sCheckBox3           '#3'
+TFORM18.dfm.txt        sCheckBox4           '#4'
+TFORM18.dfm.txt        sCheckBox2           '#2'
+TFORM18.dfm.txt        sCheckBox1           ' #1'
+TFORM18.dfm.txt        sCheckBox8           '#8'
+TFORM18.dfm.txt        sCheckBox7           '#7'
+TFORM18.dfm.txt        sCheckBox6           '#6'
+TFORM18.dfm.txt        sCheckBox5           '#5'
+TFORM20.dfm.txt        cbProfile            'Profile'
+TFORM20.dfm.txt        cbBasic              'Basic'
+TFORM25.dfm.txt        cb_Values_EQ         'Show Values EQ'
+TFORM25.dfm.txt        cbLinked             'Linked'
+TFORM29.dfm.txt        cbAlign              'Center'
+TFORM29.dfm.txt        cbBold               'B'
+TFORM29.dfm.txt        cbItalic             'I'
+TFORM29.dfm.txt        cb_Alias             'Alias'
+TFORM36.dfm.txt        cb_Sketch            'Sketch'
+TFORM39.dfm.txt        cb_FL                'Forced Limit'
+TFORM4.dfm.txt         cbLinkLogical        'Link with Logical'
+TFRXHIGHLIGHTEDITORFORM.dfm.txt BoldCB               'Bold'
+TFRXHIGHLIGHTEDITORFORM.dfm.txt ItalicCB             'Italic'
+TFRXHIGHLIGHTEDITORFORM.dfm.txt UnderlineCB          'Underline'
+TFRXHTMLEXPORTDIALOG.dfm.txt StylesCB             'Styles'
+TFRXHTMLEXPORTDIALOG.dfm.txt PicsSameCB           'All in one folder'
+TFRXHTMLEXPORTDIALOG.dfm.txt FixWidthCB           'Fixed width'
+TFRXHTMLEXPORTDIALOG.dfm.txt NavigatorCB          'Page navigator'
+TFRXHTMLEXPORTDIALOG.dfm.txt MultipageCB          'Multipage'
+TFRXHTMLEXPORTDIALOG.dfm.txt BackgrCB             'Background'
+TFRXHTMLEXPORTDIALOG.dfm.txt OpenAfterCB          'Open after export'
+TFRXIMGEXPORTDIALOG.dfm.txt SeparateCB           'Separate files'
+TFRXIMGEXPORTDIALOG.dfm.txt CropPage             'Crop pages'
+TFRXIMGEXPORTDIALOG.dfm.txt Mono                 'Monochrome'
+TFRXPDFEXPORTDIALOG.dfm.txt OpenCB               'Open after export'
+TFRXPDFEXPORTDIALOG.dfm.txt CompressedCB         'Compressed'
+TFRXPDFEXPORTDIALOG.dfm.txt EmbeddedCB           'Embedded fonts'
+TFRXPDFEXPORTDIALOG.dfm.txt PrintOptCB           'Print optimized'
+TFRXPDFEXPORTDIALOG.dfm.txt OutlineCB            'Outline'
+TFRXPDFEXPORTDIALOG.dfm.txt BackgrCB             'Background'
+TFRXPDFEXPORTDIALOG.dfm.txt PrintCB              'Print the document'
+TFRXPDFEXPORTDIALOG.dfm.txt ModCB                'Modify the document'
+TFRXPDFEXPORTDIALOG.dfm.txt CopyCB               'Copy of text and graphics'
+TFRXPDFEXPORTDIALOG.dfm.txt AnnotCB              'Add or modify text annotations'
+TFRXPDFEXPORTDIALOG.dfm.txt HideToolbarCB        'Hide toolbar'
+TFRXPDFEXPORTDIALOG.dfm.txt HideMenubarCB        'Hide menubar'
+TFRXPDFEXPORTDIALOG.dfm.txt HideWindowUICB       'Hide window user interface'
+TFRXPDFEXPORTDIALOG.dfm.txt FitWindowCB          'Fit window'
+TFRXPDFEXPORTDIALOG.dfm.txt CenterWindowCB       'Center window'
+TFRXPDFEXPORTDIALOG.dfm.txt PrintScalingCB       'Print scaling'
+TFRXPRINTDIALOG.dfm.txt FileCB               'Print to file'
+TFRXPRINTDIALOG.dfm.txt CollateCB            'Collate'
+TFRXSEARCHDIALOG.dfm.txt CaseCB               'Case sensitive'
+TFRXSEARCHDIALOG.dfm.txt TopCB                'Search from top'
+TFRXSYSMEMOEDITORFORM.dfm.txt CountInvisibleCB     'Count invisible bands'
+TFRXSYSMEMOEDITORFORM.dfm.txt RunningTotalCB       'Running total'
+TMAINFORM.dfm.txt      CheckBox2            'Autoclear'
+TMAINFORM.dfm.txt      cbVKB                'VKB/GTX'
+TMAINFORM.dfm.txt      cbPoll               'Poll'
+TMAINFORM.dfm.txt      cb_Multimedia        'Multimedia'
+TMAINFORM.dfm.txt      cb_System_control    'System Contol'
+TMAINFORM.dfm.txt      cb_Ext_Keys          'F13..F24 Keys'
+TMAINFORM.dfm.txt      cbGlobalSHIFTs       'Global SHIFTs'
+TMAINFORM.dfm.txt      cbGlobalSubSHIFTs    'Global SubSHIFTs'
+TMAINFORM.dfm.txt      cbVrtualBUS          'Virtual BUS over USB'
+TMAINFORM.dfm.txt      cbLED0               '0 (SYS)'
+TMAINFORM.dfm.txt      cbLED1               '1'
+TMAINFORM.dfm.txt      cbLED2               '2'
+TMAINFORM.dfm.txt      cbLED3               '3'
+TMAINFORM.dfm.txt      cbLED4               '4'
+TMAINFORM.dfm.txt      cbLinked             'Linked'
+TMAINFORM.dfm.txt      cbShowEQ             'EQ'
+TMAINFORM.dfm.txt      cb_POLL_P            'Poll'
+TMAINFORM.dfm.txt      cbAutoReadMacros     'Auto'
+TMAINFORM.dfm.txt      cb_Macro_Enabled     'Enable'
+TMAINFORM.dfm.txt      cbLoggingDI          'Log Joystick'
+TMAINFORM.dfm.txt      cbLoggingKbd         'Keyboard'
+TMAINFORM.dfm.txt      cb_13_Bit_Data       '13 Bit'
+TMAINFORM.dfm.txt      cb_Led_Auto          'Auto'
+total checkboxes with captions: 115

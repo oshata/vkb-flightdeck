@@ -1,0 +1,96 @@
+Form41: TForm41
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsSingle'
+  Caption = 'Filters '
+  ClientHeight = 124
+  ClientWidth = 291
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  TYPE: TsComboBox
+    Left = 24
+    Top = 31
+    Width = 65
+    Height = 21
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'Type'
+    BoundLabel.Layout = 'sclTopCenter'
+    ItemIndex = -1
+    TabOrder = 0
+    Text = 'c'
+    OnChange = 'TYPEChange'
+    Items.Strings = [('string', 'Manual'), ('string', 'Dynamic')]
+  sBitBtn1: TsBitBtn
+    Left = 24
+    Top = 81
+    Width = 75
+    Height = 25
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 1
+    OnClick = 'sBitBtn1Click'
+  btn_OK: TsBitBtn
+    Left = 191
+    Top = 81
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+    ModalResult = 1
+    TabOrder = 2
+    OnClick = 'btn_OKClick'
+  Rang: TsSpinEdit
+    Left = 111
+    Top = 31
+    Width = 34
+    Height = 21
+    NumbersOnly = True
+    TabOrder = 3
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'Rang'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = 1
+    MaxValue = 8
+    MinValue = 1
+  sMemo1: TsMemo
+    Left = 312
+    Top = 32
+    Width = 257
+    Height = 306
+    TabOrder = 4
+  HF: TsSpinEdit
+    Left = 232
+    Top = 31
+    Width = 34
+    Height = 21
+    NumbersOnly = True
+    TabOrder = 5
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'HF'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = 1
+    MaxValue = 8
+  TRH: TsTrackEdit
+    Left = 157
+    Top = 31
+    Width = 42
+    Height = 21
+    TabOrder = 6
+    Text = '0'
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'Value'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = -9223372036854775808
+!! parse error: index out of range at 1632439729/1418

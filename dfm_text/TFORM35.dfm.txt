@@ -1,0 +1,38 @@
+Form35: TForm35
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsDialog'
+  Caption = 'Profiles Manager'
+  ClientHeight = 218
+  ClientWidth = 525
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  PixelsPerInch = 96
+  TextHeight = 13
+  Button1: TButton
+    Left = 416
+    Top = 169
+    Width = 75
+    Height = 25
+    Caption = 'Set Active'
+    TabOrder = 0
+    OnClick = 'Button1Click'
+  sRadioButton1: TsRadioButton
+    Left = 104
+    Top = 32
+    Width = 92
+    Height = 17
+    Caption = 'sRadioButton1'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clBtnText'
+    Font.Height = -11
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    ParentFont = False
+    TabOrder = 1

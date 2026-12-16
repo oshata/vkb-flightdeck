@@ -1,0 +1,86 @@
+Form45: TForm45
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsSingle'
+  Caption = 'Calibration data'
+  ClientHeight = 150
+  ClientWidth = 263
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  sBitBtn1: TsBitBtn
+    Left = 24
+    Top = 117
+    Width = 75
+    Height = 25
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 0
+    OnClick = 'sBitBtn1Click'
+  btn_OK: TsBitBtn
+    Left = 163
+    Top = 117
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+    ModalResult = 1
+    TabOrder = 1
+    OnClick = 'btn_OKClick'
+  MPL: TsSpinEdit
+    Left = 20
+    Top = 72
+    Width = 42
+    Height = 21
+    NumbersOnly = True
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 2
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'MPL'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = 1
+    MaxValue = 15
+    MinValue = 1
+  KD_LO: TsSpinEdit
+    Left = 68
+    Top = 72
+    Width = 50
+    Height = 21
+    NumbersOnly = True
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 3
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'KD LO'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = 1
+    MaxValue = 255
+    MinValue = 1
+  BIAS: TsTrackEdit
+    Left = 180
+    Top = 72
+    Width = 58
+    Height = 21
+    AutoSelect = False
+    AutoSize = False
+    NumbersOnly = True
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 4
+    Text = '0'
+    BoundLabel.Active = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'Bias'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = -9223372036854775808
+!! parse error: index out of range at 1632439577/1981

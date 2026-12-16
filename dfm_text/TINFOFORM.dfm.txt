@@ -1,0 +1,184 @@
+InfoForm: TInfoForm
+  Left = 338
+  Top = 291
+  BorderIcons = ['biSystemMenu']
+  Caption = 'HID Device Info'
+  ClientHeight = 410
+  ClientWidth = 671
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -13
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  OldCreateOrder = False
+  Position = 'poOwnerFormCenter'
+  OnShow = 'FormShow'
+  DesignSize = [('int16', 671), ('int16', 410)]
+  PixelsPerInch = 96
+  TextHeight = 16
+  Label1: TsLabel
+    Left = 144
+    Top = 64
+    Width = 41
+    Height = 16
+    Caption = 'Strings'
+  Label2: TsLabel
+    Left = 8
+    Top = 72
+    Width = 25
+    Height = 16
+    Caption = 'VID:'
+  Label3: TsLabel
+    Left = 8
+    Top = 88
+    Width = 25
+    Height = 16
+    Caption = 'PID:'
+  Label4: TsLabel
+    Left = 8
+    Top = 104
+    Width = 49
+    Height = 16
+    Caption = 'Version:'
+  Vid: TsLabel
+    Left = 64
+    Top = 72
+    Width = 20
+    Height = 16
+    Caption = 'Vid'
+  Pid: TsLabel
+    Left = 64
+    Top = 88
+    Width = 20
+    Height = 16
+    Caption = 'Pid'
+  Vers: TsLabel
+    Left = 64
+    Top = 104
+    Width = 28
+    Height = 16
+    Caption = 'Vers'
+  Label5: TsLabel
+    Left = 8
+    Top = 136
+    Width = 84
+    Height = 16
+    Caption = 'Report Length'
+  Label6: TsLabel
+    Left = 8
+    Top = 160
+    Width = 31
+    Height = 16
+    Caption = 'Input:'
+  Label7: TsLabel
+    Left = 8
+    Top = 176
+    Width = 41
+    Height = 16
+    Caption = 'Output:'
+  Label8: TsLabel
+    Left = 8
+    Top = 192
+    Width = 49
+    Height = 16
+    Caption = 'Feature:'
+  InputLen: TsLabel
+    Left = 72
+    Top = 160
+    Width = 7
+    Height = 16
+    Caption = '0'
+  OutputLen: TsLabel
+    Left = 72
+    Top = 176
+    Width = 7
+    Height = 16
+    Caption = '0'
+  FeatureLen: TsLabel
+    Left = 72
+    Top = 192
+    Width = 7
+    Height = 16
+    Caption = '0'
+  Label9: TsLabel
+    Left = 8
+    Top = 24
+    Width = 86
+    Height = 16
+    Caption = 'Product name:'
+  Label10: TsLabel
+    Left = 8
+    Top = 8
+    Width = 84
+    Height = 16
+    Caption = 'Vendor name:'
+  VendorName: TsLabel
+    Left = 96
+    Top = 8
+    Width = 81
+    Height = 16
+    Caption = 'VendorName'
+  ProductName: TsLabel
+    Left = 96
+    Top = 24
+    Width = 83
+    Height = 16
+    Caption = 'ProductName'
+  Label11: TsLabel
+    Left = 8
+    Top = 40
+    Width = 59
+    Height = 16
+    Caption = 'Serial No:'
+  SerialNo: TsLabel
+    Left = 96
+    Top = 40
+    Width = 53
+    Height = 16
+    Caption = 'SerialNo'
+  Label12: TsLabel
+    Left = 8
+    Top = 216
+    Width = 68
+    Height = 16
+    Caption = 'Languages'
+  LangStrings: TsListBox
+    Left = 8
+    Top = 238
+    Width = 177
+    Height = 172
+    Anchors = ['akLeft', 'akTop', 'akBottom']
+    TabOrder = 0
+    BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+    BoundLabel.Font.Color = 'clWindowText'
+    BoundLabel.Font.Height = -11
+    BoundLabel.Font.Name = 'MS Sans Serif'
+    BoundLabel.Font.Style = []
+    SkinData.SkinSection = 'EDIT'
+  DevStrings: TsListBox
+    Left = 191
+    Top = 40
+    Width = 472
+    Height = 241
+    Anchors = ['akLeft', 'akTop', 'akRight', 'akBottom']
+    TabOrder = 1
+    BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+    BoundLabel.Font.Color = 'clWindowText'
+    BoundLabel.Font.Height = -11
+    BoundLabel.Font.Name = 'MS Sans Serif'
+    BoundLabel.Font.Style = []
+    SkinData.SkinSection = 'EDIT'
+  ListBoxInfo: TsListBox
+    Left = 191
+    Top = 287
+    Width = 472
+    Height = 115
+    Anchors = ['akTop', 'akRight', 'akBottom']
+    TabOrder = 2
+    BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+    BoundLabel.Font.Color = 'clWindowText'
+    BoundLabel.Font.Height = -11
+    BoundLabel.Font.Name = 'MS Sans Serif'
+    BoundLabel.Font.Style = []
+    SkinData.SkinSection = 'EDIT'

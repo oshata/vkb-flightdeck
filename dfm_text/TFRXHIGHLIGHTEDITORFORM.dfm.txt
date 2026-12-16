@@ -1,0 +1,131 @@
+frxHighlightEditorForm: TfrxHighlightEditorForm
+  Left = 200
+  Top = 108
+  BorderStyle = 'bsDialog'
+  Caption = 'Highlight'
+  ClientHeight = 263
+  ClientWidth = 294
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  KeyPreview = True
+  OldCreateOrder = True
+  Position = 'poScreenCenter'
+  ShowHint = True
+  OnCreate = 'FormCreate'
+  OnHide = 'FormHide'
+  OnKeyDown = 'FormKeyDown'
+  OnShow = 'FormShow'
+  PixelsPerInch = 96
+  TextHeight = 13
+  OKB: TButton
+    Left = 134
+    Top = 232
+    Width = 75
+    Height = 25
+    Caption = 'OK'
+    Default = True
+    ModalResult = 1
+    TabOrder = 0
+  CancelB: TButton
+    Left = 214
+    Top = 232
+    Width = 75
+    Height = 25
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 1
+  ConditionL: TGroupBox
+    Left = 4
+    Top = 4
+    Width = 285
+    Height = 53
+    Caption = 'Condition'
+    TabOrder = 2
+    ConditionE: TfrxComboEdit
+      Left = 8
+      Top = 20
+      Width = 269
+      Height = 21
+      Style = 'csSimple'
+      ItemHeight = 13
+      TabOrder = 0
+      Glyph.Data = '218 bytes'
+      OnButtonClick = 'ConditionEButtonClick'
+  FontL: TGroupBox
+    Left = 4
+    Top = 64
+    Width = 285
+    Height = 85
+    Caption = 'Font'
+    TabOrder = 3
+    FontColorB: TSpeedButton
+      Left = 184
+      Top = 48
+      Width = 89
+      Height = 25
+      Caption = 'Color...'
+      Margin = 3
+      OnClick = 'FontColorBClick'
+    BoldCB: TCheckBox
+      Left = 8
+      Top = 20
+      Width = 105
+      Height = 17
+      Caption = 'Bold'
+      TabOrder = 0
+    ItalicCB: TCheckBox
+      Left = 8
+      Top = 40
+      Width = 105
+      Height = 17
+      Caption = 'Italic'
+      TabOrder = 1
+    UnderlineCB: TCheckBox
+      Left = 8
+      Top = 60
+      Width = 105
+      Height = 17
+      Caption = 'Underline'
+      TabOrder = 2
+  BackgroundL: TGroupBox
+    Left = 4
+    Top = 156
+    Width = 285
+    Height = 65
+    Caption = 'Background'
+    TabOrder = 4
+    BackColorB: TSpeedButton
+      Left = 184
+      Top = 28
+      Width = 89
+      Height = 25
+      Caption = 'Color...'
+      Margin = 3
+      OnClick = 'BackColorBClick'
+    TransparentRB: TRadioButton
+      Left = 8
+      Top = 20
+      Width = 113
+      Height = 17
+      Caption = 'Transparent'
+      Checked = True
+      TabOrder = 0
+      TabStop = True
+      OnClick = 'TransparentRBClick'
+    OtherRB: TRadioButton
+      Left = 8
+      Top = 40
+      Width = 113
+      Height = 17
+      Caption = 'Other'
+      TabOrder = 1
+      OnClick = 'TransparentRBClick'
+  ColorDialog1: TColorDialog
+    Ctl3D = True
+    Left = 58
+    Top = 228

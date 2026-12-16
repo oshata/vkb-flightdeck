@@ -1,0 +1,106 @@
+Form47: TForm47
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu', 'biMinimize']
+  BorderStyle = 'bsDialog'
+  BorderWidth = 2
+  ClientHeight = 295
+  ClientWidth = 448
+  Color = 'clBtnFace'
+  DoubleBuffered = True
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  FormStyle = 'fsStayOnTop'
+  OldCreateOrder = False
+  Position = 'poDefault'
+  Visible = True
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  sLabel1: TsLabel
+    AlignWithMargins = True
+    Left = 8
+    Top = 144
+    Width = 432
+    Height = 29
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = 'sLabel1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clLime'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    UseSkinColor = False
+  sButton1: TsButton
+    Left = 120
+    Top = 239
+    Width = 75
+    Height = 25
+    Caption = 'Cancel'
+    TabOrder = 0
+    OnClick = 'sButton1Click'
+  sButton2: TsButton
+    Left = 238
+    Top = 239
+    Width = 75
+    Height = 25
+    Caption = 'Save'
+    TabOrder = 1
+    OnClick = 'sButton2Click'
+  sRadioButton1: TsRadioButton
+    Left = 48
+    Top = 179
+    Width = 92
+    Height = 17
+    Caption = 'sRadioButton1'
+    Checked = True
+    TabOrder = 2
+    TabStop = True
+  sRadioButton2: TsRadioButton
+    Left = 48
+    Top = 202
+    Width = 92
+    Height = 17
+    Caption = 'sRadioButton2'
+    TabOrder = 3
+  sPanel1: TsPanel
+    Left = 26
+    Top = 8
+    Width = 391
+    Height = 105
+    TabOrder = 4
+    OnClick = 'sPanel1Click'
+    sImage1: TsImage
+      Left = 22
+      Top = 8
+      Width = 80
+      Height = 80
+      Cursor = 'crHandPoint'
+      Hint = 'www.mobiflight.com'
+      ParentShowHint = False
+      Picture.Data = '6763 bytes'
+      ShowHint = True
+      OnClick = 'sPanel1Click'
+    sWebLabel1: TsWebLabel
+      Left = 152
+      Top = 40
+      Width = 178
+      Height = 21
+      Caption = 'Visit MobiFlight Website'
+      ParentFont = False
+      OnClick = 'sPanel1Click'
+      Font.Charset = 'DEFAULT_CHARSET'
+      Font.Color = 'clWindowText'
+      Font.Height = -17
+      Font.Name = 'Tahoma'
+      Font.Style = []
+      HoverFont.Charset = 'DEFAULT_CHARSET'
+      HoverFont.Color = 'clWindowText'
+      HoverFont.Height = -11
+      HoverFont.Name = 'Tahoma'
+      HoverFont.Style = []

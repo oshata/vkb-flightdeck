@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VKB FlightDeck — Linux &amp; Proton HOTAS Bridge</title>
+  <style>
+    :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 48px 20px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #0c4a6e; color: var(--accent); margin-bottom: 12px; }
+    h1 { font-size: 2.4rem; margin: 0 0 12px; letter-spacing: -0.02em; }
+    .lead { font-size: 1.1rem; color: var(--muted); max-width: 700px; margin-bottom: 28px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 32px 0; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h3 { margin: 0 0 6px; font-size: 1rem; color: var(--accent); }
+    .card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+    pre { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 0.88rem; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">Open Source &bull; MIT License</span>
+    <h1>VKB FlightDeck</h1>
+    <p class="lead">
+      A Linux &amp; Proton HOTAS translator and visual configurator for <strong>VKB-Sim</strong> sticks and throttles
+      (Gladiator EVO, Gunfighter, STECS, THQ, SEM) — built for <em>Ace Combat 8: Wings of Theve</em> and flight games that lack native DirectInput support.
+    </p>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Visual VKB Diagram UI</h3>
+        <p>Dropdowns overlaid directly on VKB's official controller templates with live pressed-button, POV hat, and analog axis highlighting.</p>
+      </div>
+      <div class="card">
+        <h3>Xbox 360 + Keyboard &amp; UHID</h3>
+        <p>Emulate a standard Xbox 360 pad + virtual keyboard via <code>uinput</code>, or a licensed Thrustmaster T.Flight Hotas 4 via <code>/dev/uhid</code> for true analog yaw &amp; throttle.</p>
+      </div>
+      <div class="card">
+        <h3>Shift Layer &amp; Flight Curves</h3>
+        <p>Double your bindings with a Shift modifier layer, tune Deadzone &amp; Expo with a live curve preview, and toggle Smart High-G or Menu-Safe 0% throttle.</p>
+      </div>
+      <div class="card">
+        <h3>Grab Mode &amp; Profiles</h3>
+        <p>Hide raw VKB devices from Steam/Proton to fix controller ordering, pause/resume in-game with <code>SYS+START</code>, and save per-game profiles.</p>
+      </div>
+      <div class="card">
+        <h3>Hardware Protocol Bench</h3>
+        <p>Built-in reverse-engineered VKBDevCfg HID bench tab for device scan, SHA-256 region backup/diff/restore, §10.2 section masks, and §6 capture analysis.</p>
+      </div>
+    </div>
+
+    <h2>Quick Start</h2>
+    <pre><code># 1. Launch the unified configurator + Hardware Bench tab
+python3 vkb-ac8-configurator.py
+
+# 2. Or run the standalone HID protocol CLI / bench offline
+python3 -m port --mock ui
+
+# 3. Or set Steam Launch Options for auto-start/stop + profile loading
+"/path/to/vkb-ac8-launch.sh" --profile ac8 %command%</code></pre>
+
+    <footer>
+      Licensed under the MIT License &bull; Built for Linux, Bazzite, SteamOS, and Proton.
+    </footer>
+  </div>
+</body>
+</html>

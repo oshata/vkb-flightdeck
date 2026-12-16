@@ -1,0 +1,18 @@
+FormX: TFormX
+  Left = 0
+  Top = 0
+  AutoSize = True
+  BorderIcons = ['biSystemMenu', 'biMinimize']
+  BorderStyle = 'bsSingle'
+  ClientHeight = 363
+  ClientWidth = 668
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Segoe UI Semibold'
+  Font.Style = []
+  OldCreateOrder = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13

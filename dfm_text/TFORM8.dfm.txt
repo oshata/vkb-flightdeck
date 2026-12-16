@@ -1,0 +1,31 @@
+Form8: TForm8
+  Left = 431
+  Top = 192
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsDialog'
+  ClientHeight = 417
+  ClientWidth = 365
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  OldCreateOrder = False
+  Scaled = False
+  PixelsPerInch = 96
+  TextHeight = 13
+  sLabel1: TsLabel
+    Left = 32
+    Top = 464
+    Width = 37
+    Height = 13
+    Caption = 'sLabel1'
+  sBitBtn1: TsBitBtn
+    Left = 112
+    Top = 464
+    Width = 75
+    Height = 25
+    Caption = 'sBitBtn1'
+    TabOrder = 0
+    SkinData.SkinSection = 'BUTTON'

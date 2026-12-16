@@ -1,0 +1,90 @@
+Form44: TForm44
+  Left = 0
+  Top = 0
+  BorderIcons = []
+  BorderStyle = 'bsSingle'
+  Caption = 'Calibration '
+  ClientHeight = 238
+  ClientWidth = 312
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  sLabel1: TsLabel
+    Left = 8
+    Top = 24
+    Width = 291
+    Height = 21
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = 'sLabel1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+  sLabel2: TsLabel
+    Left = 8
+    Top = 51
+    Width = 291
+    Height = 18
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = 'sLabel1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+  sLabel3: TsLabel
+    Left = 5
+    Top = 81
+    Width = 299
+    Height = 45
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = 'sLabel1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -15
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+  sLabel4: TsLabel
+    Left = 24
+    Top = 186
+    Width = 36
+    Height = 13
+    Caption = 'sLabel4'
+    Visible = False
+  sBitBtn1: TsBitBtn
+    Left = 128
+    Top = 188
+    Width = 57
+    Height = 25
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 0
+    OnClick = 'sBitBtn1Click'
+  sButton1: TsButton
+    Left = 96
+    Top = 134
+    Width = 121
+    Height = 41
+    Caption = 'START'
+    TabOrder = 1
+    OnClick = 'sButton1Click'
+  sCheckBox1: TsCheckBox
+    Left = 8
+    Top = 216
+    Width = 16
+    Height = 16
+    TabOrder = 2

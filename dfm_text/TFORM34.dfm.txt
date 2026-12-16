@@ -1,0 +1,79 @@
+Form34: TForm34
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsDialog'
+  ClientHeight = 419
+  ClientWidth = 575
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  PixelsPerInch = 96
+  TextHeight = 13
+  sImage1: TsImage
+    Left = 27
+    Top = 120
+    Width = 520
+    Height = 160
+    AutoSize = True
+    Picture.Data = '45142 bytes'
+  sLabel1: TsLabel
+    AlignWithMargins = True
+    Left = 19
+    Top = 32
+    Width = 520
+    Height = 21
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = '1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = []
+  sImage2: TsImage
+    Left = 627
+    Top = 96
+    Width = 520
+    Height = 160
+    Picture.Data = '57559 bytes'
+  sImage3: TsImage
+    Left = 627
+    Top = 295
+    Width = 520
+    Height = 160
+    Picture.Data = '67001 bytes'
+  sImage4: TsImage
+    Left = 619
+    Top = 503
+    Width = 520
+    Height = 160
+    Picture.Data = '87509 bytes'
+  sLabel2: TsLabel
+    AlignWithMargins = True
+    Left = 19
+    Top = 69
+    Width = 520
+    Height = 21
+    Alignment = 'taCenter'
+    AutoSize = False
+    Caption = '   '
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = []
+  sButton1: TsButton
+    Left = 216
+    Top = 377
+    Width = 129
+    Height = 34
+    Caption = 'Start Calibration'
+    TabOrder = 0
+    OnClick = 'sButton1Click'

@@ -1,0 +1,57 @@
+FrameHint1: TFrameHint1
+  Left = 0
+  Top = 0
+  Width = 165
+  Height = 77
+  ParentCustomHint = False
+  BiDiMode = 'bdLeftToRight'
+  DoubleBuffered = True
+  Color = 'clBtnFace'
+  Ctl3D = True
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  ParentBackground = False
+  ParentBiDiMode = False
+  ParentColor = False
+  ParentCtl3D = False
+  ParentDoubleBuffered = False
+  ParentFont = False
+  ParentShowHint = False
+  ShowHint = False
+  TabOrder = 0
+  Shape1: TShape
+    Left = 0
+    Top = 1
+    Width = 76
+    Height = 76
+    Brush.Color = 'clBackground'
+    Pen.Color = 'clSilver'
+  sHTMLLabel1: TsHTMLLabel
+    Left = 82
+    Top = 0
+    Width = 83
+    Height = 16
+    Caption = 'sHTMLLabel1'
+    ParentFont = False
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -13
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+    UseSkinColor = False
+  sImage1: TsImage
+    Left = 2
+    Top = 3
+    Width = 72
+    Height = 72
+    ParentCustomHint = False
+    ParentShowHint = False
+    Picture.Data = '12 bytes'
+    Proportional = True
+    ShowHint = False
+    Stretch = True
+    Transparent = True
+    SkinData.SkinSection = 'CHECKBOX'

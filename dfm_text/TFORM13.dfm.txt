@@ -1,0 +1,1107 @@
+Form13: TForm13
+  Left = 332
+  Top = 234
+  HorzScrollBar.Visible = False
+  ActiveControl = 'LineN'
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsSingle'
+  ClientHeight = 765
+  ClientWidth = 1083
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -14
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  FormStyle = 'fsStayOnTop'
+  KeyPreview = True
+  OldCreateOrder = False
+  Position = 'poDefault'
+  PrintScale = 'poNone'
+  Scaled = False
+  OnActivate = 'FormActivate'
+  OnClose = 'FormClose'
+  OnKeyPress = 'FormKeyPress'
+  PixelsPerInch = 96
+  TextHeight = 16
+  gr_FunctionL: TsGroupBox
+    Left = 9
+    Top = 78
+    Width = 493
+    Height = 243
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    TabOrder = 0
+    OnDblClick = 'gr_FunctionLDblClick'
+    SkinData.SkinSection = 'GROUPBOX'
+    Label3: TLabel
+      Left = 110
+      Top = 25
+      Width = 41
+      Height = 16
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Label3'
+      Visible = False
+    Label2: TLabel
+      Left = 30
+      Top = 24
+      Width = 41
+      Height = 16
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Label2'
+      Visible = False
+    FunctionL: TsComboBox
+      Left = 226
+      Top = 52
+      Width = 130
+      Height = 21
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.ParentFont = False
+      SkinData.SkinSection = 'COMBOBOX'
+      Style = 'csOwnerDrawFixed'
+      ItemHeight = 15
+      ItemIndex = -1
+      TabOrder = 0
+      OnSelect = 'FunctionLChange'
+      OnChange = 'FunctionLChange'
+    Op1L: TsEdit
+      Left = 226
+      Top = 86
+      Width = 41
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Enabled = False
+      TabOrder = 1
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.ParentFont = False
+    Op2L: TsEdit
+      Left = 275
+      Top = 85
+      Width = 40
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Enabled = False
+      TabOrder = 2
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.ParentFont = False
+    sBitBtn2: TsBitBtn
+      Left = 384
+      Top = 14
+      Width = 101
+      Height = 100
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Font.Charset = 'DEFAULT_CHARSET'
+      Font.Color = 'clWindowText'
+      Font.Height = -14
+      Font.Name = 'MS Sans Serif'
+      Font.Style = []
+      Layout = 'blGlyphTop'
+      ParentFont = False
+      ParentShowHint = False
+      ShowHint = True
+      Spacing = 0
+      TabOrder = 3
+      WordWrap = False
+      OnClick = 'gr_FunctionLDblClick'
+      Images = 'sAlphaImageList_Logical'
+      SkinData.SkinSection = 'BUTTON'
+    cb_Autofill: TsCheckBox
+      Left = 287
+      Top = 24
+      Width = 61
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Autofill'
+      TabOrder = 4
+  pnl_KEY: TsPanel
+    Left = 9
+    Top = 329
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 1
+    Char: TsLabel
+      Left = 177
+      Top = 60
+      Width = 18
+      Height = 26
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = '...'
+      ParentFont = False
+      Font.Charset = 'DEFAULT_CHARSET'
+      Font.Color = 'clWindowText'
+      Font.Height = -23
+      Font.Name = 'MS Sans Serif'
+      Font.Style = []
+    Code: TsLabel
+      Left = 89
+      Top = 70
+      Width = 38
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Code'
+      ParentFont = False
+      Font.Charset = 'DEFAULT_CHARSET'
+      Font.Color = 'clWindowText'
+      Font.Height = -17
+      Font.Name = 'MS Sans Serif'
+      Font.Style = []
+    Label1: TsLabel
+      Left = 10
+      Top = 73
+      Width = 68
+      Height = 16
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Scan code:'
+    GroupBox2: TsGroupBox
+      Left = 396
+      Top = 0
+      Width = 90
+      Height = 112
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'RIGHT'
+      TabOrder = 0
+      SkinData.SkinSection = 'GROUPBOX'
+      cb_RCtrl: TsCheckBox
+        Left = 10
+        Top = 18
+        Width = 46
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Ctrl'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 0
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_RShift: TsCheckBox
+        Left = 10
+        Top = 39
+        Width = 55
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Shift'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 1
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_RAlt: TsCheckBox
+        Left = 10
+        Top = 62
+        Width = 41
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Alt'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 2
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_RWin: TsCheckBox
+        Left = 10
+        Top = 84
+        Width = 53
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'WIN'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 3
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+    GroupBox1: TsGroupBox
+      Left = 297
+      Top = 0
+      Width = 90
+      Height = 112
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'LEFT'
+      TabOrder = 1
+      SkinData.SkinSection = 'GROUPBOX'
+      cb_LCtrl: TsCheckBox
+        Left = 10
+        Top = 18
+        Width = 46
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Ctrl'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 0
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_LShift: TsCheckBox
+        Left = 10
+        Top = 39
+        Width = 55
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Shift'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 1
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_LAlt: TsCheckBox
+        Left = 10
+        Top = 62
+        Width = 41
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'Alt'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 2
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+      cb_LWin: TsCheckBox
+        Left = 10
+        Top = 84
+        Width = 53
+        Height = 24
+        Margins.Left = 4
+        Margins.Top = 4
+        Margins.Right = 4
+        Margins.Bottom = 4
+        TabStop = False
+        Caption = 'WIN'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -17
+        Font.Name = 'MS Sans Serif'
+        Font.Style = []
+        ParentFont = False
+        TabOrder = 3
+        OnClick = 'cb_MOD_Click'
+        SkinData.SkinSection = 'CHECKBOX'
+    Clear: TsButton
+      Left = 236
+      Top = 78
+      Width = 53
+      Height = 30
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Clear'
+      TabOrder = 2
+      OnClick = 'ClearClick'
+      SkinData.SkinSection = 'BUTTON'
+    cmb_KEY: TsComboBox
+      Left = 30
+      Top = 25
+      Width = 208
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.ParentFont = False
+      DropDownCount = 18
+      SkinData.SkinSection = 'COMBOBOX'
+      Style = 'csDropDownList'
+      ItemIndex = -1
+      TabOrder = 3
+      OnChange = 'cmb_KEYChange'
+  pnl_BUT: TsPanel
+    Left = 558
+    Top = 117
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 2
+    cb_AutoMapping: TsCheckBox
+      Left = 20
+      Top = 46
+      Width = 102
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'AutoMapping'
+      TabOrder = 0
+      OnClick = 'cb_AutoMappingClick'
+      SkinData.SkinSection = 'CHECKBOX'
+    BUT1: TsSpinEdit
+      Left = 130
+      Top = 42
+      Width = 60
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      NumbersOnly = True
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+      OnChange = 'BUTChange'
+      OnDblClick = 'GetLogicalButtonsMap'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 3
+      BoundLabel.Caption = 'BUT1'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 128
+    cb_BUT2: TsCheckBox
+      Left = 256
+      Top = 46
+      Width = 103
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Use 2 buttons'
+      TabOrder = 2
+      OnClick = 'cb_BUT2Click'
+      SkinData.SkinSection = 'CHECKBOX'
+    BUT2: TsSpinEdit
+      Left = 378
+      Top = 42
+      Width = 60
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      NumbersOnly = True
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 3
+      OnChange = 'BUTChange'
+      OnDblClick = 'GetLogicalButtonsMap'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 3
+      BoundLabel.Caption = 'BUT2'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 128
+  pnl_MACRO: TsPanel
+    Left = 524
+    Top = 438
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 3
+    MACRO: TsSpinEdit
+      Left = 158
+      Top = 42
+      Width = 70
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      OnChange = 'MACROChange'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 3
+      BoundLabel.Caption = 'MACRO N'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 118
+      MinValue = 1
+    cb_MACRO_R: TsCheckBox
+      Left = 276
+      Top = 43
+      Width = 67
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'Repeat'
+      TabOrder = 1
+      OnClick = 'MACROChange'
+      SkinData.SkinSection = 'CHECKBOX'
+  pnl_MM: TsPanel
+    Left = 553
+    Top = 2
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 4
+    cmb_MM: TsComboBox
+      Left = 108
+      Top = 64
+      Width = 277
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      BoundLabel.Active = True
+      BoundLabel.Indent = 8
+      BoundLabel.Caption = 'cmb_MM'
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      DropDownCount = 18
+      SkinData.SkinSection = 'COMBOBOX'
+      Style = 'csDropDownList'
+      ItemIndex = -1
+      ParentShowHint = False
+      ShowHint = False
+      TabOrder = 0
+      OnChange = 'cmb_MMChange'
+      Items.Strings = [('strings', []), ('ident', 'sPanel\tpnl_MOUSE\x04Left\x03#\x02\x03Top\x03\x05\x01\x05Width\x03ë\x01\x06Height\x02u\x0cMargins.Left\x02\x04\x0bMargins.Top\x02\x04\rMargi'), ('raw', 110), ('raw', 115), ('raw', 46), ('raw', 82), ('raw', 105), ('raw', 103), ('raw', 104), ('raw', 116), ('int8', 4), ('raw', 14), ('raw', 77), ('raw', 97), ('raw', 114), ('raw', 103), ('raw', 105), ('raw', 110), ('raw', 115), ('raw', 46), ('raw', 66), ('raw', 111), ('raw', 116), ('raw', 116), ('raw', 111), ('raw', 109), ('int8', 4), ('raw', 20), ('raw', 83), ('raw', 107), ('raw', 105), ('raw', 110), ('raw', 68), ('raw', 97), ('raw', 116), ('raw', 97), ('raw', 46), ('raw', 83), ('raw', 107), ('raw', 105), ('raw', 110), ('raw', 83), ('raw', 101), ('raw', 99), ('raw', 116), ('raw', 105), ('raw', 111), ('raw', 110), ('string', 'PANEL'), ('bool', False), ('raw', 84), ('raw', 97), ('raw', 98), ('raw', 79), ('raw', 114), ('raw', 100), ('raw', 101), ('raw', 114), ('int8', 5)]
+      TsComboBox = False
+      mb_MICELeftlTopWidthdHeightMargins.LeftMargins.TopMargins.RightMargins.Bottom = 23
+      oundLabel.Font.CharsetDEFAULT_CHARSETBoundLabel.Font.ColorclW = 105
+      dowTextBoundLabel.Font.HeightõBoundLabel.Font.NameMS Sans SerifBoundLabel.Font.Style BoundLabel.Parent = 70
+      ntDropDownCountSkinData.SkinSectionCOMBOBOXStylecsDropDownList	ItemIndexÿTabOrder OnChange
+MICEC = 104
+      ngeItems.StringsButtonWheel   
+TsComboBoxcmb_MICE_ButLeftlTopJWidth HeightMargi = 110
+      .LeftMargins.TopMargins.RightMargins.BottomBoundLabel.Font.CharsetDEFAULT_CHARSETBoundLabel.Font.Col = 111
+      clWindowTextBoundLabel.Font.HeightõBoundLabel.Font.NameMS Sans SerifBoundLabel.Font.Style BoundLabel.Par = 101
+      tFontSkinData.SkinSectionCOMBOBOXStylecsDropDownList	ItemIndexÿTabOrderOnChange
+MICEChangeItems. = 83
+      ringsLeft ButtonRight ButtonMiddle ButtonExtra Button 4Extra Button 5Mice On/OffSet Screen Point   
+T = 115
+      omboBoxcmb_MICE_DirLeftã TopWidthhHeightHint	Direction = 'argins.Left\x02\x04\x0bMargins.Top\x02\x04\rMargins.Right\x02\x04\x0eMargins.Bottom\x02\x04\x17BoundLabel.Font.'
+      harsetDEFAULT_CHARSETBoundLabel.Font.ColorclWindowTextBoundLa = 98
+      l.Font.HeightõBoundLabel.Font.NameMS Sans SerifBoundLabel.Font.Style BoundLabel.ParentFontSk = 105
+      Data.SkinSectionCOMBOBOXStylecsDropDownList	ItemIndexÿParentShowHintShowHint	TabOrderOnChange
+MI = 67
+      ChangeItems.StringsScroll Down	Scroll Up   
+TsSpinEditMICE_SetP = 111
+      ntNLeftTopJWidth1Height
+AutoSelectAutoSizeParentShowHintShowHint	TabOrderVisibleOn = 67
+      ange
+MICEChangeSkinData.SkinSectionEDITBoundLabel.Active	BoundLabel.IndentBoundLabel.CaptionS = 80
+      #BoundLabel.LayoutsclTopCente = 114
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 7
+      MinValue = 1
+    pnlRepeat: TsPanel
+      Left = 385
+      Top = 3
+      Width = 98
+      Height = 110
+      TabOrder = 4
+      Visible = False
+      sLabel6: TsLabel
+        Left = 16
+        Top = 7
+        Width = 10
+        Height = 103
+        AutoSize = False
+        Caption = 'R e p e a  t  '
+        WordWrap = True
+      cmb_SCROLL_Delay: TsComboBox
+        Left = 32
+        Top = 24
+        Width = 58
+        Height = 24
+        Hint = 'AutoRepeat Delay, mS'
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Delay, mS'
+        BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+        BoundLabel.Font.Color = 'clWindowText'
+        BoundLabel.Font.Height = -11
+        BoundLabel.Font.Name = 'MS Sans Serif'
+        BoundLabel.Font.Style = []
+        BoundLabel.Layout = 'sclTopCenter'
+        BoundLabel.ParentFont = False
+        DropDownCount = 18
+        SkinData.SkinSection = 'COMBOBOX'
+        Style = 'csDropDownList'
+        ItemIndex = -1
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        OnChange = 'MICEChange'
+        Items.Strings = [('string', '100'), ('string', '200'), ('string', '300'), ('string', '400')]
+      MICE_Scroll_Speed: TsSpinEdit
+        Left = 33
+        Top = 71
+        Width = 38
+        Height = 21
+        Hint = 'AutoRepeat Speed'
+        AutoSelect = False
+        AutoSize = False
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+        Text = '1'
+        OnChange = 'MICEChange'
+        SkinData.SkinSection = 'EDIT'
+        BoundLabel.Active = True
+        BoundLabel.Indent = 2
+        BoundLabel.Caption = 'Speed'
+        BoundLabel.Layout = 'sclTopCenter'
+        BoundLabel.ParentFont = False
+        AllowNegative = False
+        Increment = 1
+        MaxValue = 7
+        MinValue = 1
+        Value = 1
+  pnl_POV_L: TsPanel
+    Left = 3
+    Top = 513
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 6
+    : TLabel
+      Left = 135
+      Top = 26
+      Width = 3
+      Height = 16
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+    img_POV: TsImage
+      Left = 30
+      Top = 15
+      Width = 88
+      Height = 88
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Picture.Data = '12 bytes'
+      ImageIndex = 1
+      Images = 'MainForm.sAlphaImageList_POVS'
+      SkinData.SkinSection = 'CHECKBOX'
+    POVL_N: TsSpinEdit
+      Left = 146
+      Top = 49
+      Width = 61
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      OnChange = 'POVL_NChange'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 5
+      BoundLabel.Caption = 'POV N'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 4
+      MinValue = 1
+    POVL_U: TsBitBtn
+      Left = 335
+      Top = 10
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 1
+      OnClick = 'POVL_Click'
+      ImageIndex = 0
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_R: TsBitBtn
+      Tag = 2
+      Left = 372
+      Top = 44
+      Width = 24
+      Height = 25
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 2
+      OnClick = 'POVL_Click'
+      ImageIndex = 1
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_D: TsBitBtn
+      Tag = 4
+      Left = 335
+      Top = 79
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 3
+      OnClick = 'POVL_Click'
+      ImageIndex = 2
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_L: TsBitBtn
+      Tag = 6
+      Left = 298
+      Top = 44
+      Width = 24
+      Height = 25
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 4
+      OnClick = 'POVL_Click'
+      ImageIndex = 3
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_UR: TsBitBtn
+      Tag = 1
+      Left = 372
+      Top = 10
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 5
+      OnClick = 'POVL_Click'
+      ImageIndex = 16
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_RD: TsBitBtn
+      Tag = 3
+      Left = 372
+      Top = 79
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 6
+      OnClick = 'POVL_Click'
+      ImageIndex = 17
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_DL: TsBitBtn
+      Tag = 5
+      Left = 298
+      Top = 79
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 7
+      OnClick = 'POVL_Click'
+      ImageIndex = 18
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_LU: TsBitBtn
+      Tag = 7
+      Left = 298
+      Top = 10
+      Width = 24
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 8
+      OnClick = 'POVL_Click'
+      ImageIndex = 19
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    sBitBtn6: TsBitBtn
+      Tag = 8
+      Left = 335
+      Top = 44
+      Width = 24
+      Height = 25
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      TabOrder = 9
+      Visible = False
+      OnClick = 'POVL_Click'
+      Images = 'MainForm.sAlphaImageList_Arrow16x16'
+      SkinData.SkinSection = 'BUTTON'
+    POVL_VC: TsSpinEdit
+      Left = 231
+      Top = 49
+      Width = 37
+      Height = 24
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 10
+      Visible = False
+      OnChange = 'POVL_NChange'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 8
+      BoundLabel.Caption = 'VC'
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 4
+      MinValue = 1
+  Prev: TsBitBtn
+    Left = 384
+    Top = 20
+    Width = 50
+    Height = 50
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    Caption = 'Prev'
+    Glyph.Data = '4154 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 7
+    OnMouseDown = 'PrevMouseDown'
+    OnMouseUp = 'PrevMouseUp'
+    ShowCaption = False
+    ImageIndex = 0
+    SkinData.SkinSection = 'BUTTON'
+  Next: TsBitBtn
+    Left = 443
+    Top = 20
+    Width = 51
+    Height = 50
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    Caption = 'Next'
+    Glyph.Data = '4154 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 8
+    OnMouseDown = 'NextMouseDown'
+    OnMouseUp = 'PrevMouseUp'
+    ShowCaption = False
+    ImageIndex = 2
+    SkinData.SkinSection = 'BUTTON'
+  btn_CANCEL: TsBitBtn
+    Left = 315
+    Top = 20
+    Width = 51
+    Height = 50
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    Glyph.Data = '4154 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 9
+    OnClick = 'btn_CANCELClick'
+    ShowCaption = False
+    SkinData.SkinSection = 'BUTTON'
+  btn_APPLY: TsBitBtn
+    Left = 1063
+    Top = 23
+    Width = 51
+    Height = 34
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    Glyph.Data = '2362 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 10
+    Visible = False
+    OnClick = 'btn_APPLYClick'
+    ShowCaption = False
+    SkinData.SkinSection = 'BUTTON'
+  LineN: TsSpinEdit
+    Left = 98
+    Top = 24
+    Width = 72
+    Height = 29
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -18
+    Font.Name = 'Arial'
+    Font.Style = []
+    HideSelection = False
+    MaxLength = 3
+    NumbersOnly = True
+    ParentFont = False
+    TabOrder = 11
+    OnChange = 'LineNChange'
+    SkinData.SkinSection = 'EDIT'
+    BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+    BoundLabel.Font.Color = 'clWindowText'
+    BoundLabel.Font.Height = -11
+    BoundLabel.Font.Name = 'MS Sans Serif'
+    BoundLabel.Font.Style = []
+    BoundLabel.ParentFont = False
+    AllowNegative = False
+    FlatSpinButtons = False
+    Increment = 1
+    MaxValue = 128
+    MinValue = 1
+  pnl_Void: TsPanel
+    Left = 558
+    Top = 576
+    Width = 491
+    Height = 117
+    Margins.Left = 4
+    Margins.Top = 4
+    Margins.Right = 4
+    Margins.Bottom = 4
+    SkinData.SkinSection = 'PANEL'
+    TabOrder = 12
+    Void_Delay: TsSpinEdit
+      Left = 254
+      Top = 50
+      Width = 70
+      Height = 24
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      OnChange = 'Void_DelayChange'
+      SkinData.SkinSection = 'EDIT'
+      BoundLabel.Active = True
+      BoundLabel.Indent = 3
+      BoundLabel.Caption = 'Delay x10mS'
+      BoundLabel.Font.Charset = 'DEFAULT_CHARSET'
+      BoundLabel.Font.Color = 'clWindowText'
+      BoundLabel.Font.Height = -11
+      BoundLabel.Font.Name = 'MS Sans Serif'
+      BoundLabel.Font.Style = []
+      BoundLabel.Layout = 'sclTopCenter'
+      BoundLabel.ParentFont = False
+      AllowNegative = False
+      Increment = 1
+      MaxValue = 125
+    Void_10x: TsCheckBox
+      Left = 364
+      Top = 51
+      Width = 42
+      Height = 20
+      Margins.Left = 4
+      Margins.Top = 4
+      Margins.Right = 4
+      Margins.Bottom = 4
+      Caption = 'x10'
+      TabOrder = 1
+      OnClick = 'Void_DelayChange'
+      SkinData.SkinSection = 'CHECKBOX'
+  btnVisual: TsBitBtn
+    Left = 9
+    Top = 20
+    Width = 54
+    Height = 51
+    Hint = 'Visual Diagram'
+    Glyph.Data = '4810 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 13
+    Visible = False
+    OnClick = 'btnVisualClick'
+    ShowCaption = False
+    SkinData.SkinSection = 'BUTTON'
+  Timer1: TTimer
+    Interval = 20
+    OnTimer = 'Timer1Timer'
+    Left = 200
+    Top = 16
+  Timer3: TTimer
+    Enabled = False
+    Interval = 250
+    OnTimer = 'Timer3Timer'
+    Left = 240
+    Top = 16
+  sAlphaImageList_Logical: TsAlphaImageList
+    Height = 72
+    ShareImages = True
+    Width = 72
+    Items = 14
+     = 73
+    ageFormatifPNGImgData
+x  PNG
+
+   IHDR   H   H   Uí³G   gAMA  ±üa   tEXtSoftware Paint.NET v3.3 = 54
+    çâ%  IDATx^íyt\õygÑ¾Íh4I³h¤Fíûf[-/¼¡ÕVpeoÄxÅâ@M¶bâ i]H;uI[p)ÅltÏéóºÉsdjÎyÏ]gîýû~ïýÝ;ÒéB!!!!!!!!!!!!!!!!Þh = 52
+!! parse error: index out of range at 2274250440/173797

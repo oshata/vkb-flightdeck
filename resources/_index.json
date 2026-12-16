@@ -1,0 +1,625 @@
+[
+ {
+  "name": "ACGL",
+  "type": "RT_RCDATA",
+  "size": 3263,
+  "path": "resources/ACGL.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "ACHINT",
+  "type": "RT_RCDATA",
+  "size": 933,
+  "path": "resources/ACHINT.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "ACMASK1",
+  "type": "RT_RCDATA",
+  "size": 2600,
+  "path": "resources/ACMASK1.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "ACMASK2",
+  "type": "RT_RCDATA",
+  "size": 5063,
+  "path": "resources/ACMASK2.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "AWFONT",
+  "type": "RT_RCDATA",
+  "size": 165548,
+  "path": "resources/AWFONT.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "COLORLINE",
+  "type": "RT_RCDATA",
+  "size": 7650,
+  "path": "resources/COLORLINE.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "DVCLAL",
+  "type": "RT_RCDATA",
+  "size": 16,
+  "path": "resources/DVCLAL.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "LENS",
+  "type": "RT_RCDATA",
+  "size": 38611,
+  "path": "resources/LENS.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "MAGN",
+  "type": "RT_RCDATA",
+  "size": 22267,
+  "path": "resources/MAGN.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "MYFONT1",
+  "type": "RT_RCDATA",
+  "size": 245032,
+  "path": "resources/MYFONT1.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "MYFONT2",
+  "type": "RT_RCDATA",
+  "size": 27240,
+  "path": "resources/MYFONT2.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "MYFONT3",
+  "type": "RT_RCDATA",
+  "size": 367112,
+  "path": "resources/MYFONT3.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "PLATFORMTARGETS",
+  "type": "RT_RCDATA",
+  "size": 2,
+  "path": "resources/PLATFORMTARGETS.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "PREVIEWBUTTONS",
+  "type": "RT_RCDATA",
+  "size": 5633,
+  "path": "resources/PREVIEWBUTTONS.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SC",
+  "type": "RT_RCDATA",
+  "size": 1514,
+  "path": "resources/SC.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SCREW",
+  "type": "RT_RCDATA",
+  "size": 379,
+  "path": "resources/SCREW.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SD",
+  "type": "RT_RCDATA",
+  "size": 1481,
+  "path": "resources/SD.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SE",
+  "type": "RT_RCDATA",
+  "size": 788,
+  "path": "resources/SE.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SF",
+  "type": "RT_RCDATA",
+  "size": 2952,
+  "path": "resources/SF.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "SR",
+  "type": "RT_RCDATA",
+  "size": 2748,
+  "path": "resources/SR.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TACMAGNFORM",
+  "type": "RT_RCDATA",
+  "size": 1127,
+  "path": "resources/TACMAGNFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM10",
+  "type": "RT_RCDATA",
+  "size": 193644,
+  "path": "resources/TFORM10.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM11",
+  "type": "RT_RCDATA",
+  "size": 195165,
+  "path": "resources/TFORM11.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM12",
+  "type": "RT_RCDATA",
+  "size": 20304,
+  "path": "resources/TFORM12.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM13",
+  "type": "RT_RCDATA",
+  "size": 173797,
+  "path": "resources/TFORM13.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM15",
+  "type": "RT_RCDATA",
+  "size": 2616,
+  "path": "resources/TFORM15.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM16",
+  "type": "RT_RCDATA",
+  "size": 6158,
+  "path": "resources/TFORM16.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM17",
+  "type": "RT_RCDATA",
+  "size": 5111,
+  "path": "resources/TFORM17.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM18",
+  "type": "RT_RCDATA",
+  "size": 4224,
+  "path": "resources/TFORM18.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM19",
+  "type": "RT_RCDATA",
+  "size": 1419,
+  "path": "resources/TFORM19.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM20",
+  "type": "RT_RCDATA",
+  "size": 3350,
+  "path": "resources/TFORM20.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM23",
+  "type": "RT_RCDATA",
+  "size": 367,
+  "path": "resources/TFORM23.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM25",
+  "type": "RT_RCDATA",
+  "size": 2832,
+  "path": "resources/TFORM25.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM26",
+  "type": "RT_RCDATA",
+  "size": 2486,
+  "path": "resources/TFORM26.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM27",
+  "type": "RT_RCDATA",
+  "size": 2623864,
+  "path": "resources/TFORM27.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM28",
+  "type": "RT_RCDATA",
+  "size": 27450,
+  "path": "resources/TFORM28.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM29",
+  "type": "RT_RCDATA",
+  "size": 51763,
+  "path": "resources/TFORM29.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM30",
+  "type": "RT_RCDATA",
+  "size": 736,
+  "path": "resources/TFORM30.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM31",
+  "type": "RT_RCDATA",
+  "size": 3763,
+  "path": "resources/TFORM31.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM32",
+  "type": "RT_RCDATA",
+  "size": 253,
+  "path": "resources/TFORM32.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM33",
+  "type": "RT_RCDATA",
+  "size": 225166,
+  "path": "resources/TFORM33.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM34",
+  "type": "RT_RCDATA",
+  "size": 258330,
+  "path": "resources/TFORM34.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM35",
+  "type": "RT_RCDATA",
+  "size": 608,
+  "path": "resources/TFORM35.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM36",
+  "type": "RT_RCDATA",
+  "size": 1720960,
+  "path": "resources/TFORM36.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM37",
+  "type": "RT_RCDATA",
+  "size": 1844,
+  "path": "resources/TFORM37.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM37A",
+  "type": "RT_RCDATA",
+  "size": 24193,
+  "path": "resources/TFORM37A.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM38",
+  "type": "RT_RCDATA",
+  "size": 1950,
+  "path": "resources/TFORM38.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM39",
+  "type": "RT_RCDATA",
+  "size": 1909,
+  "path": "resources/TFORM39.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM4",
+  "type": "RT_RCDATA",
+  "size": 3632,
+  "path": "resources/TFORM4.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM40",
+  "type": "RT_RCDATA",
+  "size": 1649,
+  "path": "resources/TFORM40.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM41",
+  "type": "RT_RCDATA",
+  "size": 1418,
+  "path": "resources/TFORM41.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM42",
+  "type": "RT_RCDATA",
+  "size": 1774,
+  "path": "resources/TFORM42.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM43",
+  "type": "RT_RCDATA",
+  "size": 1024,
+  "path": "resources/TFORM43.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM44",
+  "type": "RT_RCDATA",
+  "size": 1306,
+  "path": "resources/TFORM44.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM45",
+  "type": "RT_RCDATA",
+  "size": 1981,
+  "path": "resources/TFORM45.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM46",
+  "type": "RT_RCDATA",
+  "size": 16685,
+  "path": "resources/TFORM46.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM47",
+  "type": "RT_RCDATA",
+  "size": 8385,
+  "path": "resources/TFORM47.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM48",
+  "type": "RT_RCDATA",
+  "size": 1477,
+  "path": "resources/TFORM48.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM5",
+  "type": "RT_RCDATA",
+  "size": 12340,
+  "path": "resources/TFORM5.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM6",
+  "type": "RT_RCDATA",
+  "size": 19870,
+  "path": "resources/TFORM6.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM7",
+  "type": "RT_RCDATA",
+  "size": 505480,
+  "path": "resources/TFORM7.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM8",
+  "type": "RT_RCDATA",
+  "size": 466,
+  "path": "resources/TFORM8.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORM9",
+  "type": "RT_RCDATA",
+  "size": 5738,
+  "path": "resources/TFORM9.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFORMX",
+  "type": "RT_RCDATA",
+  "size": 325,
+  "path": "resources/TFORMX.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRAME14",
+  "type": "RT_RCDATA",
+  "size": 78,
+  "path": "resources/TFRAME14.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRAMEHINT1",
+  "type": "RT_RCDATA",
+  "size": 864,
+  "path": "resources/TFRAMEHINT1.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXDIALOGFORM",
+  "type": "RT_RCDATA",
+  "size": 304,
+  "path": "resources/TFRXDIALOGFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXFORMATEDITORFORM",
+  "type": "RT_RCDATA",
+  "size": 1367,
+  "path": "resources/TFRXFORMATEDITORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXHIGHLIGHTEDITORFORM",
+  "type": "RT_RCDATA",
+  "size": 1978,
+  "path": "resources/TFRXHIGHLIGHTEDITORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXHTMLEXPORTDIALOG",
+  "type": "RT_RCDATA",
+  "size": 2482,
+  "path": "resources/TFRXHTMLEXPORTDIALOG.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXIMGEXPORTDIALOG",
+  "type": "RT_RCDATA",
+  "size": 2081,
+  "path": "resources/TFRXIMGEXPORTDIALOG.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXINHERITERRORFORM",
+  "type": "RT_RCDATA",
+  "size": 18082,
+  "path": "resources/TFRXINHERITERRORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXMEMOEDITORFORM",
+  "type": "RT_RCDATA",
+  "size": 1408,
+  "path": "resources/TFRXMEMOEDITORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPAGESETTINGSFORM",
+  "type": "RT_RCDATA",
+  "size": 4450,
+  "path": "resources/TFRXPAGESETTINGSFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPASSWORDFORM",
+  "type": "RT_RCDATA",
+  "size": 7174,
+  "path": "resources/TFRXPASSWORDFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPDFEXPORTDIALOG",
+  "type": "RT_RCDATA",
+  "size": 4924,
+  "path": "resources/TFRXPDFEXPORTDIALOG.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPREVIEWFORM",
+  "type": "RT_RCDATA",
+  "size": 3652,
+  "path": "resources/TFRXPREVIEWFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPRINTDIALOG",
+  "type": "RT_RCDATA",
+  "size": 109736,
+  "path": "resources/TFRXPRINTDIALOG.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXPROGRESS",
+  "type": "RT_RCDATA",
+  "size": 965,
+  "path": "resources/TFRXPROGRESS.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXRICHEDITORFORM",
+  "type": "RT_RCDATA",
+  "size": 4641,
+  "path": "resources/TFRXRICHEDITORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXSEARCHDIALOG",
+  "type": "RT_RCDATA",
+  "size": 1531,
+  "path": "resources/TFRXSEARCHDIALOG.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TFRXSYSMEMOEDITORFORM",
+  "type": "RT_RCDATA",
+  "size": 2793,
+  "path": "resources/TFRXSYSMEMOEDITORFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TINFOFORM",
+  "type": "RT_RCDATA",
+  "size": 2595,
+  "path": "resources/TINFOFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TMAGNIFIEROWNER",
+  "type": "RT_RCDATA",
+  "size": 298,
+  "path": "resources/TMAGNIFIEROWNER.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TMAINFORM",
+  "type": "RT_RCDATA",
+  "size": 3629774,
+  "path": "resources/TMAINFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TPATHDIALOGFORM",
+  "type": "RT_RCDATA",
+  "size": 1394,
+  "path": "resources/TPATHDIALOGFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TSCALCFORM",
+  "type": "RT_RCDATA",
+  "size": 6532,
+  "path": "resources/TSCALCFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TSCOLORDIALOGFORM",
+  "type": "RT_RCDATA",
+  "size": 5556,
+  "path": "resources/TSCOLORDIALOGFORM.bin",
+  "kind": "unknown"
+ },
+ {
+  "name": "TSPOPUPCALENDAR",
+  "type": "RT_RCDATA",
+  "size": 448,
+  "path": "resources/TSPOPUPCALENDAR.bin",
+  "kind": "unknown"
+ }
+]

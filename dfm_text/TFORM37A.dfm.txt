@@ -1,0 +1,332 @@
+Form37A: TForm37A
+  Left = 0
+  Top = 0
+  BorderIcons = ['biSystemMenu']
+  BorderStyle = 'bsSingle'
+  ClientHeight = 485
+  ClientWidth = 776
+  Color = 'clBtnFace'
+  Font.Charset = 'DEFAULT_CHARSET'
+  Font.Color = 'clWindowText'
+  Font.Height = -11
+  Font.Name = 'Tahoma'
+  Font.Style = []
+  OldCreateOrder = False
+  OnClose = 'FormClose'
+  PixelsPerInch = 96
+  TextHeight = 13
+  sLabel5: TsLabel
+    Left = 567
+    Top = 410
+    Width = 36
+    Height = 13
+    Caption = 'sLabel5'
+    Visible = False
+  sWebLabel6: TsWebLabel
+    Left = 711
+    Top = 12
+    Width = 57
+    Height = 13
+    Caption = 'Help Center'
+    ParentFont = False
+    OnClick = 'sWebLabel6Click'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -11
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    HoverFont.Charset = 'DEFAULT_CHARSET'
+    HoverFont.Color = 'clWindowText'
+    HoverFont.Height = -11
+    HoverFont.Name = 'Tahoma'
+    HoverFont.Style = []
+  btn_OK: TsBitBtn
+    Left = 679
+    Top = 438
+    Width = 77
+    Height = 28
+    Caption = 'OK'
+    ModalResult = 1
+    TabOrder = 0
+    OnClick = 'btn_OKClick'
+  sPageControl1: TsPageControl
+    Left = 8
+    Top = 322
+    Width = 534
+    Height = 155
+    ActivePage = 'sTabSheet1'
+    MultiLine = True
+    TabOrder = 1
+    TabPosition = 'tpLeft'
+    OnChange = 'sPageControl1Change'
+    sTabSheet1: TsTabSheet
+    sTabSheet2: TsTabSheet
+      TabVisible = False
+    sTabSheet3: TsTabSheet
+      TabVisible = False
+    sTabSheet4: TsTabSheet
+      TabVisible = False
+    sTabSheet5: TsTabSheet
+      TabVisible = False
+    sTabSheet6: TsTabSheet
+      TabVisible = False
+  btn_Copy: TsBitBtn
+    Left = 572
+    Top = 320
+    Width = 41
+    Height = 41
+    Hint = 'Copy'
+    Glyph.Data = '4154 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 2
+    Visible = False
+    OnClick = 'btn_CopyClick'
+    ShowCaption = False
+    SkinData.SkinSection = 'BUTTON'
+  btn_Paste: TsBitBtn
+    Left = 678
+    Top = 320
+    Width = 41
+    Height = 41
+    Hint = 'Paste'
+    Enabled = False
+    Glyph.Data = '4154 bytes'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 3
+    Visible = False
+    OnClick = 'btn_PasteClick'
+    ShowCaption = False
+    Grayed = True
+    SkinData.SkinSection = 'BUTTON'
+  AxisL_N: TsSpinEdit
+    Left = 567
+    Top = 375
+    Width = 59
+    Height = 29
+    Alignment = 'taCenter'
+    Font.Charset = 'DEFAULT_CHARSET'
+    Font.Color = 'clWindowText'
+    Font.Height = -17
+    Font.Name = 'Tahoma'
+    Font.Style = ['fsBold']
+    HideSelection = False
+    NumbersOnly = True
+    ParentFont = False
+    TabOrder = 4
+    Visible = False
+    BoundLabel.Active = True
+    BoundLabel.EnabledAlways = True
+    BoundLabel.Indent = 3
+    BoundLabel.Caption = 'L.Axis'
+    BoundLabel.Layout = 'sclTopCenter'
+    Increment = 1
+    MaxValue = 16
+    MinValue = 1
+  sPanel1: TsPanel
+    Left = 8
+    Top = 8
+    Width = 534
+    Height = 300
+    Caption = '`'
+    TabOrder = 5
+    sWebLabel7: TsWebLabel
+      Left = 207
+      Top = 4
+      Width = 57
+      Height = 13
+      Caption = 'Help Center'
+      ParentFont = False
+      OnClick = 'sWebLabel7Click'
+      Font.Charset = 'DEFAULT_CHARSET'
+      Font.Color = 'clWindowText'
+      Font.Height = -11
+      Font.Name = 'Tahoma'
+      Font.Style = []
+      HoverFont.Charset = 'DEFAULT_CHARSET'
+      HoverFont.Color = 'clWindowText'
+      HoverFont.Height = -11
+      HoverFont.Name = 'Tahoma'
+      HoverFont.Style = []
+    sGroupBox3: TsGroupBox
+      Left = 282
+      Top = 0
+      Width = 247
+      Height = 297
+      Caption = 'Curve'
+      TabOrder = 0
+      img_Curve: TImage
+        Left = 12
+        Top = 122
+        Width = 225
+        Height = 172
+        Cursor = 'crHandPoint'
+        Hint = 'Curve Wizaed'
+        OnClick = 'img_CurveClick'
+      sWebLabel2: TsWebLabel
+        Left = 174
+        Top = 1
+        Width = 57
+        Height = 13
+        Caption = 'Help Center'
+        ParentFont = False
+        OnClick = 'sWebLabel2Click'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -11
+        Font.Name = 'Tahoma'
+        Font.Style = []
+        HoverFont.Charset = 'DEFAULT_CHARSET'
+        HoverFont.Color = 'clWindowText'
+        HoverFont.Height = -11
+        HoverFont.Name = 'Tahoma'
+        HoverFont.Style = []
+      EQ: TsComboBox
+        Left = 34
+        Top = 37
+        Width = 65
+        Height = 21
+        Alignment = 'taCenter'
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Static'
+        BoundLabel.Layout = 'sclTopCenter'
+        ItemIndex = -1
+        TabOrder = 0
+        Text = 'OFF'
+        Items.Strings = [('string', 'OFF'), ('string', 'ON')]
+      CurveN: TsSpinEdit
+        Left = 144
+        Top = 36
+        Width = 73
+        Height = 21
+        Alignment = 'taCenter'
+        NumbersOnly = True
+        TabOrder = 1
+        OnChange = 'CurveNChange'
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Curve N'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 8
+      sButton1: TsButton
+        Left = 44
+        Top = 77
+        Width = 169
+        Height = 25
+        Caption = 'Open Curve Wizard'
+        TabOrder = 2
+        OnClick = 'img_CurveClick'
+    sGroupBox2: TsGroupBox
+      Left = 8
+      Top = 87
+      Width = 268
+      Height = 74
+      Caption = ' Calibration '
+      TabOrder = 1
+      KD_HI: TsSpinEdit
+        Left = 70
+        Top = 40
+        Width = 49
+        Height = 21
+        NumbersOnly = True
+        TabOrder = 0
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'KD HI'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 255
+      KD_LO: TsSpinEdit
+        Left = 125
+        Top = 40
+        Width = 49
+        Height = 21
+        NumbersOnly = True
+        TabOrder = 1
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'KD LO'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 255
+      BIAS: TsSpinEdit
+        Left = 205
+        Top = 40
+        Width = 49
+        Height = 21
+        NumbersOnly = True
+        TabOrder = 2
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Bias'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 32000
+        MinValue = -32000
+      MPL: TsSpinEdit
+        Left = 11
+        Top = 40
+        Width = 49
+        Height = 21
+        NumbersOnly = True
+        TabOrder = 3
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Multiplier'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 15
+    sGroupBox4: TsGroupBox
+      Left = 8
+      Top = 228
+      Width = 268
+      Height = 67
+      Caption = ' Filters '
+      TabOrder = 2
+      sWebLabel5: TsWebLabel
+        Left = 199
+        Top = 1
+        Width = 57
+        Height = 13
+        Caption = 'Help Center'
+        ParentFont = False
+        OnClick = 'sWebLabel5Click'
+        Font.Charset = 'DEFAULT_CHARSET'
+        Font.Color = 'clWindowText'
+        Font.Height = -11
+        Font.Name = 'Tahoma'
+        Font.Style = []
+        HoverFont.Charset = 'DEFAULT_CHARSET'
+        HoverFont.Color = 'clWindowText'
+        HoverFont.Height = -11
+        HoverFont.Name = 'Tahoma'
+        HoverFont.Style = []
+      HF: TsSpinEdit
+        Left = 205
+        Top = 31
+        Width = 34
+        Height = 21
+        NumbersOnly = True
+        TabOrder = 0
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'HF'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = 1
+        MaxValue = 8
+      TRH: TsTrackEdit
+        Left = 142
+        Top = 31
+        Width = 42
+        Height = 21
+        TabOrder = 1
+        Text = '0'
+        BoundLabel.Active = True
+        BoundLabel.Indent = 3
+        BoundLabel.Caption = 'Value'
+        BoundLabel.Layout = 'sclTopCenter'
+        Increment = -9223372036854775808
+!! parse error: index out of range at 1632451812/24193
