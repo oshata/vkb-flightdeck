@@ -692,7 +692,7 @@
 
           <div class="card">
             <h2>Phase 2 NVRAM / <code>.cfg</code> Inspector (Read-Only) <span class="exp-badge">Experimental</span></h2>
-            <p class="hint">Static RE decoder (<code>docs/profile_layout.md</code>): parses <code>0xC00</code> Next-Gen blocks (+0x6c0/+0x800/+0x9e0 tables) or Classic <code>0x400</code> headers with optional RC4 decryption.</p>
+            <p class="hint">Static RE decoder (<code>docs/profile_layout.md</code>): parses <code>0xC00</code> Next-Gen blocks (+0x2b9/+0x470/+0x6c0/+0x800/+0x9e0 tables) or Classic <code>0x400</code> headers with optional RC4 decryption.</p>
             <div class="form-grid">
               <label class="field">Saved Backup <select id="nvram-backup"></select></label>
               <label class="field">Or upload .bin/.cfg <input type="file" id="nvram-file" accept=".bin,.cfg,application/octet-stream"></label>
@@ -701,7 +701,27 @@
             <div class="btn-row" style="margin-bottom:10px">
               <button type="button" class="btn primary small" id="btn-nvram-inspect">Inspect NVRAM [Experimental]</button>
             </div>
-            <pre id="nvram-out" class="code">Select a saved backup or upload a dump to inspect.</pre>
+            <div id="nvram-visual"></div>
+            <details style="margin-top:8px;">
+              <summary class="muted" style="cursor:pointer;font-size:12px;">Raw JSON Output</summary>
+              <pre id="nvram-out" class="code">Select a saved backup or upload a dump to inspect.</pre>
+            </details>
+
+            <h3 style="margin-top:14px;">Side-by-Side <code>.bin</code> / <code>.cfg</code> Diff <span class="exp-badge">Experimental</span></h3>
+            <div class="form-grid">
+              <label class="field">Dump A (Backup) <select id="nvram-diff-a"></select></label>
+              <label class="field">Or File A <input type="file" id="nvram-diff-file-a" accept=".bin,.cfg,application/octet-stream"></label>
+              <label class="field">Dump B (Backup) <select id="nvram-diff-b"></select></label>
+              <label class="field">Or File B <input type="file" id="nvram-diff-file-b" accept=".bin,.cfg,application/octet-stream"></label>
+            </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <button type="button" class="btn small" id="btn-nvram-diff">Diff NVRAM Dumps [Experimental]</button>
+            </div>
+            <div id="nvram-diff-visual"></div>
+            <details style="margin-top:6px;">
+              <summary class="muted" style="cursor:pointer;font-size:12px;">Raw Diff JSON</summary>
+              <pre id="nvram-diff-out" class="code">No NVRAM diff run yet.</pre>
+            </details>
           </div>
         </div>
       </div>
@@ -961,6 +981,8 @@
       let pendingDiffFileB64 = null;
       let pendingRestoreFileB64 = null;
       let pendingNvramFileB64 = null;
+      let pendingNvramDiffAB64 = null;
+      let pendingNvramDiffBB64 = null;
 
       function setStatus(text, level = "", tapFile = null) {
         const toast = $("status-toast");
@@ -1244,12 +1266,18 @@
         const selDiff = $("df-backup");
         const selRes = $("rs-backup");
         const selNvr = $("nvram-backup");
+        const selNvrA = $("nvram-diff-a");
+        const selNvrB = $("nvram-diff-b");
         const prevDiff = selDiff.value;
         const prevRes = selRes.value;
         const prevNvr = selNvr ? selNvr.value : "";
+        const prevNvrA = selNvrA ? selNvrA.value : "";
+        const prevNvrB = selNvrB ? selNvrB.value : "";
         selDiff.textContent = "";
         selRes.textContent = "";
         if (selNvr) selNvr.textContent = "";
+        if (selNvrA) selNvrA.textContent = "";
+        if (selNvrB) selNvrB.textContent = "";
 
         if (!res.backups.length) {
           const tr = document.createElement("tr");
@@ -1261,7 +1289,7 @@
           return;
         }
         for (const b of res.backups) {
-          for (const sel of [selDiff, selRes, selNvr].filter(Boolean)) {
+          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB].filter(Boolean)) {
             const opt = document.createElement("option");
             opt.value = b.name;
             opt.textContent = b.name;
@@ -1335,6 +1363,8 @@
         if (prevDiff) selDiff.value = prevDiff;
         if (prevRes) selRes.value = prevRes;
         if (prevNvr && selNvr) selNvr.value = prevNvr;
+        if (prevNvrA && selNvrA) selNvrA.value = prevNvrA;
+        if (prevNvrB && selNvrB) selNvrB.value = prevNvrB;
       }
 
       $("bk-run-btn").addEventListener("click", async () => {
@@ -1972,15 +2002,133 @@
         }
       });
 
-      $("nvram-file").addEventListener("change", async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) { pendingNvramFileB64 = null; return; }
+      async function readFileToB64(inputEvent) {
+        const file = inputEvent.target.files && inputEvent.target.files[0];
+        if (!file) return null;
         const bytes = new Uint8Array(await file.arrayBuffer());
         let bin = "";
         for (let i = 0; i < bytes.length; i += 0x4000) {
           bin += String.fromCharCode(...bytes.subarray(i, i + 0x4000));
         }
-        pendingNvramFileB64 = btoa(bin);
+        return btoa(bin);
+      }
+      function makeSimpleTable(title, cols, rows) {
+        const box = document.createElement("div");
+        box.className = "finding-box";
+        box.style.marginTop = "8px";
+        const h4 = document.createElement("h4");
+        h4.textContent = title;
+        box.appendChild(h4);
+        const tbl = document.createElement("table");
+        tbl.style.fontSize = "12px";
+        const thead = document.createElement("thead");
+        const htr = document.createElement("tr");
+        for (const c of cols) {
+          const th = document.createElement("th"); th.textContent = c; htr.appendChild(th);
+        }
+        thead.appendChild(htr); tbl.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        for (const r of rows) {
+          const tr = document.createElement("tr");
+          for (const v of r) {
+            const td = document.createElement("td"); td.className = "mono"; td.textContent = String(v); tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody); box.appendChild(tbl);
+        return box;
+      }
+      function renderNvramInspectVisual(res) {
+        const wrap = $("nvram-visual");
+        wrap.textContent = "";
+        const sum = document.createElement("div");
+        sum.className = "finding-box";
+        const h4 = document.createElement("h4");
+        h4.textContent = `Summary: ${res.layout} (${res.size} B | CRC32 ${res.crc32}${res.rc4_applied ? " | RC4 Decrypted" : ""})`;
+        sum.appendChild(h4);
+        if (res.shift_header_ng && Object.keys(res.shift_header_ng).length) {
+          const sh = res.shift_header_ng;
+          const p = document.createElement("div");
+          p.textContent = `NG Shift Header (@+0x2B9): enabled=${sh.enabled}, base_btn=B${sh.base_btn}, flags=0x${Number(sh.flags_2ba).toString(16)}`;
+          sum.appendChild(p);
+        }
+        if (res.flags && Object.keys(res.flags).length) {
+          const p = document.createElement("div");
+          p.textContent = "Header Flags: " + Object.entries(res.flags).map(([k, v]) => `${k}=${v}`).join(", ");
+          sum.appendChild(p);
+        }
+        wrap.appendChild(sum);
+        if (res.regions && res.regions.length) {
+          wrap.appendChild(makeSimpleTable(
+            "Verified Next-Gen Sub-Tables",
+            ["Region", "Offset", "Size", "Non-Zero", "Head Hex"],
+            res.regions.map(r => [r.name, r.rel_offset, `${r.size} B`, r.nonzero, r.head_hex]),
+          ));
+        }
+        if (res.buttons_ng && res.buttons_ng.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded NG Physical Buttons @+0x800 (${res.buttons_ng.length})`,
+            ["Phys Btn", "Offset", "Opcode", "Submode", "Param", "2-Slot", "Flags"],
+            res.buttons_ng.map(b => [`B${b.phys_btn}`, b.offset, b.opcode, b.submode, b.param, b.two_slot ? "yes" : "no", `0x${b.flags.toString(16)}`]),
+          ));
+        }
+        if (res.booleans_ng && res.booleans_ng.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded NG Booleans / Axis2Btn @+0x470 (${res.booleans_ng.length})`,
+            ["Index", "Offset", "Target Btn", "Func", "Virtual", "Span"],
+            res.booleans_ng.map(b => [b.index, b.offset, `B${b.target_btn}`, b.func_code, b.virtual_layer ? "yes" : "no", b.span]),
+          ));
+        }
+        if (res.axes_classic && res.axes_classic.length) {
+          wrap.appendChild(makeSimpleTable(
+            "Decoded Classic Axis Descriptors @+0x330",
+            ["Axis#", "Offset", "Sensor Type", "Raw Hex"],
+            res.axes_classic.map(a => [a.index, a.offset, a.sensor_type, a.raw_hex]),
+          ));
+        }
+      }
+      function renderNvramDiffVisual(res) {
+        const wrap = $("nvram-diff-visual");
+        wrap.textContent = "";
+        const box = document.createElement("div");
+        box.className = "finding-box";
+        const h4 = document.createElement("h4");
+        h4.textContent = res.identical
+          ? `Identical (${res.size_a} B, CRC32 ${res.summary_a.crc32})`
+          : `${res.diff_count} differing byte(s) | A: ${res.summary_a.layout} (${res.summary_a.crc32}) vs B: ${res.summary_b.layout} (${res.summary_b.crc32})`;
+        box.appendChild(h4);
+        wrap.appendChild(box);
+        if (res.region_diffs && res.region_diffs.length) {
+          wrap.appendChild(makeSimpleTable(
+            "NG Region Changes",
+            ["Region", "Offset", "Changed / Size"],
+            res.region_diffs.map(r => [r.name, r.rel_offset, `${r.changed_bytes} / ${r.size} B`]),
+          ));
+        }
+        if (res.button_diffs && res.button_diffs.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Button Mapping Diffs @+0x800 (${res.button_diffs.length})`,
+            ["Phys Btn", "Status", "A", "B"],
+            res.button_diffs.map(d => [`B${d.phys_btn}`, d.status, d.a ? `${d.a.opcode}/${d.a.param}` : "-", d.b ? `${d.b.opcode}/${d.b.param}` : "-"]),
+          ));
+        }
+        if (res.byte_diffs && res.byte_diffs.length) {
+          wrap.appendChild(makeSimpleTable(
+            `First Raw Byte Differences (${res.byte_diffs.length} shown)`,
+            ["Offset", "Dump A", "Dump B"],
+            res.byte_diffs.map(b => [b.offset, b.a, b.b]),
+          ));
+        }
+      }
+
+      $("nvram-file").addEventListener("change", async (e) => {
+        pendingNvramFileB64 = await readFileToB64(e);
+      });
+      $("nvram-diff-file-a").addEventListener("change", async (e) => {
+        pendingNvramDiffAB64 = await readFileToB64(e);
+      });
+      $("nvram-diff-file-b").addEventListener("change", async (e) => {
+        pendingNvramDiffBB64 = await readFileToB64(e);
       });
       $("btn-nvram-inspect").addEventListener("click", async () => {
         try {
@@ -1991,8 +2139,27 @@
             method: "POST",
             body: JSON.stringify(body),
           });
+          renderNvramInspectVisual(res);
           $("nvram-out").textContent = JSON.stringify(res, null, 2);
           setStatus(`Inspected NVRAM layout: ${res.layout} (${res.size} B) [Experimental]`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+      $("btn-nvram-diff").addEventListener("click", async () => {
+        try {
+          const body = { rc4_key: $("nvram-rc4-key").value.trim() };
+          if (pendingNvramDiffAB64) body.data_a_b64 = pendingNvramDiffAB64;
+          else if ($("nvram-diff-a").value) body.backup_a = $("nvram-diff-a").value;
+          if (pendingNvramDiffBB64) body.data_b_b64 = pendingNvramDiffBB64;
+          else if ($("nvram-diff-b").value) body.backup_b = $("nvram-diff-b").value;
+          const res = await api("/api/nvram/diff", {
+            method: "POST",
+            body: JSON.stringify(body),
+          });
+          renderNvramDiffVisual(res);
+          $("nvram-diff-out").textContent = JSON.stringify(res, null, 2);
+          setStatus(res.identical ? "NVRAM dumps are identical." : `NVRAM diff: ${res.diff_count} byte(s) changed [Experimental]`, "ok");
         } catch (err) {
           setStatus(err.message, "err");
         }

@@ -43,7 +43,7 @@ from .crc import crc32_image
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink
 from .mock import MockLink
-from .nvram import inspect_nvram
+from .nvram import diff_nvram, inspect_nvram
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
 
@@ -315,6 +315,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="optional hex RC4 key for Classic encrypted NVRAM")
     sp.add_argument("--json", action="store_true",
                     help="print full inspection payload as JSON")
+
+    sp = sub.add_parser("diff-nvram",
+                        help="[Experimental] compare two NVRAM / .cfg dumps across tables and bytes")
+    sp.add_argument("file_a", help="first binary dump (.bin / .cfg)")
+    sp.add_argument("file_b", help="second binary dump (.bin / .cfg)")
+    sp.add_argument("--rc4-key", dest="rc4_key", default=None,
+                    help="optional hex RC4 key for Classic encrypted NVRAM")
+    sp.add_argument("--json", action="store_true",
+                    help="print full diff payload as JSON")
     return ap
 
 
@@ -954,11 +963,27 @@ def cmd_inspect_nvram(a: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
+def cmd_diff_nvram(a: argparse.Namespace, cfg: Config) -> int:
+    """[Experimental] Diff two NVRAM / .cfg dumps structurally and bytewise."""
+    with open(a.file_a, "rb") as fa, open(a.file_b, "rb") as fb:
+        blob_a, blob_b = fa.read(), fb.read()
+    key = bytes.fromhex(a.rc4_key.replace(" ", "")) if a.rc4_key else None
+    res = diff_nvram(blob_a, blob_b, ng=bool(getattr(a, "ng", False)), rc4_key=key)
+    if a.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"identical    : {res['identical']} ({res['diff_count']} byte diff(s))")
+        print(f"button_diffs : {len(res['button_diffs'])}  boolean_diffs: {len(res['boolean_diffs'])}")
+        for rd in res["region_diffs"]:
+            print(f"region       : {rd['name']} @{rd['rel_offset']}: {rd['changed_bytes']}/{rd['size']} changed")
+    return 0
+
+
 HANDLERS = {"scan": cmd_scan, "sections": cmd_sections, "mask": cmd_mask,
             "partial": cmd_partial, "read": cmd_read, "write": cmd_write,
             "short": cmd_short, "analyse": cmd_analyse, "monitor": cmd_monitor,
             "backup": cmd_backup, "restore": cmd_restore, "diff": cmd_diff,
-            "ui": cmd_ui, "inspect-nvram": cmd_inspect_nvram}
+            "ui": cmd_ui, "inspect-nvram": cmd_inspect_nvram, "diff-nvram": cmd_diff_nvram}
 
 
 def main(argv: list[str] | None = None) -> int:

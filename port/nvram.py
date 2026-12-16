@@ -185,3 +185,84 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "shift_header_ng": shift_header_ng,
         "preview_hex": work[:64].hex(" "),
     }
+
+
+def diff_nvram(blob_a: bytes, blob_b: bytes, *, ng: bool = True,
+               rc4_key: bytes | None = None) -> dict:
+    """Compare two NVRAM / .cfg dumps across structural tables and raw bytes."""
+    work_a = rc4_crypt(bytes(blob_a), rc4_key) if rc4_key else bytes(blob_a)
+    work_b = rc4_crypt(bytes(blob_b), rc4_key) if rc4_key else bytes(blob_b)
+    info_a = inspect_nvram(work_a, ng=ng, rc4_key=None)
+    info_b = inspect_nvram(work_b, ng=ng, rc4_key=None)
+
+    shared = min(len(work_a), len(work_b))
+    byte_diffs: list[dict] = []
+    diff_count = abs(len(work_a) - len(work_b))
+    for i in range(shared):
+        if work_a[i] != work_b[i]:
+            diff_count += 1
+            if len(byte_diffs) < 64:
+                byte_diffs.append({
+                    "offset": f"0x{i:04x}",
+                    "a": f"0x{work_a[i]:02x}",
+                    "b": f"0x{work_b[i]:02x}",
+                })
+
+    map_a = {b["phys_btn"]: b for b in info_a.get("buttons_ng", [])}
+    map_b = {b["phys_btn"]: b for b in info_b.get("buttons_ng", [])}
+    button_diffs: list[dict] = []
+    for btn in sorted(set(map_a) | set(map_b)):
+        ba, bb = map_a.get(btn), map_b.get(btn)
+        if ba != bb:
+            status = "added" if ba is None else ("removed" if bb is None else "changed")
+            button_diffs.append({"phys_btn": btn, "status": status, "a": ba, "b": bb})
+
+    bool_a = {x["index"]: x for x in info_a.get("booleans_ng", [])}
+    bool_b = {x["index"]: x for x in info_b.get("booleans_ng", [])}
+    boolean_diffs: list[dict] = []
+    for idx in sorted(set(bool_a) | set(bool_b)):
+        xa, xb = bool_a.get(idx), bool_b.get(idx)
+        if xa != xb:
+            status = "added" if xa is None else ("removed" if xb is None else "changed")
+            boolean_diffs.append({"index": idx, "status": status, "a": xa, "b": xb})
+
+    region_diffs: list[dict] = []
+    reg_b_map = {r["name"]: r for r in info_b.get("regions", [])}
+    for ra in info_a.get("regions", []):
+        rb = reg_b_map.get(ra["name"])
+        if rb and ra["size"] == rb["size"]:
+            sa = work_a[ra["offset"]:ra["offset"] + ra["size"]]
+            sb = work_b[rb["offset"]:rb["offset"] + rb["size"]]
+            changed = sum(1 for x, y in zip(sa, sb) if x != y)
+            region_diffs.append({
+                "name": ra["name"],
+                "rel_offset": ra["rel_offset"],
+                "size": ra["size"],
+                "changed_bytes": changed,
+            })
+
+    ax_a = {x["index"]: x for x in info_a.get("axes_classic", [])}
+    ax_b = {x["index"]: x for x in info_b.get("axes_classic", [])}
+    axis_diffs: list[dict] = []
+    for idx in sorted(set(ax_a) | set(ax_b)):
+        aa, ab = ax_a.get(idx), ax_b.get(idx)
+        if aa != ab:
+            status = "added" if aa is None else ("removed" if ab is None else "changed")
+            axis_diffs.append({"index": idx, "status": status, "a": aa, "b": ab})
+
+    return {
+        "experimental": True,
+        "ng": bool(ng),
+        "rc4_applied": bool(rc4_key),
+        "identical": diff_count == 0,
+        "size_a": len(work_a),
+        "size_b": len(work_b),
+        "diff_count": diff_count,
+        "byte_diffs": byte_diffs,
+        "button_diffs": button_diffs,
+        "boolean_diffs": boolean_diffs,
+        "region_diffs": region_diffs,
+        "axis_diffs": axis_diffs,
+        "summary_a": {k: info_a[k] for k in ("layout", "size", "crc32", "shift_header_ng")},
+        "summary_b": {k: info_b[k] for k in ("layout", "size", "crc32", "shift_header_ng")},
+    }

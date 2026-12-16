@@ -295,6 +295,39 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual([r["rel_offset"] for r in res["regions"]], ["0x6c0", "0x800", "0x9e0"])
         self.assertEqual([r["nonzero"] for r in res["regions"]], [1, 1, 1])
 
+    def test_web_nvram_diff_and_hosas_curve_ui(self):
+        status, html_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        html = html_bytes.decode("utf-8")
+        for needle in (
+            'id="opt-curve-axis"', 'id="opt-sat"', 'id="btn-curve-reset"',
+            'value="sc"', 'value="elite_hosas"', 'STRAFE_X', 'STRAFE_Y', 'STRAFE_Z',
+        ):
+            self.assertIn(needle, html)
+
+        status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")
+        self.assertEqual(status, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        for needle in ('id="nvram-visual"', 'id="btn-nvram-diff"', 'id="nvram-diff-visual"'):
+            self.assertIn(needle, hw_html)
+
+        a = bytearray(0xC00)
+        b = bytearray(0xC00)
+        a[0x800:0x803] = bytes([(3 << 3) | 1, 2, 0x01])
+        b[0x800:0x803] = bytes([(3 << 3) | 1, 5, 0x01])
+        b[0x6C5] = 0x99
+        status, res = self._req("/api/hw/nvram/diff", "POST", {
+            "data_a_b64": base64.b64encode(bytes(a)).decode("ascii"),
+            "data_b_b64": base64.b64encode(bytes(b)).decode("ascii"),
+            "ng": True,
+        })
+        self.assertEqual(status, 200)
+        self.assertFalse(res["identical"])
+        self.assertEqual(res["diff_count"], 2)
+        self.assertEqual(len(res["button_diffs"]), 1)
+        self.assertEqual(res["button_diffs"][0]["status"], "changed")
+        self.assertEqual(res["button_diffs"][0]["b"]["param"], 5)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -640,6 +673,75 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertIn("Name=VKB FlightDeck", out)
         self.assertIn("Icon=vkb-flightdeck", out)
         self.assertIn("vkb-flightdeck-tray.desktop", out)
+
+    def test_per_axis_curves_and_6dof_hosas(self):
+        ecodes = self.hotas_mod.ecodes
+        b = self._make_bridge(tm_mode=True)
+        b.kb = _FakeUi()
+        b.axis_ranges["stick"]["ABS_X"] = (0, 4095)
+        b.axis_ranges["throttle"].update({"ABS_X": (0, 4095), "ABS_Y": (0, 4095), "ABS_RZ": (0, 4095)})
+        b.config["axis_curves"] = {
+            "LX": {"deadzone": 0.10, "expo": 2.0, "saturation": 0.50},
+        }
+        b.config["throttle"]["axes"] = {
+            "ABS_X": "STRAFE_X",
+            "ABS_Y": "STRAFE_Z",
+            "ABS_RZ": "STRAFE_Y",
+        }
+
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 4095))
+        self.assertAlmostEqual(b.xbox_out["lx"], 16384, delta=2)
+
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 0))
+        self.assertLess(b.hosas_out["strafe_x"], -20000)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_A, 1), b.kb.events)
+
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_RZ, 4095))
+        self.assertGreater(b.hosas_out["strafe_y"], 20000)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_SPACE, 1), b.kb.events)
+
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Y, 4095))
+        self.assertGreater(b.hosas_out["strafe_z"], 20000)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_W, 1), b.kb.events)
+
+    def test_nvram_diff_ng_and_classic_and_cli(self):
+        import contextlib, io, tempfile
+        from port.cli import main as cli_main
+        from port.nvram import diff_nvram, rc4_crypt
+
+        ng_a = bytearray(0xC00)
+        ng_b = bytearray(0xC00)
+        ng_a[0x800:0x803] = bytes([(3 << 3) | 1, 1, 0])
+        ng_b[0x800:0x803] = bytes([(3 << 3) | 1, 4, 0])
+        ng_b[0x470 + 3] = 2
+        ng_b[0x470 + 5] = 0x40
+        ng_b[0x6C0] = 0x22
+        d = diff_nvram(bytes(ng_a), bytes(ng_b), ng=True)
+        self.assertEqual(d["diff_count"], 4)
+        self.assertEqual(len(d["button_diffs"]), 1)
+        self.assertEqual(len(d["boolean_diffs"]), 1)
+        self.assertEqual([r["changed_bytes"] for r in d["region_diffs"]], [1, 1, 0])
+
+        cl_a = bytearray(0x400)
+        cl_b = bytearray(0x400)
+        cl_a[0x330 + 2] = 1
+        cl_b[0x330 + 2] = 5
+        enc_a = rc4_crypt(bytes(cl_a), b"TESTKEY")
+        enc_b = rc4_crypt(bytes(cl_b), b"TESTKEY")
+        dc = diff_nvram(enc_a, enc_b, ng=False, rc4_key=b"TESTKEY")
+        self.assertEqual(dc["diff_count"], 1)
+        self.assertEqual(len(dc["axis_diffs"]), 1)
+        self.assertEqual(dc["axis_diffs"][0]["b"]["sensor_type"], 5)
+
+        with tempfile.NamedTemporaryFile(suffix=".bin") as f1, tempfile.NamedTemporaryFile(suffix=".bin") as f2:
+            f1.write(ng_a); f1.flush()
+            f2.write(ng_b); f2.flush()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(["--ng", "diff-nvram", f1.name, f2.name, "--json"])
+            self.assertEqual(rc, 0)
+            parsed = json.loads(buf.getvalue())
+            self.assertEqual(parsed["diff_count"], 4)
 
 
 if __name__ == "__main__":

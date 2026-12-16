@@ -40,7 +40,7 @@ from .config import Config, parse_block_mask
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink
 from .mock import MockLink
-from .nvram import inspect_nvram
+from .nvram import diff_nvram, inspect_nvram
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
 from .zconfig import parse_zconfig_ini, udev_rules_text
@@ -1162,6 +1162,38 @@ class WebState:
         except Exception as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, "inspect_error", str(exc)) from exc
 
+    def _load_blob(self, b64_val, backup_name, label: str) -> bytes:
+        if b64_val:
+            try:
+                return base64.b64decode(b64_val, validate=True)
+            except Exception as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_b64", str(exc)) from exc
+        if backup_name:
+            p = _safe_child(self.backups_dir, backup_name)
+            if not p.is_file():
+                raise ApiError(HTTPStatus.NOT_FOUND, "missing_backup",
+                               f"no such backup {backup_name!r} for {label}")
+            return p.read_bytes()
+        raise ApiError(HTTPStatus.BAD_REQUEST, "missing_payload",
+                       f"provide backup or base64 payload for {label}")
+
+    def diff_nvram_req(self, body: dict) -> dict:
+        blob_a = self._load_blob(body.get("data_a_b64"), body.get("backup_a"), "A")
+        blob_b = self._load_blob(body.get("data_b_b64"), body.get("backup_b"), "B")
+        ng = _parse_bool(body.get("ng", self.ng), name="ng")
+        key_hex = (body.get("rc4_key") or "").strip().replace(" ", "")
+        rc4_key: bytes | None = None
+        if key_hex:
+            try:
+                rc4_key = bytes.fromhex(key_hex)
+            except ValueError as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_key",
+                               f"invalid RC4 hex key: {exc}") from exc
+        try:
+            return diff_nvram(blob_a, blob_b, ng=ng, rc4_key=rc4_key)
+        except Exception as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "diff_error", str(exc)) from exc
+
 
 def send_bytes(handler: BaseHTTPRequestHandler, status: int, content_type: str,
                data: bytes, extra_headers: dict[str, str] | None = None) -> None:
@@ -1302,6 +1334,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/monitor": state.monitor,
         "/zconfig/parse": state.parse_zconfig,
         "/nvram/inspect": state.inspect_nvram_req,
+        "/nvram/diff": state.diff_nvram_req,
     }
     fn = routes.get(sub)
     if fn is None:

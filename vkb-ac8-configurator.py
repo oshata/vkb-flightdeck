@@ -252,9 +252,11 @@ DEFAULT_CONFIG = {
         "FlightSimulator2024": "",
         "aces": "",
         "Il-2": "",
+        "StarCitizen": "",
     },
     "macros": {},
     "tempo": {s: {} for s in SLOTS},
+    "axis_curves": {},
 }
 
 DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
@@ -321,6 +323,8 @@ def normalize_config(cfg):
     else:
         for slot in SLOTS:
             cfg["tempo"].setdefault(slot, {})
+    if "axis_curves" not in cfg or not isinstance(cfg["axis_curves"], dict):
+        cfg["axis_curves"] = {}
     return cfg
 
 
@@ -1124,6 +1128,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="msfs">Microsoft Flight Simulator 2024</option>
             <option value="wt">War Thunder</option>
             <option value="il2">IL-2 Sturmovik: Great Battles</option>
+            <option value="sc">Star Citizen (6DoF HOSAS)</option>
+            <option value="elite_hosas">Elite Dangerous (6DoF HOSAS)</option>
             <option value="generic">Generic Flight Sim (Custom)</option>
           </select>
         </label>
@@ -1190,7 +1196,25 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
 
     <div class="panel-card">
-      <div class="panel-title"><span>Response Curve &amp; Deadzones</span></div>
+      <div class="panel-title">
+        <span>Response Curve &amp; Deadzones</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <select id="opt-curve-axis" class="bar-sel" aria-label="Curve target axis" style="font-size:11px;padding:2px 6px;">
+            <option value="global">Global Default</option>
+            <option value="LX">Roll (LX)</option>
+            <option value="LY">Pitch (LY)</option>
+            <option value="TWIST_YAW">Yaw Twist</option>
+            <option value="RUDDER_YAW">Rudder Pedals</option>
+            <option value="THROTTLE">Throttle</option>
+            <option value="RX">Camera X (RX)</option>
+            <option value="RY">Camera Y (RY)</option>
+            <option value="STRAFE_X">6DoF Strafe X (A/D)</option>
+            <option value="STRAFE_Y">6DoF Strafe Y (Space/Ctrl)</option>
+            <option value="STRAFE_Z">6DoF Strafe Z (W/S)</option>
+          </select>
+          <button id="btn-curve-reset" type="button" class="small" title="Reset per-axis override to Global Default">Reset Axis</button>
+        </div>
+      </div>
       <div class="curve-row">
         <svg id="curve-svg" width="140" height="84" viewBox="0 0 140 84"
              style="background:var(--panel);border:1px solid var(--border);border-radius:8px;flex-shrink:0;">
@@ -1201,8 +1225,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <path id="curve-path" d="" fill="none" stroke="#38bdf8" stroke-width="2.25" stroke-linecap="round"/>
         </svg>
         <div class="sliders-grid">
-          <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.15" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
-          <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="1.0" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
+          <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.20" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
+          <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
+          <label class="slider-row" title="Maximum output clamp (effective on per-axis curves)"><span>Saturation</span><input type="range" id="opt-sat" min="0.25" max="1.0" step="0.05" /><span id="lbl-sat" class="slider-val">100%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: digital LB/RB yaw threshold on stick twist"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: throttle midpoint dividing LT brake and RT thrust"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: neutral throttle deadband around center"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
@@ -1343,6 +1368,16 @@ const KB_ACTIONS = [
   ["KB_M", "Key: M"],
   ["KB_F", "Key: F"],
   ["KB_C", "Key: C"],
+  ["KB_A", "Key: A (Strafe L)"],
+  ["KB_D", "Key: D (Strafe R)"],
+  ["KB_W", "Key: W (Strafe Fwd)"],
+  ["KB_S", "Key: S (Strafe Back)"],
+  ["KB_SPACE", "Key: Space (Strafe Up)"],
+  ["KB_LCTRL", "Key: LCtrl (Strafe Dn)"],
+  ["KB_Q", "Key: Q (Roll L)"],
+  ["KB_E", "Key: E (Roll R)"],
+  ["KB_R", "Key: R"],
+  ["KB_LSHIFT", "Key: LShift (Boost)"],
 ];
 
 const GAMES = {
@@ -1607,6 +1642,62 @@ const GAMES = {
       },
     },
   },
+  sc: {
+    name: "Star Citizen (6DoF HOSAS)",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Fire Group 1", B: "Fire Group 2", X: "Missile Lock / Launch", Y: "Target Under Reticle",
+      LB: "Spacebrake", RB: "Boost / Afterburner", HIGH_G: "Decoupled Mode Toggle", FLARES: "Decoy / Noise",
+      LT: "Strafe Back (Xbox)", RT: "Strafe Fwd (Xbox)", R3: "Quantum Drive", L3: "ESP / Gimbal Mode",
+      BACK: "Starmap", START: "Game Menu",
+      DPAD_UP: "Shields: Front / Power", DPAD_DOWN: "Shields: Reset", DPAD_LEFT: "Limiter Down", DPAD_RIGHT: "Limiter Up",
+    },
+    checklist: [
+      ["Weapon 1", ["A"]], ["Weapon 2", ["B"]], ["Pitch/Yaw/Roll", ["LX", "LY", "TWIST_YAW"]],
+      ["Strafe 6DoF", ["STRAFE_X", "STRAFE_Y", "STRAFE_Z"]], ["Boost", ["RB"]], ["Decoy", ["FLARES"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "2": "SHIFT", "3": "B", "4": "X", "5": "Y", "6": "R3", "7": "LB", "8": "RB", "9": "BACK", "10": "START", "13": "FLARES" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "HIGH_G", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "STRAFE_X", "ABS_Y": "STRAFE_Z", "ABS_RZ": "STRAFE_Y" },
+        hat: "DPAD",
+      },
+    },
+  },
+  elite_hosas: {
+    name: "Elite Dangerous (6DoF HOSAS)",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Primary Fire", B: "Secondary Fire", X: "Cycle Fire Group", Y: "Target Ahead",
+      LB: "Vertical Down / Reverse", RB: "Boost", HIGH_G: "Flight Assist Off", FLARES: "Chaff / Heatsink",
+      LT: "Strafe Back (Xbox)", RT: "Strafe Fwd (Xbox)", R3: "Supercruise / FSD", L3: "Cargo / Landing Gear",
+      BACK: "Galaxy / System Map", START: "Pause Menu",
+      DPAD_UP: "Pips: Engines", DPAD_DOWN: "Pips: Reset", DPAD_LEFT: "Pips: Systems", DPAD_RIGHT: "Pips: Weapons",
+    },
+    checklist: [
+      ["Primary", ["A"]], ["Secondary", ["B"]], ["FA-Off", ["HIGH_G"]],
+      ["Strafe 6DoF", ["STRAFE_X", "STRAFE_Y", "STRAFE_Z"]], ["Pips Hat", ["DPAD"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "2": "SHIFT", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "FLARES" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "HIGH_G", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "STRAFE_X", "ABS_Y": "STRAFE_Z", "ABS_RZ": "STRAFE_Y" },
+        hat: "DPAD",
+      },
+    },
+  },
   generic: {
     name: "Generic Flight Sim (Custom)",
     recommended_mode: "thrustmaster",
@@ -1687,6 +1778,9 @@ function getAxisOptions() {
       ["TWIST_YAW", "Yaw Twist (T.Flight Rz Analog)", false],
       ["RUDDER_YAW", "Rudder Pedals (T.Flight Rz Analog)", false],
       ["THROTTLE", "Throttle (T.Flight 0–100%)", false],
+      ["STRAFE_X", "Strafe Left / Right (6DoF A/D)", false],
+      ["STRAFE_Y", "Strafe Up / Down (6DoF Space/Ctrl)", false],
+      ["STRAFE_Z", "Strafe Fwd / Back (6DoF W/S)", false],
       ["RX", "Camera X (Xbox-only)", true],
       ["RY", "Camera Y (Xbox-only)", true],
     ];
@@ -1698,6 +1792,9 @@ function getAxisOptions() {
     ["TWIST_YAW", "Yaw Twist (LB / RB)", false],
     ["RUDDER_YAW", "Rudder Pedals (LB / RB Yaw)", false],
     ["THROTTLE", "Throttle (LT / RT Split)", false],
+    ["STRAFE_X", "Strafe Left / Right (6DoF A/D)", false],
+    ["STRAFE_Y", "Strafe Up / Down (6DoF Space/Ctrl)", false],
+    ["STRAFE_Z", "Strafe Fwd / Back (6DoF W/S)", false],
     ["RX", "Camera X (Xbox RX)", false],
     ["RY", "Camera Y (Xbox RY)", false],
   ];
@@ -2443,10 +2540,21 @@ function renderChecklist() {
   }
 }
 
-function drawCurve() {
+function activeCurveParams() {
   const s = cfg.settings || {};
-  const dz = Number(s.deadzone ?? 0.04);
-  const expo = Number(s.expo ?? 1.25);
+  const role = (document.getElementById("opt-curve-axis") && document.getElementById("opt-curve-axis").value) || "global";
+  const ov = (role !== "global" && cfg.axis_curves && cfg.axis_curves[role]) || {};
+  return {
+    role,
+    dz: Number(ov.deadzone ?? s.deadzone ?? 0.04),
+    expo: Number(ov.expo ?? s.expo ?? 1.25),
+    sat: Number(ov.saturation ?? 1.0),
+    isOverride: role !== "global" && Boolean(cfg.axis_curves && cfg.axis_curves[role]),
+  };
+}
+
+function drawCurve() {
+  const { dz, expo, sat } = activeCurveParams();
   const W = 140, H = 84;
   document.getElementById("dz-rect").setAttribute("width", (dz * W).toFixed(1));
   let pts = [];
@@ -2455,7 +2563,7 @@ function drawCurve() {
     let y = 0;
     if (x >= dz) {
       const m = Math.min(1, (x - dz) / Math.max(1e-6, 1 - dz));
-      y = Math.pow(m, expo);
+      y = Math.pow(m, expo) * sat;
     }
     const px = (x * W).toFixed(1);
     const py = (H - y * H).toFixed(1);
@@ -2492,12 +2600,22 @@ function renderSettings() {
   document.getElementById("opt-invthr").checked = !!s.invert_throttle;
   document.getElementById("opt-invrud").checked = !!s.invert_rudder;
   document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
-  const dz = s.deadzone ?? 0.04;
+  const { role, dz, expo: ex, sat, isOverride } = activeCurveParams();
   document.getElementById("opt-dz").value = dz;
   document.getElementById("lbl-dz").textContent = Math.round(dz * 100) + "%";
-  const ex = s.expo ?? 1.25;
   document.getElementById("opt-expo").value = ex;
   document.getElementById("lbl-expo").textContent = Number(ex).toFixed(2);
+  const satEl = document.getElementById("opt-sat");
+  if (satEl) {
+    satEl.value = sat;
+    satEl.disabled = (role === "global");
+    document.getElementById("lbl-sat").textContent = Math.round(sat * 100) + "%";
+  }
+  const rstBtn = document.getElementById("btn-curve-reset");
+  if (rstBtn) {
+    rstBtn.disabled = !isOverride;
+    rstBtn.textContent = isOverride ? `Reset ${role}` : "Reset Axis";
+  }
   const tw = s.twist_threshold ?? 0.30;
   document.getElementById("opt-twist").value = tw;
   document.getElementById("lbl-twist").textContent = Math.round(tw * 100) + "%";
@@ -2893,17 +3011,50 @@ document.getElementById("btn-cal-clear").addEventListener("click", () => {
   updateCalUI();
   showToast("Cleared custom axis calibration — Save & Apply to bridge.");
 });
+function _writeActiveCurveField(field, val) {
+  const role = document.getElementById("opt-curve-axis").value;
+  if (role === "global") {
+    cfg.settings[field] = val;
+  } else {
+    cfg.axis_curves ||= {};
+    const cur = cfg.axis_curves[role] ||= {
+      deadzone: cfg.settings.deadzone ?? 0.04,
+      expo: cfg.settings.expo ?? 1.25,
+      saturation: 1.0,
+    };
+    cur[field] = val;
+  }
+}
+document.getElementById("opt-curve-axis").addEventListener("change", () => renderSettings());
+document.getElementById("btn-curve-reset").addEventListener("click", () => {
+  const role = document.getElementById("opt-curve-axis").value;
+  if (role !== "global" && cfg.axis_curves && cfg.axis_curves[role]) {
+    delete cfg.axis_curves[role];
+    setDirty(true);
+    renderSettings();
+    showToast(`Reset ${role} curve to Global Default`);
+  }
+});
 document.getElementById("opt-dz").addEventListener("input", e => {
-  cfg.settings.deadzone = parseFloat(e.target.value);
-  document.getElementById("lbl-dz").textContent = Math.round(cfg.settings.deadzone * 100) + "%";
+  const v = parseFloat(e.target.value);
+  _writeActiveCurveField("deadzone", v);
+  document.getElementById("lbl-dz").textContent = Math.round(v * 100) + "%";
   setDirty(true);
-  drawCurve();
+  renderSettings();
 });
 document.getElementById("opt-expo").addEventListener("input", e => {
-  cfg.settings.expo = parseFloat(e.target.value);
-  document.getElementById("lbl-expo").textContent = cfg.settings.expo.toFixed(2);
+  const v = parseFloat(e.target.value);
+  _writeActiveCurveField("expo", v);
+  document.getElementById("lbl-expo").textContent = v.toFixed(2);
   setDirty(true);
-  drawCurve();
+  renderSettings();
+});
+document.getElementById("opt-sat").addEventListener("input", e => {
+  const v = parseFloat(e.target.value);
+  _writeActiveCurveField("saturation", v);
+  document.getElementById("lbl-sat").textContent = Math.round(v * 100) + "%";
+  setDirty(true);
+  renderSettings();
 });
 document.getElementById("opt-twist").addEventListener("input", e => {
   cfg.settings.twist_threshold = parseFloat(e.target.value);
