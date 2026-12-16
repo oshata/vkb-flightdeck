@@ -93,6 +93,13 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn('id="tuning-panel"', html)
         self.assertIn('role="tablist"', html)
         self.assertIn('id="arm-banner"', html)
+        self.assertIn('/img/gladiator-dark.png', html)
+        self.assertIn('/img/stecs-dark.png', html)
+
+        for img_path in ("/img/gladiator-dark.png", "/img/stecs-dark.png"):
+            st, raw = self._req(img_path)
+            self.assertEqual(st, 200)
+            self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
 
         status, meta = self._req("/api/meta")
         self.assertEqual(status, 200)

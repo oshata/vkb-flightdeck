@@ -46,6 +46,12 @@ def _find_img(name):
 
 STECS_IMG = _find_img("vkb-stecs.png")
 GLADIATOR_IMG = _find_img("vkb-gladiator.png")
+STECS_DARK_IMG = _find_img("vkb-stecs-dark.png")
+if not os.path.exists(STECS_DARK_IMG):
+    STECS_DARK_IMG = STECS_IMG
+GLADIATOR_DARK_IMG = _find_img("vkb-gladiator-dark.png")
+if not os.path.exists(GLADIATOR_DARK_IMG):
+    GLADIATOR_DARK_IMG = GLADIATOR_IMG
 
 CONFIG_DIR = os.path.expanduser("~/.config/vkb-ac8-hotas")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "bindings.json")
@@ -635,31 +641,34 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
 
   .sheet-wrap {
-    background: #fff; border-radius: 10px; overflow-x: auto;
+    background: var(--panel); border-radius: 10px; overflow-x: auto;
     border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   }
   .sheet-wrap.both { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--border); }
-  .sheet-wrap.both .sheet { min-width: 620px; background-color: #fff; }
+  .sheet-wrap.both .sheet { min-width: 620px; background-color: var(--panel); }
   .sheet { position: relative; width: 100%; min-width: 820px; aspect-ratio: 792 / 612; background-size: 100% 100%; background-repeat: no-repeat; }
+  #sheet-stick { background-image: url('/img/gladiator-dark.png'); }
+  #sheet-throttle { background-image: url('/img/stecs-dark.png'); }
+  select option { background: #0d1320; color: #e6edf6; }
   .pdf-select {
     position: absolute; font-size: clamp(9px, 0.92vw, 12px); font-weight: 600;
-    color: #0f172a; background: rgba(255, 255, 255, 0.93);
-    border: 1px solid rgba(15, 23, 42, 0.28); border-radius: 3px;
+    color: #94a3b8; background: #0f1726; color-scheme: dark;
+    border: 1px solid #26354d; border-radius: 3px;
     padding: 0 2px; cursor: pointer; outline: none;
   }
-  .pdf-select:focus { border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35); z-index: 10; }
-  .pdf-select.assigned { background: rgba(224, 242, 254, 0.97); border-color: #0284c7; color: #0c4a6e; }
-  .pdf-select.kb { background: rgba(243, 232, 255, 0.97); border-color: #9333ea; color: #581c87; }
-  .pdf-select.held { background: #fef08a !important; border-color: #d97706 !important; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.75); z-index: 20; }
+  .pdf-select:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); z-index: 10; }
+  .pdf-select.assigned { background: #0d2b45; border-color: #38bdf8; color: #e0f2fe; }
+  .pdf-select.kb { background: #2b1847; border-color: #a855f7; color: #f3e8ff; }
+  .pdf-select.held { background: #facc15 !important; border-color: #f59e0b !important; color: #1c1100 !important; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.65); z-index: 20; }
   .btn-badge {
     position: absolute; font-size: clamp(8px, 0.78vw, 10px); font-weight: 700;
-    color: #334155; background: rgba(241, 245, 249, 0.92);
-    border: 1px dashed rgba(100, 116, 139, 0.55); border-radius: 3px;
+    color: #94a3b8; background: #131c2e;
+    border: 1px dashed #334866; border-radius: 3px;
     display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none;
   }
-  .btn-badge:hover { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
-  .btn-badge.armed { background: #fef08a; border-color: #d97706; color: #78350f; }
-  .btn-badge.held { background: #fde047 !important; border-color: #b45309 !important; color: #451a03 !important; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.75); z-index: 21; }
+  .btn-badge:hover { background: #0d2b45; border-color: #38bdf8; color: #e0f2fe; }
+  .btn-badge.armed { background: #422006; border-color: #fbbf24; color: #fde68a; }
+  .btn-badge.held { background: #facc15 !important; border-color: #f59e0b !important; color: #1c1100 !important; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65); z-index: 21; }
 
   /* Native modal dialog */
   dialog:modal {
@@ -688,8 +697,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
   @media print {
     body { background: #fff; padding: 0; }
     header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .toast, #hw-bench-wrap { display: none !important; }
-    .sheet-wrap { border: none; box-shadow: none; }
-    .sheet { min-width: 0; width: 100%; }
+    .sheet-wrap { border: none; box-shadow: none; background: #fff; }
+    .sheet { min-width: 0; width: 100%; background-color: #fff !important; }
+    #sheet-stick { background-image: url('/img/gladiator.png') !important; }
+    #sheet-throttle { background-image: url('/img/stecs.png') !important; }
+    .pdf-select { background: rgba(255,255,255,0.95); color: #0f172a; border-color: rgba(15,23,42,0.28); color-scheme: light; }
+    .pdf-select.assigned { background: #e0f2fe; color: #0c4a6e; border-color: #0284c7; }
+    .pdf-select.kb { background: #f3e8ff; color: #581c87; border-color: #9333ea; }
+    .btn-badge { background: #f1f5f9; color: #334155; border-color: #64748b; }
   }
 </style>
 </head>
@@ -822,8 +837,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 
   <div class="sheet-wrap" id="sheet-wrap">
-    <div id="sheet-stick" class="sheet" style="background-image:url('/img/gladiator.png');"></div>
-    <div id="sheet-throttle" class="sheet" style="background-image:url('/img/stecs.png'); display:none;"></div>
+    <div id="sheet-stick" class="sheet"></div>
+    <div id="sheet-throttle" class="sheet" style="display:none;"></div>
   </div>
   <div id="hw-bench-wrap" style="display:none; margin-top:4px;">
     <iframe id="hw-bench-frame" title="VKB Hardware Protocol Bench"
@@ -1725,6 +1740,10 @@ class Handler(BaseHTTPRequestHandler):
             self._file(GLADIATOR_IMG, "image/png")
         elif path == "/img/stecs.png":
             self._file(STECS_IMG, "image/png")
+        elif path == "/img/gladiator-dark.png":
+            self._file(GLADIATOR_DARK_IMG, "image/png")
+        elif path == "/img/stecs-dark.png":
+            self._file(STECS_DARK_IMG, "image/png")
         elif path == "/api/meta":
             self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%'})
         elif path == "/api/config":
