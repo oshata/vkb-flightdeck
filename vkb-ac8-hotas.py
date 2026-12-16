@@ -30,8 +30,11 @@ import evdev
 from evdev import ecodes, AbsInfo, UInput
 
 VKB_VENDOR = 0x231D
-STICK_PIDS = {0x0200, 0x0201, 0x0126, 0x0127, 0x0116, 0x0117}      # Gladiator EVO / Gunfighter / SCG
+STICK_PIDS = {0x0200, 0x0201, 0x0126, 0x0127, 0x0116, 0x0117, 0x0112, 0x0113, 0x0114, 0x0115}  # Gladiator EVO / Gunfighter / SCG / MCG
+LEFT_STICK_PIDS = {0x0201}  # Gladiator EVO SCG Left / Omni Throttle
 THROTTLE_PIDS = {0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130, 0x0131, 0x0132, 0x0133}  # STECS / THQ / SEM
+PEDAL_PIDS = {0x011E, 0x011F}  # VKB T-Rudder Mk.IV / Mk.V
+SLOTS = ("stick", "throttle", "aux")
 
 BTN_BASE = ecodes.BTN_JOYSTICK  # 288 -> Button 1
 CONFIG_DIR = os.path.expanduser("~/.config/vkb-ac8-hotas")
@@ -89,6 +92,9 @@ TM_HOTAS4_RDESC = bytes([
 DEFAULT_SETTINGS = {
     "game": "ac8",
     "output_mode": "xbox",
+    "stick_model": "gladiator_scg_rh",
+    "throttle_model": "stecs_mini",
+    "aux_model": "none",
     "grab": False,
     "deadzone": 0.04,
     "expo": 1.25,
@@ -101,6 +107,7 @@ DEFAULT_SETTINGS = {
     "invert_y": False,
     "invert_ry": False,
     "invert_throttle": False,
+    "invert_rudder": False,
 }
 
 DEFAULT_CONFIG = {
@@ -126,6 +133,16 @@ DEFAULT_CONFIG = {
         "axes": {
             "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE",
             "ABS_RX": "RX", "ABS_RY": "RY",
+        },
+        "hat": "DPAD",
+    },
+    "aux": {
+        "buttons": {},
+        "shift_buttons": {},
+        "axes": {
+            "ABS_X": "RUDDER_YAW",
+            "ABS_Z": "RUDDER_YAW",
+            "ABS_RZ": "RUDDER_YAW",
         },
         "hat": "DPAD",
     },
@@ -186,29 +203,100 @@ def load_or_create_config():
     else:
         for k, v in DEFAULT_SETTINGS.items():
             cfg["settings"].setdefault(k, v)
+    for slot in SLOTS:
+        if slot not in cfg or not isinstance(cfg[slot], dict):
+            cfg[slot] = json.loads(json.dumps(DEFAULT_CONFIG[slot]))
+        else:
+            cfg[slot].setdefault("buttons", {})
+            cfg[slot].setdefault("axes", {})
+            cfg[slot].setdefault("hat", "DPAD")
     return cfg
 
 
+def classify_vkb_device(
+    vendor: int,
+    product: int,
+    name: str,
+    *,
+    have_stick: bool = False,
+    have_throttle: bool = False,
+    have_aux: bool = False,
+):
+    """Map a VKB HID device into 'stick', 'throttle', or 'aux' (or None if not VKB / full)."""
+    if vendor != VKB_VENDOR:
+        return None
+    lname = (name or "").lower()
+
+    if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
+        return "aux" if not have_aux else None
+
+    padded = f" {lname} "
+    is_ota = ("ota" in lname) or ("omni" in lname) or (" ot " in padded)
+    is_throttle = (product in THROTTLE_PIDS) or is_ota or any(
+        k in lname for k in ("stecs", "throttle", "thq", "sem", "fsm")
+    )
+    if is_throttle:
+        if not have_throttle:
+            return "throttle"
+        if not have_aux:
+            return "aux"
+        return None
+
+    # Sticks: right-hand / Gunfighter / Gladiator EVO, plus HOSAS left stick
+    is_left_stick = (product in LEFT_STICK_PIDS) or ("scg l" in lname) or ("left" in lname and "gladiator" in lname)
+    if is_left_stick and have_stick and not have_throttle:
+        return "throttle"
+    if not have_stick:
+        return "stick"
+    if not have_throttle:
+        return "throttle"
+    if not have_aux:
+        return "aux"
+    return None
+
+
+def _vkb_sort_key(dev):
+    lname = (dev.name or "").lower()
+    pid = dev.info.product
+    if pid in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
+        return (4, dev.path)
+    if any(k in lname for k in ("fsm", "sem")) and not any(k in lname for k in ("stecs", "thq")):
+        return (3, dev.path)
+    if (pid in THROTTLE_PIDS) or any(k in lname for k in ("stecs", "throttle", "thq", "ota", "omni")):
+        return (2, dev.path)
+    if (pid in LEFT_STICK_PIDS) or ("scg l" in lname) or ("left" in lname and "gladiator" in lname):
+        return (1, dev.path)
+    return (0, dev.path)
+
+
 def find_vkb_devices():
-    stick = None
-    throttle = None
+    candidates = []
     for path in evdev.list_devices():
         try:
             dev = evdev.InputDevice(path)
         except Exception:
             continue
         if dev.info.vendor == VKB_VENDOR:
-            lname = dev.name.lower()
-            is_throttle = (dev.info.product in THROTTLE_PIDS) or any(k in lname for k in ("stecs", "throttle", "thq", "sem", "fsm"))
-            if is_throttle and throttle is None:
-                throttle = dev
-            elif not is_throttle and stick is None:
-                stick = dev
-            else:
-                dev.close()
+            candidates.append(dev)
         else:
             dev.close()
-    return stick, throttle
+
+    candidates.sort(key=_vkb_sort_key)
+    slots = {"stick": None, "throttle": None, "aux": None}
+    for dev in candidates:
+        slot = classify_vkb_device(
+            dev.info.vendor,
+            dev.info.product,
+            dev.name,
+            have_stick=slots["stick"] is not None,
+            have_throttle=slots["throttle"] is not None,
+            have_aux=slots["aux"] is not None,
+        )
+        if slot and slots[slot] is None:
+            slots[slot] = dev
+        else:
+            dev.close()
+    return slots["stick"], slots["throttle"], slots["aux"]
 
 
 def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0) -> int:
@@ -311,6 +399,9 @@ class AC8HotasBridge:
 
         self.kb_cap = {ecodes.EV_KEY: list(KB_ACTION_TO_KEY.values())}
 
+        self.stick = None
+        self.throttle = None
+        self.aux = None
         self.ui = None
         self.kb = None
         self.tm = None
@@ -319,6 +410,7 @@ class AC8HotasBridge:
 
         self.throttle_x = 0
         self.throttle_y = 0
+        self.throttle_axes = {}
         self.stick_ly_norm = 0.0
         self.high_g_held = False
         self.lt_btn_held = False
@@ -334,12 +426,13 @@ class AC8HotasBridge:
         self.ts = 0
         self.last_device = None
         self.last_button = None
-        self.held_btns = {"stick": [], "throttle": []}
-        self.held_hat = {"stick": [], "throttle": []}
-        self.axis_ranges = {"stick": {}, "throttle": {}}
-        self.axis_baseline = {"stick": {}, "throttle": {}}
-        self.axes_active = {"stick": {}, "throttle": {}}
-        self.axes_raw = {"stick": {}, "throttle": {}}
+        self.device_names = {s: "" for s in SLOTS}
+        self.held_btns = {s: [] for s in SLOTS}
+        self.held_hat = {s: [] for s in SLOTS}
+        self.axis_ranges = {s: {} for s in SLOTS}
+        self.axis_baseline = {s: {} for s in SLOTS}
+        self.axes_active = {s: {} for s in SLOTS}
+        self.axes_raw = {s: {} for s in SLOTS}
         self.xbox_out = {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]}
 
         self.reload_config()
@@ -411,7 +504,7 @@ class AC8HotasBridge:
     def _set_grab(self, want_grab: bool):
         if want_grab == self.grabbed:
             return
-        for dev in (self.stick, self.throttle):
+        for dev in (self.stick, self.throttle, self.aux):
             if dev is None:
                 continue
             try:
@@ -429,6 +522,7 @@ class AC8HotasBridge:
             old_mode = self.config.get("settings", {}).get("output_mode", "xbox") if self.config else "xbox"
             self.config = load_or_create_config()
             self.config_mtime = os.path.getmtime(CONFIG_PATH)
+            self.throttle_axes.clear()
             self._release_all()
             new_mode = self.config.get("settings", {}).get("output_mode", "xbox")
             if new_mode != old_mode and not self.paused:
@@ -486,8 +580,8 @@ class AC8HotasBridge:
 
     def emit_telemetry(self):
         now = time.monotonic()
-        axes_out = {"stick": {}, "throttle": {}}
-        for s in ("stick", "throttle"):
+        axes_out = {s: {} for s in SLOTS}
+        for s in SLOTS:
             expired = [k for k, v in self.axes_active[s].items() if v["exp"] < now]
             for k in expired:
                 del self.axes_active[s][k]
@@ -499,6 +593,7 @@ class AC8HotasBridge:
             "paused": self.paused,
             "grabbed": self.grabbed,
             "shift_held": self.shift_held,
+            "devices": self.device_names,
             "device": self.last_device,
             "button": self.last_button,
             "ts": self.ts,
@@ -544,11 +639,30 @@ class AC8HotasBridge:
         elif code == ecodes.ABS_HAT0Y:
             self.xbox_out["dpad"][1] = val
 
+    def _axis_range(self, side: str, axis_name: str, default=(0, 4095)):
+        ranges = getattr(self, "axis_ranges", None) or {}
+        rng = ranges.get(side, {}).get(axis_name)
+        if rng and rng[1] > rng[0]:
+            return rng
+        return default
+
+    def _normalized_throttle(self) -> float:
+        throttle_axes = getattr(self, "throttle_axes", None) or {}
+        if throttle_axes:
+            norms = [
+                max(0.0, min(1.0, (val - lo) / float(hi - lo)))
+                for (val, lo, hi) in throttle_axes.values()
+                if hi > lo
+            ]
+            if norms:
+                return sum(norms) / len(norms)
+        raw = (getattr(self, "throttle_x", 0) + getattr(self, "throttle_y", 0)) / 2.0
+        return max(0.0, min(1.0, raw / 4095.0))
+
     def update_throttle_triggers(self):
         settings = self.config.get("settings", DEFAULT_SETTINGS)
         if self.tm is not None:
-            raw = (self.throttle_x + self.throttle_y) / 2.0
-            norm = max(0.0, min(1.0, raw / 4095.0))
+            norm = self._normalized_throttle()
             if settings.get("invert_throttle", False):
                 norm = 1.0 - norm
             self.tm.throttle = int(round(norm * 255))
@@ -565,9 +679,9 @@ class AC8HotasBridge:
         lt = 255 if self.lt_btn_held else 0
         rt = 255 if self.rt_btn_held else 0
 
-        if self.throttle is not None and not self.lt_btn_held and not self.rt_btn_held:
-            raw = (self.throttle_x + self.throttle_y) / 2.0
-            norm = max(0.0, min(1.0, raw / 4095.0))
+        has_throttle_input = bool(getattr(self, "throttle_axes", None)) or getattr(self, "throttle", None) is not None
+        if has_throttle_input and not self.lt_btn_held and not self.rt_btn_held:
+            norm = self._normalized_throttle()
             if settings.get("invert_throttle", False):
                 norm = 1.0 - norm
             idle_cutoff = bool(settings.get("throttle_idle_cutoff", False))
@@ -729,7 +843,8 @@ class AC8HotasBridge:
 
             target = dev_cfg.get("axes", {}).get(axis_name, "")
             if target == "LX":
-                val = scale_axis_centered(ev.value, 0, 4095, dz, expo)
+                lo, hi = self._axis_range(side, axis_name)
+                val = scale_axis_centered(ev.value, lo, hi, dz, expo)
                 if self.tm is not None:
                     self.tm.x = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
                     self.xbox_out["lx"] = val
@@ -737,7 +852,8 @@ class AC8HotasBridge:
                 else:
                     self._write_abs(ecodes.ABS_X, val)
             elif target == "LY":
-                val = scale_axis_centered(ev.value, 0, 4095, dz, expo)
+                lo, hi = self._axis_range(side, axis_name)
+                val = scale_axis_centered(ev.value, lo, hi, dz, expo)
                 if settings.get("invert_y", False):
                     val = -val if val != -32768 else 32767
                 self.stick_ly_norm = val / 32767.0
@@ -750,28 +866,54 @@ class AC8HotasBridge:
                     if settings.get("smart_high_g", False):
                         self.update_throttle_triggers()
             elif target == "RX":
-                max_v = 1023 if side == "throttle" else 4095
-                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, 0, max_v, cam_dz, 1.0))
+                default_max = 1023 if side == "throttle" else 4095
+                lo, hi = self._axis_range(side, axis_name, default=(0, default_max))
+                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0))
             elif target == "RY":
-                max_v = 1023 if side == "throttle" else 4095
-                val = scale_axis_centered(ev.value, 0, max_v, cam_dz, 1.0)
+                default_max = 1023 if side == "throttle" else 4095
+                lo, hi = self._axis_range(side, axis_name, default=(0, default_max))
+                val = scale_axis_centered(ev.value, lo, hi, cam_dz, 1.0)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
                 self._write_abs(ecodes.ABS_RY, val)
             elif target == "TWIST_YAW":
-                if 700 <= ev.value <= 1350:
+                lo, hi = self._axis_range(side, axis_name, default=(0, 2047))
+                mid = (lo + hi) / 2.0
+                half = max(1.0, (hi - lo) / 2.0)
+                if abs(ev.value - mid) <= half * 0.35:
                     self.twist_calibrated_center = True
                 if self.twist_calibrated_center:
                     if self.tm is not None:
-                        self.tm.rz = max(0, min(255, int(round(((1024 - (ev.value - 1024)) / 2047.0) * 255))))
+                        frac = max(0.0, min(1.0, 1.0 - ((ev.value - lo) / float(hi - lo))))
+                        self.tm.rz = max(0, min(255, int(round(frac * 255))))
                         self.xbox_out["rx"] = int(round(((self.tm.rz - 128) / 127.0) * 32767))
                         self.tm.send()
                     else:
-                        hi_cut = 1024 + int(1024 * twist_th)
-                        lo_cut = 1024 - int(1024 * twist_th)
+                        hi_cut = mid + half * twist_th
+                        lo_cut = mid - half * twist_th
                         self._write_key(ecodes.BTN_TL, 1 if ev.value > hi_cut else 0)
                         self._write_key(ecodes.BTN_TR, 1 if ev.value < lo_cut else 0)
+            elif target == "RUDDER_YAW":
+                lo, hi = self._axis_range(side, axis_name, default=(0, 4095))
+                mid = (lo + hi) / 2.0
+                half = max(1.0, (hi - lo) / 2.0)
+                norm = max(-1.0, min(1.0, (ev.value - mid) / half))
+                if settings.get("invert_rudder", False):
+                    norm = -norm
+                if self.tm is not None:
+                    if abs(norm) < dz:
+                        norm = 0.0
+                    self.tm.rz = max(0, min(255, int(round(127.5 + norm * 127.5))))
+                    self.xbox_out["rx"] = int(round(norm * 32767))
+                    self.tm.send()
+                else:
+                    self._write_key(ecodes.BTN_TL, 1 if norm < -twist_th else 0)
+                    self._write_key(ecodes.BTN_TR, 1 if norm > twist_th else 0)
             elif target == "THROTTLE":
+                lo, hi = self._axis_range(side, axis_name, default=(0, 4095))
+                if not hasattr(self, "throttle_axes"):
+                    self.throttle_axes = {}
+                self.throttle_axes[(side, axis_name)] = (ev.value, lo, hi)
                 if ev.code == ecodes.ABS_X:
                     self.throttle_x = ev.value
                 elif ev.code == ecodes.ABS_Y:
@@ -799,11 +941,13 @@ class AC8HotasBridge:
                     self.ui.syn()
 
     def _register_devices(self):
-        self.stick, self.throttle = find_vkb_devices()
-        if not self.stick and not self.throttle:
+        self.stick, self.throttle, self.aux = find_vkb_devices()
+        if not self.stick and not self.throttle and not self.aux:
             return None
+        self.throttle_axes.clear()
         sel = selectors.DefaultSelector()
-        for side, dev in (("stick", self.stick), ("throttle", self.throttle)):
+        for side, dev in (("stick", self.stick), ("throttle", self.throttle), ("aux", self.aux)):
+            self.device_names[side] = dev.name if dev is not None else ""
             if dev is None:
                 continue
             for code, info in dev.capabilities().get(ecodes.EV_ABS, []):
@@ -822,7 +966,7 @@ class AC8HotasBridge:
         self._set_grab(False)
         if sel is not None:
             sel.close()
-        for dev in (self.stick, self.throttle):
+        for dev in (self.stick, self.throttle, self.aux):
             if dev is not None:
                 try:
                     dev.close()
@@ -830,6 +974,9 @@ class AC8HotasBridge:
                     pass
         self.stick = None
         self.throttle = None
+        self.aux = None
+        self.device_names = {s: "" for s in SLOTS}
+        self.throttle_axes.clear()
 
     def run(self):
         print("VKB HOTAS Bridge starting for Ace Combat 8...")
@@ -851,6 +998,8 @@ class AC8HotasBridge:
                     print(f"  Stick   : {self.stick.name} ({self.stick.path})")
                 if self.throttle:
                     print(f"  Throttle: {self.throttle.name} ({self.throttle.path})")
+                if self.aux:
+                    print(f"  Aux/Ped : {self.aux.name} ({self.aux.path})")
 
                 last_hb = 0.0
                 try:

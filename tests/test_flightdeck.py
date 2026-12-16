@@ -100,6 +100,18 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn('xbox-only-ctrl', html)
         for gid in ("ac8", "pw", "sws", "generic"):
             self.assertIn(f'value="{gid}"', html)
+        for ctrl_id in (
+            'id="tab-aux"', 'id="sheet-aux"', 'id="stecs-ext-deck"',
+            'id="opt-stick-model"', 'id="opt-throttle-model"', 'id="opt-aux-model"',
+            'id="opt-invrud"',
+        ):
+            self.assertIn(ctrl_id, html)
+        for model_id in (
+            "gladiator_scg_rh", "gladiator_scg_lh", "gunfighter_mcg",
+            "stecs_mini", "stecs_max", "ota_left", "gnx_thq", "gnx_sem",
+            "trudder", "gnx_sem_aux", "gnx_thq_aux", "gnx_fsm_ga", "RUDDER_YAW",
+        ):
+            self.assertIn(model_id, html)
 
         for img_path in ("/img/gladiator-dark.png", "/img/stecs-dark.png"):
             st, raw = self._req(img_path)
@@ -177,6 +189,24 @@ class _FakeTm:
         self.sends += 1
 
 
+class _FakeUi:
+    def __init__(self) -> None:
+        self.events = []
+
+    def write(self, etype: int, code: int, value: int) -> None:
+        self.events.append((etype, code, value))
+
+    def syn(self) -> None:
+        pass
+
+
+class _FakeEv:
+    def __init__(self, etype: int, code: int, value: int) -> None:
+        self.type = etype
+        self.code = code
+        self.value = value
+
+
 class HotasBridgeModeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -187,15 +217,36 @@ class HotasBridgeModeTests(unittest.TestCase):
         spec.loader.exec_module(mod)
         cls.hotas_mod = mod
 
-    def _make_tm_bridge(self):
+    def _make_bridge(self, *, tm_mode: bool = True):
         b = object.__new__(self.hotas_mod.AC8HotasBridge)
-        b.tm = _FakeTm()
-        b.ui = None
+        b.stick = None
+        b.throttle = None
+        b.aux = None
+        b.tm = _FakeTm() if tm_mode else None
+        b.ui = None if tm_mode else _FakeUi()
         b.kb = None
+        b.paused = False
+        b.debug = False
         b.shift_held = False
         b.high_g_held = False
         b.lt_btn_held = False
         b.rt_btn_held = False
+        b.twist_calibrated_center = False
+        b.stick_ly_norm = 0.0
+        b.throttle_x = 0
+        b.throttle_y = 0
+        b.throttle_axes = {}
+        b.ts = 0
+        b.last_device = None
+        b.last_button = None
+        slots = ("stick", "throttle", "aux")
+        b.held_btns = {s: [] for s in slots}
+        b.held_hat = {s: [] for s in slots}
+        b.axis_ranges = {s: {} for s in slots}
+        b.axis_baseline = {s: {} for s in slots}
+        b.axes_active = {s: {} for s in slots}
+        b.axes_raw = {s: {} for s in slots}
+        b.config = json.loads(json.dumps(self.hotas_mod.DEFAULT_CONFIG))
         b.xbox_out = {
             "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0,
             "buttons": [], "dpad": [0, 0],
@@ -203,7 +254,7 @@ class HotasBridgeModeTests(unittest.TestCase):
         return b
 
     def test_shift_and_buttons_and_hat_work_in_thrustmaster_mode(self):
-        b = self._make_tm_bridge()
+        b = self._make_bridge(tm_mode=True)
 
         b.apply_action("SHIFT", 1)
         self.assertTrue(b.shift_held)
@@ -226,6 +277,54 @@ class HotasBridgeModeTests(unittest.TestCase):
         b.apply_action("DPAD_UP", 1)
         self.assertEqual(b.tm.hat_y, -1)
         self.assertEqual(b.xbox_out["dpad"], [0, -1])
+
+    def test_classify_vkb_device_full_lineup(self):
+        fn = self.hotas_mod.classify_vkb_device
+        vkb = self.hotas_mod.VKB_VENDOR
+        self.assertIsNone(fn(0x046D, 0xC215, "Logitech Extreme 3D"))
+        self.assertEqual(fn(vkb, 0x0116, "VKBsim Gunfighter Modern Combat Pro"), "stick")
+        self.assertEqual(fn(vkb, 0x0201, "VKBsim Gladiator EVO L", have_stick=True), "throttle")
+        self.assertEqual(fn(vkb, 0x0201, "VKBsim Gladiator EVO OT L", have_stick=False), "throttle")
+        self.assertEqual(fn(vkb, 0x012B, "VKBsim STECS Standard"), "throttle")
+        self.assertEqual(fn(vkb, 0x0130, "VKBsim GNX THQ"), "throttle")
+        self.assertEqual(fn(vkb, 0x0131, "VKBsim GNX SEM", have_throttle=True), "aux")
+        self.assertEqual(fn(vkb, 0x011E, "VKBsim T-Rudder"), "aux")
+
+    def test_15bit_axis_scaling_and_single_lever_throttle(self):
+        ecodes = self.hotas_mod.ecodes
+        b = self._make_bridge(tm_mode=False)
+        b.axis_ranges["stick"]["ABS_X"] = (0, 32767)
+        b.axis_ranges["throttle"]["ABS_X"] = (0, 65535)
+        b.config["throttle"]["axes"] = {"ABS_X": "THROTTLE"}
+
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 32767))
+        self.assertEqual(b.xbox_out["lx"], 32767)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 16384))
+        self.assertEqual(b.xbox_out["lx"], 0)
+
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 65535))
+        self.assertEqual(b.xbox_out["rt"], 255)
+        self.assertEqual(b.xbox_out["lt"], 0)
+
+    def test_rudder_yaw_on_aux_slot_xbox_and_thrustmaster(self):
+        ecodes = self.hotas_mod.ecodes
+        b_tm = self._make_bridge(tm_mode=True)
+        b_tm.axis_ranges["aux"]["ABS_Z"] = (0, 4095)
+        b_tm.handle_device_event("aux", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 4095))
+        self.assertEqual(b_tm.tm.rz, 255)
+        b_tm.config["settings"]["invert_rudder"] = True
+        b_tm.handle_device_event("aux", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 4095))
+        self.assertEqual(b_tm.tm.rz, 0)
+
+        b_xb = self._make_bridge(tm_mode=False)
+        b_xb.axis_ranges["aux"]["ABS_Z"] = (0, 4095)
+        b_xb.handle_device_event("aux", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 0))
+        self.assertIn("LB", b_xb.xbox_out["buttons"])
+        self.assertNotIn("RB", b_xb.xbox_out["buttons"])
+        b_xb.config["settings"]["invert_rudder"] = True
+        b_xb.handle_device_event("aux", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 0))
+        self.assertIn("RB", b_xb.xbox_out["buttons"])
+        self.assertNotIn("LB", b_xb.xbox_out["buttons"])
 
 
 if __name__ == "__main__":

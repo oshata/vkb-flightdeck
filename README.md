@@ -1,12 +1,12 @@
 # VKB FlightDeck
 
-Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-engineered **VKBDevCfg USB HID protocol port** (`Gladiator EVO / SCG`, `Gunfighter`, `STECS Mini / Mk1 / Mk2`, `THQ`, `SEM`, `FSM`).
+Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-engineered **VKBDevCfg USB HID protocol port** (`Gladiator EVO SCG R/L & Omni Throttle`, `Gunfighter Mk.III/IV MCG Pro/Ultimate`, `STECS Mini / Standard / Max (+ STEM & ATEM)`, `GNX THQ / SEM / FSM-GA`, and `VKB T-Rudder Pedals Mk.IV/V`).
 
 ## Two Layers in One App
 
 1. **HOTAS Bridge & Visual Configurator (`vkb-ac8-configurator.py` + `vkb-ac8-hotas.py`):**
-   - **Visual VKB PDF Configurator:** Interactive dropdowns overlaid directly on VKB's official diagrams with live pressed-button, hat, and axis highlighting.
-   - **Output Modes:** Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) for true analog rudder/yaw and full-range throttle.
+   - **3-Slot VKB Hardware Lineup & Dark Diagrams / Control Decks:** Visual diagrams for `Gladiator EVO SCG R` and `STECS Mini / Max`, interactive dark Control Decks for `Gunfighter MCG Pro/Ultimate`, `Gladiator EVO SCG L / Omni Throttle (HOSAS)`, `STECS + STEM/ATEM`, `GNX THQ`, `GNX SEM`, `GNX FSM-GA`, and a dedicated **Pedals / Aux** tab for `VKB T-Rudder Pedals` or 3rd extension modules, complete with dynamic axis bit-depth normalization and live input highlighting.
+   - **Game Profiles & Output Modes:** Built-in game presets & labels (`Ace Combat 7/8`, `Project Wingman`, `Star Wars: Squadrons`, `Generic Flight Sim`), outputting Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) for true analog rudder/yaw and full-range throttle.
    - **Shift Layer & Flight Tuning:** Shift modifier layer, Deadzone, Expo curve (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, and axis inversions.
    - **Grab Mode, Pause Combo & Profiles:** Exclusively grab raw VKB devices from Steam/Proton, hold STECS `SYS + START` (`B1 + B2`) 1s in-game to pause/resume, and manage per-game profiles (`~/.config/vkb-ac8-hotas/profiles/`).
 2. **VKBDevCfg USB HID Protocol Port & Hardware Bench (`port/` + embedded **Hardware Bench** tab):**
@@ -41,7 +41,7 @@ bash "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-install-service.sh"
 ## Offline Tests & Layout
 
 ```bash
-python3 -m unittest discover -s tests -q   # 102 cases (protocol, CLI, capture, web UI, FlightDeck)
+python3 -m unittest discover -s tests -q   # 106 cases (protocol, CLI, capture, web UI, FlightDeck)
 ```
 
 | Path | What it is |
@@ -52,6 +52,6 @@ python3 -m unittest discover -s tests -q   # 102 cases (protocol, CLI, capture, 
 | `port/` | Stdlib-only VKBDevCfg HID transport (`block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`) |
 | `docs/protocol_spec.md`, `docs/capture_checklist.md` | Reverse-engineered VKBDevCfg protocol spec (A/B/C graded) and hardware capture guide |
 | `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts & tooling from `VKBDevCfg-C.exe` v0.93.89 |
-| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 3 unified FlightDeck tests |
+| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 7 FlightDeck & bridge tests |
 
 Both `VKBDevCfg-C_v0.93.89/VKBDevCfg-C.exe` (proprietary Windows binary) and `disasm/text.asm` (166 MB `objdump`) are intentionally excluded via `.gitignore`.
