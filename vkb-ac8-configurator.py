@@ -764,6 +764,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     color: var(--text); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
   }
+  .unconfirmed-banner {
+    background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.38);
+    color: #fde68a; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
+  }
 
   .sheet-wrap {
     background: var(--panel); border-radius: 10px; overflow-x: auto;
@@ -881,7 +886,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .toast.warn { background: var(--warn); color: #2b1800; }
   @media print {
     body { background: #fff; padding: 0; }
-    header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .toast, #hw-bench-wrap { display: none !important; }
+    header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .unconfirmed-banner, .toast, #hw-bench-wrap { display: none !important; }
     .sheet-wrap { border: none; box-shadow: none; background: #fff; }
     .sheet { min-width: 0; width: 100%; background-color: #fff !important; }
     .sheet:not(.deck-mode) { background-image: var(--sheet-light) !important; }
@@ -967,6 +972,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="btn-disarm" type="button" class="small">Cancel (Esc)</button>
   </div>
 
+  <div id="unconfirmed-banner" class="unconfirmed-banner hotas-only"></div>
+
   <div id="tuning-panel" class="tuning-grid hotas-only">
     <div class="panel-card">
       <div class="panel-title">
@@ -994,35 +1001,35 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label class="hw-model-field">Stick Hardware
           <select id="opt-stick-model" class="bar-sel">
             <option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>
-            <option value="gladiator_scg_lh">Gladiator EVO (SCG Left)</option>
-            <option value="ota_left_stick">Gladiator EVO Omni Throttle (SCG L)</option>
-            <option value="gunfighter_mcg">Gunfighter Mk.III/IV (MCG Pro/Ult)</option>
-            <option value="gladiator_f14">Gladiator EVO (F-14 Combat Edition)</option>
-            <option value="gunfighter_f14">Gunfighter Mk.III/IV (F-14 Combat Edition)</option>
-            <option value="gladiator_kg12">Gladiator EVO (WWII Combat / KG12)</option>
-            <option value="gunfighter_kg12">Gunfighter Mk.III/IV (WWII Combat / KG12)</option>
+            <option value="gladiator_scg_lh">Gladiator EVO (SCG Left) [Unconfirmed]</option>
+            <option value="ota_left_stick">Gladiator EVO Omni Throttle (SCG L) [Unconfirmed]</option>
+            <option value="gunfighter_mcg">Gunfighter Mk.III/IV (MCG Pro/Ult) [Unconfirmed]</option>
+            <option value="gladiator_f14">Gladiator EVO (F-14 Combat Edition) [Unconfirmed]</option>
+            <option value="gunfighter_f14">Gunfighter Mk.III/IV (F-14 Combat Edition) [Unconfirmed]</option>
+            <option value="gladiator_kg12">Gladiator EVO (WWII Combat / KG12) [Unconfirmed]</option>
+            <option value="gunfighter_kg12">Gunfighter Mk.III/IV (WWII Combat / KG12) [Unconfirmed]</option>
           </select>
         </label>
         <label class="hw-model-field">Throttle Hardware
           <select id="opt-throttle-model" class="bar-sel">
             <option value="stecs_mini">STECS Mini / Mini Plus</option>
-            <option value="stecs_max">STECS Standard / Max (+ STEM &amp; ATEM)</option>
-            <option value="stecs_stg_lh">STECS Space Throttle Grip (STG Left)</option>
-            <option value="stecs_stg_lh_max">STECS Space Max (STG L + STEM &amp; ATEM)</option>
-            <option value="ota_left">Gladiator EVO Omni Throttle (SCG L)</option>
-            <option value="gnx_thq">GNX THQ (Throttle Quadrant)</option>
-            <option value="gnx_thq_ww2">GNX THQ WWII (Throttle Quadrant)</option>
-            <option value="gnx_sem">GNX SEM (Side Extension Module)</option>
+            <option value="stecs_max">STECS Standard / Max (+ STEM &amp; ATEM) [Unconfirmed]</option>
+            <option value="stecs_stg_lh">STECS Space Throttle Grip (STG Left) [Unconfirmed]</option>
+            <option value="stecs_stg_lh_max">STECS Space Max (STG L + STEM &amp; ATEM) [Unconfirmed]</option>
+            <option value="ota_left">Gladiator EVO Omni Throttle (SCG L) [Unconfirmed]</option>
+            <option value="gnx_thq">GNX THQ (Throttle Quadrant) [Unconfirmed]</option>
+            <option value="gnx_thq_ww2">GNX THQ WWII (Throttle Quadrant) [Unconfirmed]</option>
+            <option value="gnx_sem">GNX SEM (Side Extension Module) [Unconfirmed]</option>
           </select>
         </label>
         <label class="hw-model-field">Pedals / Aux Module
           <select id="opt-aux-model" class="bar-sel">
             <option value="none">None / Not Connected</option>
-            <option value="trudder">VKB T-Rudder Pedals Mk.IV/V</option>
-            <option value="gnx_sem_aux">GNX SEM (Aux Module)</option>
-            <option value="gnx_thq_aux">GNX THQ (Aux Module)</option>
-            <option value="gnx_thq_ww2_aux">GNX THQ WWII (Aux Module)</option>
-            <option value="gnx_fsm_ga">GNX FSM-GA (Autopilot Panel)</option>
+            <option value="trudder">VKB T-Rudder Pedals Mk.IV/V [Unconfirmed]</option>
+            <option value="gnx_sem_aux">GNX SEM (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_thq_aux">GNX THQ (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_thq_ww2_aux">GNX THQ WWII (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_fsm_ga">GNX FSM-GA (Autopilot Panel) [Unconfirmed]</option>
           </select>
         </label>
       </div>
@@ -1530,66 +1537,66 @@ const HARDWARE_MODELS = {
     name: "Gladiator EVO (SCG Right)", tabLabel: "Gladiator EVO R",
   },
   gladiator_scg_lh: {
-    slot: "stick", mode: "diagram", diagram: "gladiator-lh",
-    name: "Gladiator EVO (SCG Left)", tabLabel: "Gladiator EVO L",
+    slot: "stick", mode: "diagram", diagram: "gladiator-lh", unconfirmed: true,
+    name: "Gladiator EVO (SCG Left) [Unconfirmed]", tabLabel: "Gladiator EVO L*",
   },
   ota_left_stick: {
-    slot: "stick", mode: "diagram", diagram: "ota-lh",
-    name: "Gladiator EVO Omni Throttle (SCG Left)", tabLabel: "Omni Throttle L",
+    slot: "stick", mode: "diagram", diagram: "ota-lh", unconfirmed: true,
+    name: "Gladiator EVO Omni Throttle (SCG Left) [Unconfirmed]", tabLabel: "Omni Throttle L*",
   },
   gunfighter_mcg: {
-    slot: "stick", mode: "diagram", diagram: "gunfighter-mcg",
-    name: "Gunfighter Mk.III/IV (MCG Ultimate / Pro)", tabLabel: "Gunfighter MCG",
+    slot: "stick", mode: "diagram", diagram: "gunfighter-mcg", unconfirmed: true,
+    name: "Gunfighter Mk.III/IV (MCG Ultimate / Pro) [Unconfirmed]", tabLabel: "Gunfighter MCG*",
   },
   gladiator_f14: {
-    slot: "stick", mode: "diagram", diagram: "gladiator-f14",
-    name: "Gladiator EVO (F-14 Combat Edition)", tabLabel: "Gladiator F-14",
+    slot: "stick", mode: "diagram", diagram: "gladiator-f14", unconfirmed: true,
+    name: "Gladiator EVO (F-14 Combat Edition) [Unconfirmed]", tabLabel: "Gladiator F-14*",
   },
   gunfighter_f14: {
-    slot: "stick", mode: "diagram", diagram: "gunfighter-f14",
-    name: "Gunfighter Mk.III/IV (F-14 Combat Edition)", tabLabel: "Gunfighter F-14",
+    slot: "stick", mode: "diagram", diagram: "gunfighter-f14", unconfirmed: true,
+    name: "Gunfighter Mk.III/IV (F-14 Combat Edition) [Unconfirmed]", tabLabel: "Gunfighter F-14*",
   },
   gladiator_kg12: {
-    slot: "stick", mode: "diagram", diagram: "gladiator-kg12",
-    name: "Gladiator EVO (WWII Combat / KG12)", tabLabel: "Gladiator WWII",
+    slot: "stick", mode: "diagram", diagram: "gladiator-kg12", unconfirmed: true,
+    name: "Gladiator EVO (WWII Combat / KG12) [Unconfirmed]", tabLabel: "Gladiator WWII*",
   },
   gunfighter_kg12: {
-    slot: "stick", mode: "diagram", diagram: "gunfighter-kg12",
-    name: "Gunfighter Mk.III/IV (WWII Combat / KG12)", tabLabel: "Gunfighter WWII",
+    slot: "stick", mode: "diagram", diagram: "gunfighter-kg12", unconfirmed: true,
+    name: "Gunfighter Mk.III/IV (WWII Combat / KG12) [Unconfirmed]", tabLabel: "Gunfighter WWII*",
   },
   stecs_mini: {
     slot: "throttle", mode: "diagram", diagram: "stecs",
     name: "STECS Mini / Mini Plus", tabLabel: "STECS Mini",
   },
   stecs_max: {
-    slot: "throttle", mode: "diagram_ext", diagram: "stecs",
-    extDiagrams: [["stecs-stem", "STEM Extension Module"], ["stecs-atem", "ATEM Caution Panel"]],
-    name: "STECS Standard / Max (+ STEM & ATEM)", tabLabel: "STECS + STEM/ATEM",
+    slot: "throttle", mode: "diagram_ext", diagram: "stecs", unconfirmed: true,
+    extDiagrams: [["stecs-stem", "STEM Extension Module [Unconfirmed]"], ["stecs-atem", "ATEM Caution Panel [Unconfirmed]"]],
+    name: "STECS Standard / Max (+ STEM & ATEM) [Unconfirmed]", tabLabel: "STECS + STEM/ATEM*",
   },
   stecs_stg_lh: {
-    slot: "throttle", mode: "diagram", diagram: "stecs-stg-lh",
-    name: "STECS Space Throttle Grip (STG Left)", tabLabel: "STECS Space L",
+    slot: "throttle", mode: "diagram", diagram: "stecs-stg-lh", unconfirmed: true,
+    name: "STECS Space Throttle Grip (STG Left) [Unconfirmed]", tabLabel: "STECS Space L*",
   },
   stecs_stg_lh_max: {
-    slot: "throttle", mode: "diagram_ext", diagram: "stecs-stg-lh",
-    extDiagrams: [["stecs-stem", "STEM Extension Module"], ["stecs-atem", "ATEM Caution Panel"]],
-    name: "STECS Space Max (STG L + STEM & ATEM)", tabLabel: "STECS Space Max",
+    slot: "throttle", mode: "diagram_ext", diagram: "stecs-stg-lh", unconfirmed: true,
+    extDiagrams: [["stecs-stem", "STEM Extension Module [Unconfirmed]"], ["stecs-atem", "ATEM Caution Panel [Unconfirmed]"]],
+    name: "STECS Space Max (STG L + STEM & ATEM) [Unconfirmed]", tabLabel: "STECS Space Max*",
   },
   ota_left: {
-    slot: "throttle", mode: "diagram", diagram: "ota-lh",
-    name: "Gladiator EVO Omni Throttle (SCG Left HOSAS)", tabLabel: "Omni Throttle L",
+    slot: "throttle", mode: "diagram", diagram: "ota-lh", unconfirmed: true,
+    name: "Gladiator EVO Omni Throttle (SCG Left HOSAS) [Unconfirmed]", tabLabel: "Omni Throttle L*",
   },
   gnx_thq: {
-    slot: "throttle", mode: "diagram", diagram: "gnx-thq",
-    name: "GNX THQ (Throttle Quadrant)", tabLabel: "GNX THQ",
+    slot: "throttle", mode: "diagram", diagram: "gnx-thq", unconfirmed: true,
+    name: "GNX THQ (Throttle Quadrant) [Unconfirmed]", tabLabel: "GNX THQ*",
   },
   gnx_thq_ww2: {
-    slot: "throttle", mode: "diagram", diagram: "gnx-thq-ww2",
-    name: "GNX THQ WWII (Throttle Quadrant)", tabLabel: "GNX THQ WWII",
+    slot: "throttle", mode: "diagram", diagram: "gnx-thq-ww2", unconfirmed: true,
+    name: "GNX THQ WWII (Throttle Quadrant) [Unconfirmed]", tabLabel: "GNX THQ WWII*",
   },
   gnx_sem: {
-    slot: "throttle", mode: "diagram", diagram: "gnx-sem",
-    name: "GNX SEM (Side Extension Module)", tabLabel: "GNX SEM",
+    slot: "throttle", mode: "diagram", diagram: "gnx-sem", unconfirmed: true,
+    name: "GNX SEM (Side Extension Module) [Unconfirmed]", tabLabel: "GNX SEM*",
   },
   none: {
     slot: "aux", mode: "deck",
@@ -1598,9 +1605,9 @@ const HARDWARE_MODELS = {
     groups: [],
   },
   trudder: {
-    slot: "aux", mode: "deck",
-    name: "VKB T-Rudder Pedals Mk.IV / Mk.V", tabLabel: "T-Rudder Pedals",
-    subtitle: "Analog rudder pedals — bind your detected axis to RUDDER_YAW (analog Rz in T.Flight mode, or LB/RB yaw in Xbox mode).",
+    slot: "aux", mode: "deck", unconfirmed: true,
+    name: "VKB T-Rudder Pedals Mk.IV / Mk.V [Unconfirmed]", tabLabel: "T-Rudder Pedals*",
+    subtitle: "Unconfirmed on physical hardware — bind your detected axis to RUDDER_YAW (analog Rz in T.Flight mode, or LB/RB yaw in Xbox mode).",
     groups: [
       {
         title: "Rudder Axis",
@@ -1613,20 +1620,20 @@ const HARDWARE_MODELS = {
     ],
   },
   gnx_sem_aux: {
-    slot: "aux", mode: "diagram", diagram: "gnx-sem",
-    name: "GNX SEM (Aux Module)", tabLabel: "GNX SEM (Aux)",
+    slot: "aux", mode: "diagram", diagram: "gnx-sem", unconfirmed: true,
+    name: "GNX SEM (Aux Module) [Unconfirmed]", tabLabel: "GNX SEM*",
   },
   gnx_thq_aux: {
-    slot: "aux", mode: "diagram", diagram: "gnx-thq",
-    name: "GNX THQ (Aux Module)", tabLabel: "GNX THQ (Aux)",
+    slot: "aux", mode: "diagram", diagram: "gnx-thq", unconfirmed: true,
+    name: "GNX THQ (Aux Module) [Unconfirmed]", tabLabel: "GNX THQ*",
   },
   gnx_thq_ww2_aux: {
-    slot: "aux", mode: "diagram", diagram: "gnx-thq-ww2",
-    name: "GNX THQ WWII (Aux Module)", tabLabel: "GNX THQ WWII (Aux)",
+    slot: "aux", mode: "diagram", diagram: "gnx-thq-ww2", unconfirmed: true,
+    name: "GNX THQ WWII (Aux Module) [Unconfirmed]", tabLabel: "GNX THQ WWII*",
   },
   gnx_fsm_ga: {
-    slot: "aux", mode: "diagram", diagram: "gnx-fsm-ga",
-    name: "GNX FSM-GA (Autopilot Panel)", tabLabel: "GNX FSM-GA",
+    slot: "aux", mode: "diagram", diagram: "gnx-fsm-ga", unconfirmed: true,
+    name: "GNX FSM-GA (Autopilot Panel) [Unconfirmed]", tabLabel: "GNX FSM-GA*",
   },
 };
 
@@ -2341,6 +2348,32 @@ const VIEW_TABS = [
   ["tab-both", "both"],
   ["tab-hw", "hw"],
 ];
+function updateUnconfirmedBanner() {
+  const banner = document.getElementById("unconfirmed-banner");
+  if (!banner) return;
+  if (activeView === "hw") {
+    banner.style.display = "none";
+    return;
+  }
+  const s = cfg.settings || {};
+  const stickId = HARDWARE_MODELS[s.stick_model] ? s.stick_model : "gladiator_scg_rh";
+  const throttleId = HARDWARE_MODELS[s.throttle_model] ? s.throttle_model : "stecs_mini";
+  const auxId = HARDWARE_MODELS[s.aux_model] ? s.aux_model : "none";
+  let visible = [];
+  if (activeView === "stick") visible = [stickId];
+  else if (activeView === "throttle") visible = [throttleId];
+  else if (activeView === "aux") visible = [auxId];
+  else if (activeView === "both") visible = [stickId, throttleId];
+  const unconfirmed = visible.map(id => HARDWARE_MODELS[id]).filter(m => m && m.unconfirmed);
+  if (!unconfirmed.length) {
+    banner.style.display = "none";
+    return;
+  }
+  const names = unconfirmed.map(m => m.name.replace(/\s*\[Unconfirmed\]$/, ""));
+  banner.textContent = `Unconfirmed hardware (${names.join(" + ")}): default button numbers and axes are best-effort estimates not yet tested on physical hardware — click any B# badge and press a physical button to re-link.`;
+  banner.style.display = "flex";
+}
+
 function setViewMode(mode, focusTab = false) {
   activeView = mode;
   const wrap = document.getElementById("sheet-wrap");
@@ -2373,6 +2406,8 @@ function setViewMode(mode, focusTab = false) {
     tuningPanel.style.display = "none";
     shiftBanner.style.display = "none";
     armBanner.style.display = "none";
+    const ub = document.getElementById("unconfirmed-banner");
+    if (ub) ub.style.display = "none";
     const frame = document.getElementById("hw-bench-frame");
     if (!frame.getAttribute("src")) {
       frame.setAttribute("src", frame.dataset.src);
@@ -2383,6 +2418,7 @@ function setViewMode(mode, focusTab = false) {
   axisMon.style.display = document.getElementById("btn-axes-mon").classList.contains("active") ? "flex" : "none";
   shiftBanner.style.display = editLayer === "shift" ? "flex" : "none";
   updateArmBanner();
+  updateUnconfirmedBanner();
   wrap.classList.toggle("both", mode === "both");
   const showStick = (mode === "stick" || mode === "both");
   const showThrottle = (mode === "throttle" || mode === "both");

@@ -101,11 +101,14 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for gid in ("ac8", "acz", "pw", "sws", "generic"):
             self.assertIn(f'value="{gid}"', html)
         for ctrl_id in (
-            'id="tab-aux"', 'id="sheet-aux"', 'id="stecs-ext-deck"',
+            'id="tab-aux"', 'id="sheet-aux"', 'id="stecs-ext-deck"', 'id="unconfirmed-banner"',
             'id="opt-stick-model"', 'id="opt-throttle-model"', 'id="opt-aux-model"',
             'id="opt-invrud"',
         ):
             self.assertIn(ctrl_id, html)
+        self.assertIn('<option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>', html)
+        self.assertIn('<option value="stecs_mini">STECS Mini / Mini Plus</option>', html)
+        self.assertIn('[Unconfirmed]', html)
         for model_id in (
             "gladiator_scg_rh", "gladiator_scg_lh", "ota_left_stick", "gunfighter_mcg",
             "gladiator_f14", "gunfighter_f14", "gladiator_kg12", "gunfighter_kg12",
