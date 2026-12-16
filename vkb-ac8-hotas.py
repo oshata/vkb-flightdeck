@@ -109,6 +109,7 @@ DEFAULT_SETTINGS = {
     "invert_ry": False,
     "invert_throttle": False,
     "invert_rudder": False,
+    "tempo_ms": 300,
 }
 
 DEFAULT_WATCHERS = {
@@ -117,6 +118,11 @@ DEFAULT_WATCHERS = {
     "AceCombatZero": "",
     "ProjectWingman": "",
     "starwarssquadrons": "",
+    "DCS.exe": "",
+    "EliteDangerous64": "",
+    "FlightSimulator2024": "",
+    "aces": "",
+    "Il-2": "",
 }
 
 DEFAULT_CONFIG = {
@@ -157,6 +163,8 @@ DEFAULT_CONFIG = {
     },
     "axis_cal": {},
     "game_watchers": dict(DEFAULT_WATCHERS),
+    "macros": {},
+    "tempo": {s: {} for s in SLOTS},
 }
 
 ACTION_TO_KEY = {
@@ -228,6 +236,13 @@ def load_or_create_config():
     else:
         for k, v in DEFAULT_WATCHERS.items():
             cfg["game_watchers"].setdefault(k, v)
+    if "macros" not in cfg or not isinstance(cfg["macros"], dict):
+        cfg["macros"] = {}
+    if "tempo" not in cfg or not isinstance(cfg["tempo"], dict):
+        cfg["tempo"] = {s: {} for s in SLOTS}
+    else:
+        for slot in SLOTS:
+            cfg["tempo"].setdefault(slot, {})
     return cfg
 
 
@@ -498,6 +513,8 @@ class AC8HotasBridge:
 
         self.combo_start = None
         self.combo_fired = False
+        self._tempo_state = {}
+        self._macro_queue = []
 
         self.ts = 0
         self.last_device = None
@@ -847,8 +864,70 @@ class AC8HotasBridge:
         self._write_abs(ecodes.ABS_Z, max(0, min(255, lt)))
         self._write_abs(ecodes.ABS_RZ, max(0, min(255, rt)))
 
-    def apply_action(self, action: str, value: int):
+    def _sync_virtual_outputs(self):
+        if self.ui is not None:
+            self.ui.syn()
+
+    def trigger_macro(self, name: str, now: float | None = None):
+        macros = (getattr(self, "config", None) or {}).get("macros", {})
+        spec = macros.get(name)
+        if not spec:
+            return
+        steps = spec.get("steps", []) if isinstance(spec, dict) else (spec if isinstance(spec, list) else [])
+        if not steps:
+            return
+        if not hasattr(self, "_macro_queue"):
+            self._macro_queue = []
+        t = time.monotonic() if now is None else now
+        for step in steps:
+            if isinstance(step, str):
+                act, hold_ms, delay_ms = step.strip(), 50, 60
+            elif isinstance(step, dict):
+                act = str(step.get("action", "")).strip()
+                hold_ms = int(step.get("hold_ms", 50))
+                delay_ms = int(step.get("delay_ms", 60))
+            else:
+                continue
+            if not act or act.startswith("MACRO:"):
+                continue
+            hold_s = max(0.01, hold_ms / 1000.0)
+            delay_s = max(hold_s + 0.005, delay_ms / 1000.0)
+            self._macro_queue.append((t, act, 1))
+            self._macro_queue.append((t + hold_s, act, 0))
+            t += delay_s
+        self.tick_timers(now=time.monotonic() if now is None else now)
+
+    def tick_timers(self, now: float | None = None):
+        t = time.monotonic() if now is None else now
+        tstate = getattr(self, "_tempo_state", None)
+        if tstate:
+            fired_any = False
+            for st in tstate.values():
+                if not st["long_fired"] and (t - st["down_ts"]) >= st["threshold"]:
+                    st["long_fired"] = True
+                    if st.get("long"):
+                        self.apply_action(st["long"], 1, now=t)
+                        fired_any = True
+            if fired_any:
+                self._sync_virtual_outputs()
+
+        mqueue = getattr(self, "_macro_queue", None)
+        if mqueue:
+            mqueue.sort(key=lambda item: item[0])
+            ran = False
+            while mqueue and mqueue[0][0] <= t:
+                _due, act, val = mqueue.pop(0)
+                self.apply_action(act, val, now=t)
+                ran = True
+            if ran:
+                self._sync_virtual_outputs()
+
+    def apply_action(self, action: str, value: int, now: float | None = None):
         if not action or action == "NONE":
+            return
+        if action.startswith("MACRO:"):
+            if value:
+                self.trigger_macro(action[6:], now=now)
             return
         if action == "SHIFT":
             self.shift_held = bool(value)
@@ -960,7 +1039,7 @@ class AC8HotasBridge:
                         pct = int(round(((ev.value - lo) / span) * 100))
                         self.axes_active[side][aname] = {"pct": pct, "exp": time.monotonic() + 0.6}
 
-    def handle_device_event(self, side: str, ev: evdev.InputEvent):
+    def handle_device_event(self, side: str, ev: evdev.InputEvent, now: float | None = None):
         self._record_raw_event(side, ev)
         if self.paused:
             return
@@ -1078,15 +1157,49 @@ class AC8HotasBridge:
             if self.debug:
                 print(f"[{side.upper()}] code={ev.code} (btn {bnum}) val={ev.value}")
             bkey = str(bnum)
+            if not hasattr(self, "_tempo_state"):
+                self._tempo_state = {}
+            if not hasattr(self, "_macro_queue"):
+                self._macro_queue = []
+
+            t = time.monotonic() if now is None else now
+            tempo_rule = self.config.get("tempo", {}).get(side, {}).get(bkey)
+            has_tempo = isinstance(tempo_rule, dict) and (tempo_rule.get("short") or tempo_rule.get("long"))
+            if has_tempo and not self.shift_held:
+                tkey = (side, bkey)
+                if ev.value == 1:
+                    ms = float(tempo_rule.get("ms") or settings.get("tempo_ms", 300))
+                    self._tempo_state[tkey] = {
+                        "down_ts": t,
+                        "threshold": max(0.08, ms / 1000.0),
+                        "short": str(tempo_rule.get("short", "")),
+                        "long": str(tempo_rule.get("long", "")),
+                        "long_fired": False,
+                    }
+                    return
+                if ev.value == 0:
+                    st = self._tempo_state.pop(tkey, None)
+                    if st:
+                        if st["long_fired"]:
+                            if st["long"]:
+                                self.apply_action(st["long"], 0, now=t)
+                        elif st["short"]:
+                            if st["short"].startswith("MACRO:"):
+                                self.apply_action(st["short"], 1, now=t)
+                            else:
+                                self.apply_action(st["short"], 1, now=t)
+                                self._macro_queue.append((t + 0.06, st["short"], 0))
+                        self._sync_virtual_outputs()
+                        return
+
             action = ""
             if self.shift_held:
                 action = dev_cfg.get("shift_buttons", {}).get(bkey, "")
             if not action:
                 action = dev_cfg.get("buttons", {}).get(bkey, "")
             if action:
-                self.apply_action(action, ev.value)
-                if self.ui is not None:
-                    self.ui.syn()
+                self.apply_action(action, ev.value, now=t)
+                self._sync_virtual_outputs()
 
     def _register_devices(self):
         self.stick, self.throttle, self.aux = find_vkb_devices()
@@ -1158,7 +1271,9 @@ class AC8HotasBridge:
                         self.check_reload()
                         self.check_auto_switch()
                         self.check_pause()
-                        events = sel.select(timeout=0.25)
+                        self.tick_timers()
+                        pending_timers = bool(getattr(self, "_tempo_state", None) or getattr(self, "_macro_queue", None))
+                        events = sel.select(timeout=0.02 if pending_timers else 0.25)
                         changed = False
                         for key, _ in events:
                             dev = key.fileobj
@@ -1169,6 +1284,7 @@ class AC8HotasBridge:
                             except OSError:
                                 print(f"Device disconnected: {key.data} — waiting to reconnect...", file=sys.stderr)
                                 raise RuntimeError("reconnect")
+                        self.tick_timers()
                         now = time.monotonic()
                         if changed or now - last_hb >= 0.4:
                             self.emit_telemetry()

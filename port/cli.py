@@ -947,6 +947,10 @@ def cmd_inspect_nvram(a: argparse.Namespace, cfg: Config) -> int:
             print(f"region       : {reg['name']} @{reg['rel_offset']} ({reg['size']} B, nonzero={reg['nonzero']})")
         for ax in res["axes_classic"]:
             print(f"axis[{ax['index']}]      : @{ax['offset']} sensor_type={ax['sensor_type']}")
+        if res.get("buttons_ng"):
+            print(f"buttons_ng   : {len(res['buttons_ng'])} active physical slot(s) @+0x800")
+        if res.get("booleans_ng"):
+            print(f"booleans_ng  : {len(res['booleans_ng'])} active boolean/axis2btn entry(s) @+0x470")
     return 0
 
 

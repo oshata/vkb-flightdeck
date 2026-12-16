@@ -43,6 +43,54 @@ def _describe_region(buf: bytes, base_offset: int, name: str, rel: int, size: in
     }
 
 
+def decode_ng_physical_buttons(prof: bytes) -> list[dict]:
+    """Decode the 128 x 3-byte physical button table at +0x800 in a 0xC00 NG profile."""
+    out: list[dict] = []
+    if len(prof) < 0x800 + 128 * 3:
+        return out
+    for idx in range(128):
+        off = 0x800 + idx * 3
+        rec = prof[off:off + 3]
+        if rec == b"\x00\x00\x00" or rec == b"\xff\xff\xff":
+            continue
+        b0, b1, b2 = rec[0], rec[1], rec[2]
+        opcode = b0 >> 3
+        out.append({
+            "phys_btn": idx + 1,
+            "offset": f"0x{off:03x}",
+            "opcode": opcode,
+            "submode": b0 & 7,
+            "param": b1 & 0x7F,
+            "two_slot": opcode in (4, 12),
+            "flags": b2,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
+
+def decode_ng_booleans(prof: bytes, max_entries: int = 32) -> list[dict]:
+    """Decode 8-byte boolean / axis2btn entries at +0x470 in a 0xC00 NG profile."""
+    out: list[dict] = []
+    for idx in range(max_entries):
+        off = 0x470 + idx * 8
+        if off + 8 > len(prof):
+            break
+        rec = prof[off:off + 8]
+        fn_bits = (rec[5] | (rec[6] << 8)) & 0x7C0
+        if fn_bits == 0 or rec[3] == 0xFF:
+            continue
+        out.append({
+            "index": idx,
+            "offset": f"0x{off:03x}",
+            "target_btn": rec[3] + 1,
+            "func_code": fn_bits >> 6,
+            "virtual_layer": bool(rec[5] & 2),
+            "span": (rec[6] & 0x78) >> 3,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
+
 def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None) -> dict:
     """Decode structural headers and verified sub-tables from an NVRAM backup dump."""
     if not isinstance(blob, (bytes, bytearray)) or not blob:
@@ -53,6 +101,9 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
     flags: dict = {}
     regions: list[dict] = []
     axes_classic: list[dict] = []
+    buttons_ng: list[dict] = []
+    booleans_ng: list[dict] = []
+    shift_header_ng: dict = {}
 
     if ng:
         prof: bytes | None = None
@@ -83,6 +134,14 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
                 _describe_region(prof, prof_off, "ng_table_800", 0x800, 0x180),
                 _describe_region(prof, prof_off, "ng_table_9e0", 0x9E0, 0x1E0),
             ]
+            buttons_ng = decode_ng_physical_buttons(prof)
+            booleans_ng = decode_ng_booleans(prof)
+            shift_header_ng = {
+                "enabled": bool(prof[0x2BB] & 1),
+                "base_btn": (prof[0x2B9] >> 1) + 1,
+                "flags_2ba": prof[0x2BA],
+                "secondary_2bd": prof[0x2BD],
+            }
     else:
         if len(work) == 0x400:
             layout = "classic_1024"
@@ -121,5 +180,8 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "flags": flags,
         "regions": regions,
         "axes_classic": axes_classic,
+        "buttons_ng": buttons_ng,
+        "booleans_ng": booleans_ng,
+        "shift_header_ng": shift_header_ng,
         "preview_hex": work[:64].hex(" "),
     }

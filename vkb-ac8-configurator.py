@@ -108,6 +108,7 @@ DEFAULT_SETTINGS = {
     "invert_throttle": False,
     "invert_rudder": False,
     "auto_switch": False,
+    "tempo_ms": 300,
 }
 
 DEFAULT_SLOTS = {
@@ -246,7 +247,14 @@ DEFAULT_CONFIG = {
         "AceCombatZero": "",
         "ProjectWingman": "",
         "starwarssquadrons": "",
+        "DCS.exe": "",
+        "EliteDangerous64": "",
+        "FlightSimulator2024": "",
+        "aces": "",
+        "Il-2": "",
     },
+    "macros": {},
+    "tempo": {s: {} for s in SLOTS},
 }
 
 DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
@@ -306,6 +314,13 @@ def normalize_config(cfg):
     else:
         for k, v in DEFAULT_WATCHERS.items():
             cfg["game_watchers"].setdefault(k, v)
+    if "macros" not in cfg or not isinstance(cfg["macros"], dict):
+        cfg["macros"] = {}
+    if "tempo" not in cfg or not isinstance(cfg["tempo"], dict):
+        cfg["tempo"] = {s: {} for s in SLOTS}
+    else:
+        for slot in SLOTS:
+            cfg["tempo"].setdefault(slot, {})
     return cfg
 
 
@@ -974,6 +989,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: none;
   }
   .toast.warn { background: var(--warn); color: #2b1800; }
+  .kb-sheet { font-size: 12px; color: var(--text); }
+  .kb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; margin-top: 8px; }
+  .kb-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .kb-card h3 { margin: 0 0 6px; font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kb-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .kb-table th, .kb-table td { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(148,163,184,0.16); }
+  .kb-table th { color: var(--muted); font-weight: 600; }
   @media print {
     body { background: #fff; padding: 0; }
     header.topbar, .bar, .tuning-grid, .shift-banner, .arm-banner, .unconfirmed-banner, .detect-banner, .conflict-panel, .toast, #hw-bench-wrap { display: none !important; }
@@ -984,6 +1006,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .pdf-select.assigned { background: #e0f2fe; color: #0c4a6e; border-color: #0284c7; }
     .pdf-select.kb { background: #f3e8ff; color: #581c87; border-color: #9333ea; }
     .btn-badge { background: #f1f5f9; color: #334155; border-color: #64748b; }
+    body.print-kneeboard .wrap, body.print-kneeboard dialog { display: none !important; }
+    body.print-kneeboard #kneeboard-print-area { display: block !important; color: #0f172a; background: #fff; }
+    body.print-kneeboard #kneeboard-print-area .kb-card { background: #fff; border-color: #cbd5e1; break-inside: avoid; }
+    body.print-kneeboard #kneeboard-print-area .kb-card h3 { color: #0369a1; }
+    body.print-kneeboard #kneeboard-print-area .kb-table th, body.print-kneeboard #kneeboard-print-area .kb-table td { color: #0f172a; border-color: #cbd5e1; }
   }
 </style>
 </head>
@@ -1024,6 +1051,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
         <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
         <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
+        <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
+        <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <div class="menu-sep"></div>
         <div class="menu-heading">Reset &amp; App</div>
@@ -1090,7 +1119,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="acz">Ace Combat Zero (Steam)</option>
             <option value="pw">Project Wingman</option>
             <option value="sws">Star Wars: Squadrons</option>
-            <option value="generic">Generic Flight Sim (DCS / Elite / MSFS)</option>
+            <option value="dcs">DCS World</option>
+            <option value="elite">Elite Dangerous</option>
+            <option value="msfs">Microsoft Flight Simulator 2024</option>
+            <option value="wt">War Thunder</option>
+            <option value="il2">IL-2 Sturmovik: Great Battles</option>
+            <option value="generic">Generic Flight Sim (Custom)</option>
           </select>
         </label>
         <label style="font-size:12px;font-weight:600;color:var(--muted);">Mode
@@ -1230,6 +1264,47 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="watchers-save" type="button" class="primary">Save Watchers</button>
   </div>
 </dialog>
+
+<dialog id="tempo-macros-dialog" aria-labelledby="tempo-macros-title" style="max-width:640px;">
+  <h1 id="tempo-macros-title">Software Tempo (Short / Long Press) &amp; Multi-Key Macros</h1>
+  <p>Configure software-level <strong>Tempo</strong> triggers (short tap vs. hold beyond threshold) and sequential multi-action <strong>Macros</strong> executed by the FlightDeck bridge.</p>
+  <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px;">
+    <span>Default Hold Threshold (ms):</span>
+    <input id="tempo-ms-input" class="dlg-input" type="number" min="100" max="1500" step="25" style="width:100px;margin-bottom:0;padding:4px 8px;" />
+  </label>
+  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Tempo Rules (Normal Layer)</div>
+  <div id="tempo-rules-list" class="watchers-list" style="max-height:150px;"></div>
+  <div style="display:grid;grid-template-columns:80px 58px 1fr 1fr auto;gap:6px;align-items:center;margin-bottom:12px;">
+    <select id="tempo-new-side" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"><option value="stick">stick</option><option value="throttle">throttle</option><option value="aux">aux</option></select>
+    <input id="tempo-new-btn" class="dlg-input" type="number" min="1" max="128" placeholder="B#" style="margin-bottom:0;padding:5px 6px;" />
+    <select id="tempo-new-short" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"></select>
+    <select id="tempo-new-long" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"></select>
+    <button id="btn-tempo-add" type="button" class="small">Add</button>
+  </div>
+  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Multi-Key Macros (bindable via "⚡ Macro: name")</div>
+  <div id="macros-list" class="watchers-list" style="max-height:140px;"></div>
+  <div style="display:grid;grid-template-columns:130px 1fr auto;gap:6px;align-items:center;margin-bottom:14px;">
+    <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;" />
+    <input id="macro-new-steps" class="dlg-input" type="text" placeholder="X, B, FLARES (comma-separated)" style="margin-bottom:0;padding:5px 8px;" />
+    <button id="btn-macro-add" type="button" class="small">Add</button>
+  </div>
+  <div class="dlg-actions">
+    <button id="tempo-macros-cancel" type="button">Cancel</button>
+    <button id="tempo-macros-save" type="button" class="primary">Apply Tempo &amp; Macros</button>
+  </div>
+</dialog>
+
+<dialog id="kneeboard-dialog" aria-labelledby="kneeboard-title" style="max-width:780px;max-height:85vh;overflow-y:auto;">
+  <h1 id="kneeboard-title">Printable Kneeboard Reference Sheet</h1>
+  <div id="kneeboard-body" class="kb-sheet"></div>
+  <div class="dlg-actions" style="margin-top:14px;">
+    <button id="btn-kneeboard-download" type="button">Download HTML</button>
+    <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
+    <button id="kneeboard-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<div id="kneeboard-print-area" style="display:none;"></div>
 
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
 
@@ -1389,8 +1464,151 @@ const GAMES = {
       },
     },
   },
+  dcs: {
+    name: "DCS World",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Trigger Stage 1 / Cannon", B: "Weapon Release", X: "Master Mode / Select", Y: "Target Designate / Lock",
+      LB: "Wheel Brake / NWS", RB: "Speedbrake / Airbrake", HIGH_G: "Paddle Switch / G-Override", FLARES: "Countermeasures Program",
+      LT: "Brake Down (Xbox)", RT: "Throttle Up (Xbox)", R3: "Center VR / TrackIR", L3: "Zoom View",
+      BACK: "Kneeboard / Map", START: "Pause / Briefing",
+      DPAD_UP: "Trim Nose Down", DPAD_DOWN: "Trim Nose Up", DPAD_LEFT: "Trim Roll Left", DPAD_RIGHT: "Trim Roll Right",
+    },
+    checklist: [
+      ["Cannon", ["A"]], ["Release", ["B"]], ["Pitch/Roll", ["LX", "LY"]],
+      ["Rudder", ["TWIST_YAW", "RUDDER_YAW"]], ["Throttle", ["THROTTLE"]], ["Trim Hat", ["DPAD"]],
+      ["CMDS", ["FLARES"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "2": "SHIFT", "3": "B", "4": "X", "5": "Y", "6": "R3", "7": "LB", "8": "RB", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        shift_buttons: { "1": "KB_SPACE", "3": "KB_F12" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  elite: {
+    name: "Elite Dangerous",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Primary Fire", B: "Secondary Fire", X: "Cycle Fire Group", Y: "Target Ahead",
+      LB: "Thrust Down / Reverse", RB: "Boost", HIGH_G: "Flight Assist Toggle", FLARES: "Chaff / Heatsink",
+      LT: "Reverse Thrust (Xbox)", RT: "Forward Thrust (Xbox)", R3: "Free Look / Headlook", L3: "Cargo Scoop / Gear",
+      BACK: "System Map / Nav", START: "Game Menu",
+      DPAD_UP: "Pips: Engines", DPAD_DOWN: "Pips: Reset", DPAD_LEFT: "Pips: Systems", DPAD_RIGHT: "Pips: Weapons",
+    },
+    checklist: [
+      ["Primary", ["A"]], ["Secondary", ["B"]], ["Boost", ["RB"]], ["FA-Off", ["HIGH_G"]],
+      ["Roll/Pitch", ["LX", "LY"]], ["Yaw", ["TWIST_YAW", "RUDDER_YAW"]], ["Pips Hat", ["DPAD"]],
+      ["Throttle", ["THROTTLE"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "2": "SHIFT", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  msfs: {
+    name: "Microsoft Flight Simulator 2024",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Brakes (Hold)", B: "Landing Gear Toggle", X: "Flaps Extend", Y: "Flaps Retract",
+      LB: "Speedbrakes Toggle", RB: "Autopilot Toggle", HIGH_G: "TO/GA / AP Override", FLARES: "Parking Brake",
+      LT: "Left Brake (Xbox)", RT: "Right Brake (Xbox)", R3: "Cockpit / External View", L3: "Smart Cam Reset",
+      BACK: "EFB / VFR Map", START: "Pause Menu",
+      DPAD_UP: "Elevator Trim Down", DPAD_DOWN: "Elevator Trim Up", DPAD_LEFT: "Aileron Trim Left", DPAD_RIGHT: "Aileron Trim Right",
+    },
+    checklist: [
+      ["Brakes", ["A"]], ["Gear", ["B"]], ["Flaps", ["X", "Y"]], ["Aileron/Elev", ["LX", "LY"]],
+      ["Rudder", ["TWIST_YAW", "RUDDER_YAW"]], ["Throttle", ["THROTTLE"]], ["Trim", ["DPAD"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  wt: {
+    name: "War Thunder",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Small-Caliber Guns", B: "Cannons / Missiles", X: "Fire Secondary / Bombs", Y: "Lock Target / Radar",
+      LB: "Airbrake Toggle", RB: "WEP / Combat Flaps", HIGH_G: "Gear / Flaps Toggle", FLARES: "Flares & Chaff",
+      LT: "Throttle Down (Xbox)", RT: "Throttle Up (Xbox)", R3: "Toggle View", L3: "Zoom / Track",
+      BACK: "Tactical Map", START: "Menu / Scoreboard",
+      DPAD_UP: "Look Up", DPAD_DOWN: "Look Down", DPAD_LEFT: "Look Left", DPAD_RIGHT: "Look Right",
+    },
+    checklist: [
+      ["Guns", ["A"]], ["Cannons", ["B"]], ["Ordnance", ["X"]], ["Lock", ["Y"]],
+      ["Roll/Pitch", ["LX", "LY"]], ["Rudder", ["TWIST_YAW", "RUDDER_YAW"]], ["Throttle", ["THROTTLE"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
+  il2: {
+    name: "IL-2 Sturmovik: Great Battles",
+    recommended_mode: "thrustmaster",
+    labels: {
+      A: "Machine Guns (Group 1)", B: "Cannons (Group 2)", X: "Drop Bombs / Rockets", Y: "Bail Out / Canopy",
+      LB: "Wheel Brakes", RB: "Boost / WEP", HIGH_G: "Landing Gear", FLARES: "Signal Flare / Bail",
+      LT: "Left Brake (Xbox)", RT: "Right Brake (Xbox)", R3: "Reset / Center View", L3: "Gunsight Zoom",
+      BACK: "Map Overlay", START: "Pause / Mission Menu",
+      DPAD_UP: "Stabilizer Nose Down", DPAD_DOWN: "Stabilizer Nose Up", DPAD_LEFT: "Radiator / Mixture -", DPAD_RIGHT: "Radiator / Mixture +",
+    },
+    checklist: [
+      ["MG", ["A"]], ["Cannon", ["B"]], ["Bombs", ["X"]], ["Aileron/Elev", ["LX", "LY"]],
+      ["Rudder", ["TWIST_YAW", "RUDDER_YAW"]], ["Throttle", ["THROTTLE"]], ["Trim", ["DPAD"]],
+    ],
+    preset: {
+      output_mode: "thrustmaster",
+      stick: {
+        buttons: { "1": "A", "3": "B", "4": "X", "5": "Y", "6": "R3", "9": "BACK", "10": "START", "13": "HIGH_G" },
+        axes: { "ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW" },
+        hat: "DPAD",
+      },
+      throttle: {
+        buttons: { "1": "START", "2": "BACK", "4": "LB", "5": "RB", "9": "A", "10": "B", "11": "HIGH_G", "13": "FLARES" },
+        axes: { "ABS_X": "THROTTLE", "ABS_Y": "THROTTLE" },
+        hat: "DPAD",
+      },
+    },
+  },
   generic: {
-    name: "Generic Flight Sim (DCS / Elite / MSFS)",
+    name: "Generic Flight Sim (Custom)",
     recommended_mode: "thrustmaster",
     labels: {
       A: "Trigger 1 / Fire Primary", B: "Trigger 2 / Fire Secondary", X: "Action 3", Y: "Action 4",
@@ -1452,6 +1670,9 @@ function getButtonActions() {
   }
   for (const [k, lbl] of KB_ACTIONS) {
     out.push([k, lbl, false]);
+  }
+  for (const mname of Object.keys((cfg && cfg.macros) || {})) {
+    out.push(["MACRO:" + mname, "⚡ Macro: " + mname, false]);
   }
   return out;
 }
@@ -1989,7 +2210,7 @@ function styleSelect(sel, val) {
   const isTm = currentOutputMode() === "thrustmaster";
   const inactive = isTm && (XBOX_ONLY_ACTIONS.has(val) || XBOX_ONLY_AXES.has(val));
   sel.className = "pdf-select"
-    + (val.startsWith("KB_") ? " kb" : (val !== "NONE" ? " assigned" : ""))
+    + ((val.startsWith("KB_") || val.startsWith("MACRO:")) ? " kb" : (val !== "NONE" ? " assigned" : ""))
     + (inactive ? " inactive-mode" : "");
   sel.title = inactive ? "Xbox-only binding (not mapped in T.Flight Hotas 4 mode)" : "";
 }
@@ -2919,6 +3140,221 @@ document.getElementById("watchers-save").addEventListener("click", () => {
   setDirty(true);
   document.getElementById("watchers-dialog").close();
   showToast("Updated Game Watchers — Save & Apply to enable on bridge.");
+});
+
+let tempoDraft = { stick: {}, throttle: {}, aux: {} };
+let macrosDraft = {};
+
+function populateActionSelect(sel, val = "NONE") {
+  sel.textContent = "";
+  for (const [actVal, lbl] of getButtonActions()) {
+    if (actVal === "SHIFT") continue;
+    const o = document.createElement("option");
+    o.value = actVal; o.textContent = lbl;
+    sel.appendChild(o);
+  }
+  sel.value = val || "NONE";
+}
+
+function renderTempoMacrosModal() {
+  const tList = document.getElementById("tempo-rules-list");
+  tList.textContent = "";
+  for (const side of ["stick", "throttle", "aux"]) {
+    for (const [btn, rule] of Object.entries(tempoDraft[side] || {})) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:grid;grid-template-columns:100px 1fr 1fr auto;gap:6px;align-items:center;";
+      const lbl = document.createElement("span");
+      lbl.style.fontFamily = "var(--mono)"; lbl.style.fontSize = "12px";
+      lbl.textContent = `${side.toUpperCase()} B${btn}`;
+      const sSel = document.createElement("select"); sSel.className = "dlg-select"; sSel.style.marginBottom = "0";
+      populateActionSelect(sSel, rule.short || "NONE");
+      sSel.addEventListener("change", () => { rule.short = sSel.value === "NONE" ? "" : sSel.value; });
+      const lSel = document.createElement("select"); lSel.className = "dlg-select"; lSel.style.marginBottom = "0";
+      populateActionSelect(lSel, rule.long || "NONE");
+      lSel.addEventListener("change", () => { rule.long = lSel.value === "NONE" ? "" : lSel.value; });
+      const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
+      del.addEventListener("click", () => { delete tempoDraft[side][btn]; renderTempoMacrosModal(); });
+      row.append(lbl, sSel, lSel, del);
+      tList.appendChild(row);
+    }
+  }
+  if (!tList.children.length) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "font-size:12px;color:var(--muted);padding:4px 0;";
+    empty.textContent = "No Tempo rules configured yet.";
+    tList.appendChild(empty);
+  }
+
+  const mList = document.getElementById("macros-list");
+  mList.textContent = "";
+  for (const [mname, spec] of Object.entries(macrosDraft || {})) {
+    const row = document.createElement("div");
+    row.className = "watcher-row";
+    const nInp = document.createElement("input"); nInp.className = "dlg-input"; nInp.value = mname; nInp.readOnly = true;
+    const steps = (spec && spec.steps) ? spec.steps.map(s => typeof s === "string" ? s : s.action) : (Array.isArray(spec) ? spec : []);
+    const sInp = document.createElement("input"); sInp.className = "dlg-input"; sInp.value = steps.join(", ");
+    sInp.addEventListener("change", () => {
+      const parsed = sInp.value.split(",").map(x => x.trim()).filter(Boolean).map(a => ({ action: a, hold_ms: 50, delay_ms: 70 }));
+      macrosDraft[mname] = { steps: parsed };
+    });
+    const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
+    del.addEventListener("click", () => { delete macrosDraft[mname]; renderTempoMacrosModal(); });
+    row.append(nInp, sInp, del);
+    mList.appendChild(row);
+  }
+  if (!mList.children.length) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "font-size:12px;color:var(--muted);padding:4px 0;";
+    empty.textContent = "No Macros defined yet.";
+    mList.appendChild(empty);
+  }
+}
+
+document.getElementById("btn-tempo-macros").addEventListener("click", () => {
+  closeToolsPopover();
+  tempoDraft = JSON.parse(JSON.stringify(cfg.tempo || { stick: {}, throttle: {}, aux: {} }));
+  macrosDraft = JSON.parse(JSON.stringify(cfg.macros || {}));
+  document.getElementById("tempo-ms-input").value = String((cfg.settings && cfg.settings.tempo_ms) || 300);
+  populateActionSelect(document.getElementById("tempo-new-short"), "A");
+  populateActionSelect(document.getElementById("tempo-new-long"), "HIGH_G");
+  document.getElementById("tempo-new-btn").value = "";
+  document.getElementById("macro-new-name").value = "";
+  document.getElementById("macro-new-steps").value = "";
+  renderTempoMacrosModal();
+  document.getElementById("tempo-macros-dialog").showModal();
+});
+document.getElementById("btn-tempo-add").addEventListener("click", () => {
+  const side = document.getElementById("tempo-new-side").value;
+  const btn = document.getElementById("tempo-new-btn").value.trim();
+  const sAct = document.getElementById("tempo-new-short").value;
+  const lAct = document.getElementById("tempo-new-long").value;
+  if (!btn || (sAct === "NONE" && lAct === "NONE")) return;
+  tempoDraft[side] ||= {};
+  tempoDraft[side][btn] = { short: sAct === "NONE" ? "" : sAct, long: lAct === "NONE" ? "" : lAct };
+  document.getElementById("tempo-new-btn").value = "";
+  renderTempoMacrosModal();
+});
+document.getElementById("btn-macro-add").addEventListener("click", () => {
+  const name = document.getElementById("macro-new-name").value.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  const rawSteps = document.getElementById("macro-new-steps").value;
+  const steps = rawSteps.split(",").map(x => x.trim()).filter(Boolean).map(a => ({ action: a, hold_ms: 50, delay_ms: 70 }));
+  if (!name || !steps.length) return;
+  macrosDraft[name] = { steps };
+  document.getElementById("macro-new-name").value = "";
+  document.getElementById("macro-new-steps").value = "";
+  renderTempoMacrosModal();
+});
+document.getElementById("tempo-macros-cancel").addEventListener("click", () => {
+  document.getElementById("tempo-macros-dialog").close();
+});
+document.getElementById("tempo-macros-save").addEventListener("click", () => {
+  cfg.settings.tempo_ms = Math.max(100, Math.min(1500, parseInt(document.getElementById("tempo-ms-input").value || "300", 10)));
+  cfg.tempo = tempoDraft;
+  cfg.macros = macrosDraft;
+  setDirty(true);
+  document.getElementById("tempo-macros-dialog").close();
+  renderAll();
+  showToast("Applied Tempo & Macros — Save & Apply to activate on bridge.");
+});
+
+function buildKneeboardDOM(target) {
+  target.textContent = "";
+  const game = GAMES[currentGameId()];
+  const s = cfg.settings || {};
+  const modeLbl = currentOutputMode() === "thrustmaster" ? "Thrustmaster T.Flight HOTAS" : "Xbox 360 + Keyboard";
+  const hdr = document.createElement("p");
+  hdr.style.margin = "0 0 8px";
+  hdr.textContent = `Game: ${game.name} | Output: ${modeLbl} | Deadzone: ${Math.round((s.deadzone ?? 0.04)*100)}% | Expo: ${Number(s.expo ?? 1.25).toFixed(2)} | Tempo: ${s.tempo_ms || 300}ms`;
+  target.appendChild(hdr);
+
+  const grid = document.createElement("div");
+  grid.className = "kb-grid";
+
+  const makeTable = (title, cols, rows) => {
+    const card = document.createElement("div");
+    card.className = "kb-card";
+    const h3 = document.createElement("h3");
+    h3.textContent = title;
+    card.appendChild(h3);
+    const tbl = document.createElement("table");
+    tbl.className = "kb-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    for (const c of cols) {
+      const th = document.createElement("th"); th.textContent = c; htr.appendChild(th);
+    }
+    thead.appendChild(htr); tbl.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+      for (const cell of r) {
+        const td = document.createElement("td"); td.textContent = cell; tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tbl.appendChild(tbody); card.appendChild(tbl); grid.appendChild(card);
+  };
+
+  for (const [side, label] of [["stick", "Stick"], ["throttle", "Throttle"], ["aux", "Pedals / Aux"]]) {
+    const dev = cfg[side] || {};
+    const rows = [];
+    const tempoSide = (cfg.tempo && cfg.tempo[side]) || {};
+    const nums = [...new Set([
+      ...Object.keys(dev.buttons || {}),
+      ...Object.keys(dev.shift_buttons || {}),
+      ...Object.keys(tempoSide),
+    ])].sort((a, b) => Number(a) - Number(b));
+    for (const b of nums) {
+      const norm = (dev.buttons && dev.buttons[b]) || "";
+      const shft = (dev.shift_buttons && dev.shift_buttons[b]) || "";
+      const trule = tempoSide[b];
+      const normTxt = norm ? (game.labels[norm] ? `${norm} (${game.labels[norm]})` : norm) : "—";
+      const altParts = [];
+      if (shft) altParts.push(`Shift: ${shft}`);
+      if (trule && (trule.short || trule.long)) altParts.push(`Tempo: ${trule.short || "-"} / ${trule.long || "-"}`);
+      rows.push([`B${b}`, normTxt, altParts.join(" | ") || "—"]);
+    }
+    for (const [ax, role] of Object.entries(dev.axes || {})) {
+      rows.push([ax, role, "Axis"]);
+    }
+    if (dev.hat && dev.hat !== "NONE") rows.push(["HAT", dev.hat, "8-way POV"]);
+    if (rows.length) makeTable(`${label} Bindings`, ["Input", "Function", "Shift / Tempo"], rows);
+  }
+
+  const macroRows = Object.entries(cfg.macros || {}).map(([n, spec]) => {
+    const steps = (spec && spec.steps) ? spec.steps.map(x => typeof x === "string" ? x : x.action) : (Array.isArray(spec) ? spec : []);
+    return [n, steps.join(" → ")];
+  });
+  if (macroRows.length) makeTable("Defined Macros", ["Macro", "Sequence"], macroRows);
+  target.appendChild(grid);
+}
+
+document.getElementById("btn-kneeboard").addEventListener("click", () => {
+  closeToolsPopover();
+  buildKneeboardDOM(document.getElementById("kneeboard-body"));
+  document.getElementById("kneeboard-dialog").showModal();
+});
+document.getElementById("kneeboard-close").addEventListener("click", () => {
+  document.getElementById("kneeboard-dialog").close();
+});
+document.getElementById("btn-kneeboard-print").addEventListener("click", () => {
+  const pa = document.getElementById("kneeboard-print-area");
+  buildKneeboardDOM(pa);
+  document.getElementById("kneeboard-dialog").close();
+  document.body.classList.add("print-kneeboard");
+  window.print();
+});
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("print-kneeboard");
+});
+document.getElementById("btn-kneeboard-download").addEventListener("click", () => {
+  const pa = document.getElementById("kneeboard-print-area");
+  buildKneeboardDOM(pa);
+  const docHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>VKB FlightDeck Kneeboard</title><style>body{font-family:system-ui,sans-serif;padding:20px;color:#0f172a;background:#fff}h3{margin:10px 0 4px;color:#0369a1;font-size:13px}table{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px}th,td{border:1px solid #cbd5e1;padding:4px 8px;text-align:left}.kb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.kb-card{border:1px solid #cbd5e1;border-radius:8px;padding:10px}</style></head><body><h1>VKB FlightDeck Kneeboard</h1>${pa.innerHTML}</body></html>`;
+  const blob = new Blob([docHtml], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.html`; a.click();
+  URL.revokeObjectURL(a.href);
 });
 
 document.getElementById("btn-pause").addEventListener("click", async () => {

@@ -218,9 +218,12 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for ctrl_id in (
             'id="detect-banner"', 'id="conflict-pill"', 'id="conflict-panel"',
             'id="btn-cal-start"', 'id="opt-autoswitch"', 'id="watchers-dialog"',
-            'id="btn-watchers"',
+            'id="btn-watchers"', 'id="btn-tempo-macros"', 'id="tempo-macros-dialog"',
+            'id="btn-kneeboard"', 'id="kneeboard-dialog"',
         ):
             self.assertIn(ctrl_id, html)
+        for gid in ("dcs", "elite", "msfs", "wt", "il2"):
+            self.assertIn(f'value="{gid}"', html)
 
         status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")
         self.assertEqual(status, 200)
@@ -569,6 +572,74 @@ class HotasBridgeModeTests(unittest.TestCase):
             out = json.loads(buf.getvalue())
             self.assertEqual(out["layout"], "nextgen_profile_3072")
             self.assertEqual(out["regions"][0]["nonzero"], 1)
+
+    def test_nvram_ng_physical_buttons_and_booleans(self):
+        from port.nvram import inspect_nvram
+
+        blob = bytearray(0xC00)
+        blob[0x2B9] = 0x06
+        blob[0x2BB] = 0x01
+        blob[0x800:0x803] = bytes([(3 << 3) | 3, 5, 0x01])
+        blob[0x803:0x806] = bytes([(4 << 3) | 0, 9, 0x02])
+        blob[0x470 + 3] = 4
+        blob[0x470 + 5] = 0x42
+        blob[0x470 + 6] = 0x18
+
+        res = inspect_nvram(bytes(blob), ng=True)
+        self.assertTrue(res["shift_header_ng"]["enabled"])
+        self.assertEqual(res["shift_header_ng"]["base_btn"], 4)
+        self.assertEqual(len(res["buttons_ng"]), 2)
+        self.assertEqual(res["buttons_ng"][0]["phys_btn"], 1)
+        self.assertEqual(res["buttons_ng"][0]["opcode"], 3)
+        self.assertEqual(res["buttons_ng"][0]["param"], 5)
+        self.assertTrue(res["buttons_ng"][1]["two_slot"])
+        self.assertEqual(len(res["booleans_ng"]), 1)
+        self.assertEqual(res["booleans_ng"][0]["target_btn"], 5)
+        self.assertTrue(res["booleans_ng"][0]["virtual_layer"])
+        self.assertEqual(res["booleans_ng"][0]["span"], 3)
+
+    def test_tempo_short_vs_long_and_macros(self):
+        ecodes = self.hotas_mod.ecodes
+        b = self._make_bridge(tm_mode=True)
+        b.config["settings"]["tempo_ms"] = 300
+        b.config["tempo"] = {"stick": {"1": {"short": "A", "long": "HIGH_G"}}}
+        b.config["macros"] = {"salvo": {"steps": [
+            {"action": "X", "hold_ms": 20, "delay_ms": 30},
+            {"action": "B", "hold_ms": 20, "delay_ms": 30},
+        ]}}
+
+        # Short tap: press at 10.0, release at 10.10 (<300ms) -> fires A then auto-releases at 10.17
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_KEY, ecodes.BTN_JOYSTICK, 1), now=10.0)
+        self.assertEqual(b.tm.buttons, 0)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_KEY, ecodes.BTN_JOYSTICK, 0), now=10.10)
+        self.assertTrue(b.tm.buttons & (1 << 0))
+        b.tick_timers(now=10.18)
+        self.assertEqual(b.tm.buttons, 0)
+
+        # Long hold: press at 20.0, tick at 20.35 (>=300ms) -> HIGH_G bit 11 active until button-up
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_KEY, ecodes.BTN_JOYSTICK, 1), now=20.0)
+        b.tick_timers(now=20.35)
+        self.assertTrue(b.tm.buttons & (1 << 11))
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_KEY, ecodes.BTN_JOYSTICK, 0), now=20.40)
+        self.assertEqual(b.tm.buttons, 0)
+
+        # Macro salvo: immediate X (bit 2), then B (bit 1) at +30ms
+        b.apply_action("MACRO:salvo", 1, now=30.0)
+        self.assertTrue(b.tm.buttons & (1 << 2))
+        b.tick_timers(now=30.035)
+        self.assertTrue(b.tm.buttons & (1 << 1))
+        b.tick_timers(now=30.10)
+        self.assertEqual(b.tm.buttons, 0)
+
+    def test_install_desktop_script_dry_run(self):
+        import subprocess
+        out = subprocess.check_output(
+            ["bash", str(ROOT / "scripts" / "install-desktop.sh"), "--dry-run", "--tray-autostart"],
+            text=True,
+        )
+        self.assertIn("Name=VKB FlightDeck", out)
+        self.assertIn("Icon=vkb-flightdeck", out)
+        self.assertIn("vkb-flightdeck-tray.desktop", out)
 
 
 if __name__ == "__main__":

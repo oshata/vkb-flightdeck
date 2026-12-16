@@ -32,14 +32,18 @@ When reading or writing on Next-Gen hardware:
    - Staging buffer in EXE: **`0xf0c5e8`** (`local_70 = DAT_00f08dd4 + 0xc00` in `btnWriteParamClick.c`)
    - Write skipped if mask bit `0x10` is set in `param_2`.
 
-### Verified Sub-Tables Inside Each `0xC00` Next-Gen Profile Block (`ShortCMD_X.c` lines 257–266, `btnWriteParamClick.c` lines 191–201)
+### Verified Sub-Tables Inside Each `0xC00` Next-Gen Profile Block (`ShortCMD_X.c`, `btnWriteParamClick.c`, `sub_427a48.c`, `sub_428060.c`)
 
 | Relative Offset | Absolute VA | Byte Size | Notes / Destination | Confidence |
 | --- | --- | --- | --- | --- |
 | `+0x00C` | `0xf0c5f4` | `1` | Profile flags byte; bit `0` sets `DAT_00f08998` | **A** |
-| `+0x6C0..+0x7BF` | `0xf0cca8` | `0x100` (256 B) | Copied via `DAT_00f08ddc = 0x100` ↔ `0xf0f648` | **A** (layout) / **C** (fields) |
-| `+0x800..+0x97F` | `0xf0cde8` | `0x180` (384 B) | Copied via `DAT_00f08dd6 = 0x180` ↔ `0xf0f2e8` | **A** (layout) / **C** (fields) |
-| `+0x9E0..+0xBBF` | `0xf0cfc8` | `0x1E0` (480 B) | Copied via `DAT_00f08dda = 0x1e0` ↔ `0xf0f468` | **A** (layout) / **C** (fields) |
+| `+0x270` | `0xf0c858` | var (6 B/entry) | Encoders / POV-to-Buttons records (`[+0] & 7` mode, `[+4] & 0x7F` base button index) | **A** (layout) / **C** (fields) |
+| `+0x2B9..+0x2BF` | `0xf0c8a1..0xf0c8a7` | `7` | Trim / SubShift / Global Shift header (`+0x2B9 >> 1` base btn, `+0x2BB & 1` enable, `+0x2BD` secondary mode) | **A** |
+| `+0x2C0` | `0xf0c8a8` | var | HAT / Axis2Btn mapping table (`+0x2C1 >> 1` target button) | **A** |
+| `+0x470` | `0xf0ca58` | `stride = 8` | Boolean / Virtual Switch / Axis-to-Button records: `rec[3]` = target button (`0xFF` = unused), `u16_le(rec[5:7]) & 0x7C0` = function code (`!= 0` active; `0x340` multi-step), `rec[5] & 2` = virtual layer, `(rec[6] & 0x78) >> 3` = span | **A** |
+| `+0x6C0..+0x7BF` | `0xf0cca8` | `0x100` (256 B) | Auxiliary / Macro table copied via `DAT_00f08ddc = 0x100` ↔ `0xf0f648` | **A** (layout) / **C** (fields) |
+| `+0x800..+0x97F` | `0xf0cde8` | `0x180` (384 B) | **128 × 3-byte Physical Button Mapping Table** (`0xf0f2e8`): `opcode = b0 >> 3` (`0` std, `3` logical btn/shift/tempo, `4`/`0x0C` two-slot consuming `idx + 1`), `submode = b0 & 7`, `param = b1 & 0x7F`, `flags = b2` | **A** |
+| `+0x9E0..+0xBBF` | `0xf0cfc8` | `0x1E0` (480 B) | Logical / Extended Button function table copied via `DAT_00f08dda = 0x1e0` ↔ `0xf0f468` | **A** (layout) / **C** (fields) |
 
 ## 4. Classic Layout Highlights (`ShortCMD_X.c` lines 218–244)
 
