@@ -377,6 +377,54 @@ def delete_profile(name):
         os.remove(p)
 
 
+def export_bundle():
+    profiles = {}
+    for name in list_profiles():
+        try:
+            profiles[name] = load_profile(name)
+        except Exception:
+            continue
+    return {
+        "format": "vkb-flightdeck-bundle",
+        "schema_version": 1,
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "active_config": load_config(),
+        "profiles": profiles,
+    }
+
+
+def import_bundle(bundle, *, apply_active=True, overwrite_profiles=True):
+    if not isinstance(bundle, dict) or bundle.get("format") != "vkb-flightdeck-bundle":
+        raise ValueError("Invalid bundle format: expected format='vkb-flightdeck-bundle'")
+    os.makedirs(PROFILES_DIR, exist_ok=True)
+    imported = []
+    skipped = []
+    raw_profiles = bundle.get("profiles", {})
+    if raw_profiles is not None and not isinstance(raw_profiles, dict):
+        raise ValueError("Bundle 'profiles' must be an object")
+    for name, pcfg in (raw_profiles or {}).items():
+        if not isinstance(pcfg, dict):
+            continue
+        safe = safe_profile_name(name)
+        dst = os.path.join(PROFILES_DIR, safe + ".json")
+        if os.path.exists(dst) and not overwrite_profiles:
+            skipped.append(safe)
+            continue
+        save_profile(safe, normalize_config(json.loads(json.dumps(pcfg))))
+        imported.append(safe)
+    applied = False
+    if apply_active and isinstance(bundle.get("active_config"), dict):
+        save_config(normalize_config(json.loads(json.dumps(bundle["active_config"]))))
+        applied = True
+    return {
+        "ok": True,
+        "imported_profiles": imported,
+        "skipped_profiles": skipped,
+        "applied_active": applied,
+        "config": load_config(),
+    }
+
+
 def is_bridge_running():
     global bridge_proc
     if bridge_proc is not None and bridge_proc.poll() is None:
@@ -1050,6 +1098,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
         <button id="btn-export" type="button" class="menu-item" role="menuitem">Export JSON</button>
         <button id="btn-import" type="button" class="menu-item" role="menuitem">Import JSON…</button>
+        <button id="btn-bundle-export" type="button" class="menu-item" role="menuitem">Export Bundle Pack…</button>
+        <button id="btn-bundle-import" type="button" class="menu-item" role="menuitem">Import Bundle Pack…</button>
+        <input id="bundle-import-file" type="file" accept=".json,application/json" style="display:none;" />
         <div class="menu-sep"></div>
         <div class="menu-heading">Bridge &amp; Game</div>
         <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
@@ -1212,6 +1263,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="STRAFE_Y">6DoF Strafe Y (Space/Ctrl)</option>
             <option value="STRAFE_Z">6DoF Strafe Z (W/S)</option>
           </select>
+          <button id="btn-curve-points" type="button" class="small" title="Edit multi-point custom curve for this axis">Custom Points…</button>
           <button id="btn-curve-reset" type="button" class="small" title="Reset per-axis override to Global Default">Reset Axis</button>
         </div>
       </div>
@@ -1326,6 +1378,56 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="btn-kneeboard-download" type="button">Download HTML</button>
     <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
     <button id="kneeboard-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="curve-editor-dialog" aria-labelledby="curve-editor-title" style="max-width:560px;">
+  <h1 id="curve-editor-title">Multi-Point Custom Curve Editor</h1>
+  <p id="curve-editor-axis-lbl">Drag points to shape the axis response curve (X = physical input, Y = virtual output).</p>
+  <svg id="curve-editor-svg" width="460" height="240" viewBox="0 0 460 240"
+       style="width:100%;height:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;touch-action:none;display:block;margin-bottom:10px;">
+    <line x1="20" y1="220" x2="440" y2="220" stroke="#334155" stroke-width="1"/>
+    <line x1="20" y1="20" x2="20" y2="220" stroke="#334155" stroke-width="1"/>
+    <line x1="125" y1="20" x2="125" y2="220" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="230" y1="20" x2="230" y2="220" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="335" y1="20" x2="335" y2="220" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="440" y1="20" x2="440" y2="220" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="170" x2="440" y2="170" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="120" x2="440" y2="120" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="70" x2="440" y2="70" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="20" x2="440" y2="20" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="220" x2="440" y2="20" stroke="#475569" stroke-width="1" stroke-dasharray="4 4"/>
+    <path id="curve-editor-path" d="" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+    <g id="curve-editor-handles"></g>
+  </svg>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+    <button id="btn-cp-linear" type="button" class="small">Linear</button>
+    <button id="btn-cp-soft" type="button" class="small">Soft Center</button>
+    <button id="btn-cp-scurve" type="button" class="small">S-Curve</button>
+    <button id="btn-cp-aggr" type="button" class="small">Aggressive</button>
+    <button id="btn-cp-clear" type="button" class="small danger-text">Clear Custom Points</button>
+  </div>
+  <div id="curve-editor-readout" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:12px;"></div>
+  <div class="dlg-actions">
+    <button id="curve-editor-cancel" type="button">Cancel</button>
+    <button id="curve-editor-apply" type="button" class="primary">Apply Curve</button>
+  </div>
+</dialog>
+
+<dialog id="bundle-import-dialog" aria-labelledby="bundle-import-title" style="max-width:480px;">
+  <h1 id="bundle-import-title">Import FlightDeck Bundle Pack</h1>
+  <p id="bundle-import-summary">Review bundle contents before importing.</p>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;font-size:13px;">
+    <label style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="bundle-opt-active" checked /> Apply bundle active configuration
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="bundle-opt-overwrite" checked /> Overwrite existing profiles with the same name
+    </label>
+  </div>
+  <div class="dlg-actions">
+    <button id="bundle-import-cancel" type="button">Cancel</button>
+    <button id="bundle-import-confirm" type="button" class="primary">Import Bundle</button>
   </div>
 </dialog>
 
@@ -2540,21 +2642,44 @@ function renderChecklist() {
   }
 }
 
+function evalCurvePoints(mag, points) {
+  const m = Math.max(0, Math.min(1, Number(mag)));
+  if (!Array.isArray(points) || !points.length) return m;
+  const pts = points
+    .map(p => [Math.max(0, Math.min(1, Number(p[0]))), Math.max(0, Math.min(1, Number(p[1])))])
+    .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))
+    .sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return m;
+  if (pts[0][0] > 0) pts.unshift([0, 0]);
+  if (pts[pts.length - 1][0] < 1) pts.push([1, pts[pts.length - 1][1]]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    if (m <= x1) {
+      if (x1 <= x0) return y1;
+      return y0 + ((m - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
 function activeCurveParams() {
   const s = cfg.settings || {};
   const role = (document.getElementById("opt-curve-axis") && document.getElementById("opt-curve-axis").value) || "global";
   const ov = (role !== "global" && cfg.axis_curves && cfg.axis_curves[role]) || {};
+  const points = (Array.isArray(ov.points) && ov.points.length >= 2) ? ov.points : null;
   return {
     role,
     dz: Number(ov.deadzone ?? s.deadzone ?? 0.04),
     expo: Number(ov.expo ?? s.expo ?? 1.25),
     sat: Number(ov.saturation ?? 1.0),
+    points,
     isOverride: role !== "global" && Boolean(cfg.axis_curves && cfg.axis_curves[role]),
   };
 }
 
 function drawCurve() {
-  const { dz, expo, sat } = activeCurveParams();
+  const { dz, expo, sat, points } = activeCurveParams();
   const W = 140, H = 84;
   document.getElementById("dz-rect").setAttribute("width", (dz * W).toFixed(1));
   let pts = [];
@@ -2563,7 +2688,7 @@ function drawCurve() {
     let y = 0;
     if (x >= dz) {
       const m = Math.min(1, (x - dz) / Math.max(1e-6, 1 - dz));
-      y = Math.pow(m, expo) * sat;
+      y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
     }
     const px = (x * W).toFixed(1);
     const py = (H - y * H).toFixed(1);
@@ -2600,11 +2725,13 @@ function renderSettings() {
   document.getElementById("opt-invthr").checked = !!s.invert_throttle;
   document.getElementById("opt-invrud").checked = !!s.invert_rudder;
   document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
-  const { role, dz, expo: ex, sat, isOverride } = activeCurveParams();
+  const { role, dz, expo: ex, sat, points, isOverride } = activeCurveParams();
   document.getElementById("opt-dz").value = dz;
   document.getElementById("lbl-dz").textContent = Math.round(dz * 100) + "%";
-  document.getElementById("opt-expo").value = ex;
-  document.getElementById("lbl-expo").textContent = Number(ex).toFixed(2);
+  const expoEl = document.getElementById("opt-expo");
+  expoEl.value = ex;
+  expoEl.disabled = Boolean(points);
+  document.getElementById("lbl-expo").textContent = points ? `Custom (${points.length} pts)` : Number(ex).toFixed(2);
   const satEl = document.getElementById("opt-sat");
   if (satEl) {
     satEl.value = sat;
@@ -3034,6 +3161,121 @@ document.getElementById("btn-curve-reset").addEventListener("click", () => {
     renderSettings();
     showToast(`Reset ${role} curve to Global Default`);
   }
+});
+
+let curveEditRole = "LX";
+let curveEditPts = [];
+const CE_PAD_L = 20, CE_PAD_T = 20, CE_W = 420, CE_H = 200;
+
+function renderCurveEditor() {
+  const pathEl = document.getElementById("curve-editor-path");
+  const grp = document.getElementById("curve-editor-handles");
+  const readout = document.getElementById("curve-editor-readout");
+  const d = curveEditPts.map(([x, y], i) => {
+    const px = (CE_PAD_L + x * CE_W).toFixed(1);
+    const py = (CE_PAD_T + (1 - y) * CE_H).toFixed(1);
+    return (i === 0 ? "M" : "L") + px + "," + py;
+  }).join(" ");
+  pathEl.setAttribute("d", d);
+  grp.textContent = "";
+  const ns = "http://www.w3.org/2000/svg";
+  curveEditPts.forEach(([x, y], idx) => {
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", (CE_PAD_L + x * CE_W).toFixed(1));
+    c.setAttribute("cy", (CE_PAD_T + (1 - y) * CE_H).toFixed(1));
+    c.setAttribute("r", "7");
+    c.setAttribute("fill", idx === 0 || idx === curveEditPts.length - 1 ? "#fbbf24" : "#38bdf8");
+    c.setAttribute("stroke", "#0b1220");
+    c.setAttribute("stroke-width", "2");
+    c.style.cursor = "grab";
+    c.addEventListener("pointerdown", (ev) => {
+      c.setPointerCapture(ev.pointerId);
+      c.style.cursor = "grabbing";
+      const svg = document.getElementById("curve-editor-svg");
+      const onMove = (me) => {
+        const rect = svg.getBoundingClientRect();
+        const sx = (me.clientX - rect.left) * (460 / Math.max(1, rect.width));
+        const sy = (me.clientY - rect.top) * (240 / Math.max(1, rect.height));
+        let nx = (sx - CE_PAD_L) / CE_W;
+        let ny = 1 - ((sy - CE_PAD_T) / CE_H);
+        if (idx === 0) nx = 0;
+        else if (idx === curveEditPts.length - 1) nx = 1;
+        else {
+          const minX = curveEditPts[idx - 1][0] + 0.04;
+          const maxX = curveEditPts[idx + 1][0] - 0.04;
+          nx = Math.max(minX, Math.min(maxX, nx));
+        }
+        ny = Math.max(0, Math.min(1, ny));
+        curveEditPts[idx] = [Math.round(nx * 100) / 100, Math.round(ny * 100) / 100];
+        renderCurveEditor();
+      };
+      const onUp = () => {
+        c.removeEventListener("pointermove", onMove);
+        c.removeEventListener("pointerup", onUp);
+        c.removeEventListener("pointercancel", onUp);
+      };
+      c.addEventListener("pointermove", onMove);
+      c.addEventListener("pointerup", onUp);
+      c.addEventListener("pointercancel", onUp);
+    });
+    grp.appendChild(c);
+  });
+  readout.textContent = "Points: " + curveEditPts.map(([x, y]) => `(${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`).join(" → ");
+}
+
+document.getElementById("btn-curve-points").addEventListener("click", () => {
+  const axisSel = document.getElementById("opt-curve-axis");
+  if (axisSel.value === "global") {
+    axisSel.value = "LX";
+    renderSettings();
+  }
+  curveEditRole = axisSel.value;
+  document.getElementById("curve-editor-axis-lbl").textContent = `Editing ${curveEditRole} response curve — drag any node to adjust.`;
+  const cur = activeCurveParams();
+  if (cur.points && cur.points.length >= 2) {
+    curveEditPts = cur.points.map(p => [Number(p[0]), Number(p[1])]);
+  } else {
+    curveEditPts = [0, 0.25, 0.5, 0.75, 1.0].map(x => [x, Math.round(Math.pow(x, cur.expo) * 100) / 100]);
+  }
+  renderCurveEditor();
+  document.getElementById("curve-editor-dialog").showModal();
+});
+document.getElementById("btn-cp-linear").addEventListener("click", () => {
+  curveEditPts = [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]]; renderCurveEditor();
+});
+document.getElementById("btn-cp-soft").addEventListener("click", () => {
+  curveEditPts = [[0, 0], [0.25, 0.1], [0.5, 0.28], [0.75, 0.58], [1, 1]]; renderCurveEditor();
+});
+document.getElementById("btn-cp-scurve").addEventListener("click", () => {
+  curveEditPts = [[0, 0], [0.25, 0.12], [0.5, 0.5], [0.75, 0.88], [1, 1]]; renderCurveEditor();
+});
+document.getElementById("btn-cp-aggr").addEventListener("click", () => {
+  curveEditPts = [[0, 0], [0.25, 0.42], [0.5, 0.72], [0.75, 0.9], [1, 1]]; renderCurveEditor();
+});
+document.getElementById("btn-cp-clear").addEventListener("click", () => {
+  if (cfg.axis_curves && cfg.axis_curves[curveEditRole]) {
+    delete cfg.axis_curves[curveEditRole].points;
+    setDirty(true);
+    renderSettings();
+  }
+  document.getElementById("curve-editor-dialog").close();
+  showToast(`Cleared custom points for ${curveEditRole}`);
+});
+document.getElementById("curve-editor-cancel").addEventListener("click", () => {
+  document.getElementById("curve-editor-dialog").close();
+});
+document.getElementById("curve-editor-apply").addEventListener("click", () => {
+  cfg.axis_curves ||= {};
+  const entry = cfg.axis_curves[curveEditRole] ||= {
+    deadzone: cfg.settings.deadzone ?? 0.04,
+    expo: cfg.settings.expo ?? 1.25,
+    saturation: 1.0,
+  };
+  entry.points = curveEditPts.map(p => [p[0], p[1]]);
+  setDirty(true);
+  document.getElementById("curve-editor-dialog").close();
+  renderSettings();
+  showToast(`Saved ${curveEditPts.length}-point custom curve for ${curveEditRole}`);
 });
 document.getElementById("opt-dz").addEventListener("input", e => {
   const v = parseFloat(e.target.value);
@@ -3543,6 +3785,77 @@ document.getElementById("btn-del-profile").addEventListener("click", async () =>
   await fetch("/api/profiles/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
   await refreshProfiles(); showToast(`Deleted "${name}"`);
 });
+
+let pendingBundle = null;
+document.getElementById("btn-bundle-export").addEventListener("click", async () => {
+  closeToolsPopover();
+  try {
+    const res = await fetch("/api/bundle/export");
+    if (!res.ok) throw new Error("Export failed");
+    const bundle = await res.json();
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "vkb-flightdeck-bundle.json"; a.click();
+    URL.revokeObjectURL(a.href);
+    showToast(`Exported bundle (${Object.keys(bundle.profiles || {}).length} profile(s))`);
+  } catch (err) {
+    showToast("Could not export bundle: " + err.message, true);
+  }
+});
+document.getElementById("btn-bundle-import").addEventListener("click", () => {
+  closeToolsPopover();
+  document.getElementById("bundle-import-file").click();
+});
+document.getElementById("bundle-import-file").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || parsed.format !== "vkb-flightdeck-bundle") {
+      throw new Error("Not a valid vkb-flightdeck-bundle JSON file");
+    }
+    pendingBundle = parsed;
+    const profNames = Object.keys(parsed.profiles || {});
+    document.getElementById("bundle-import-summary").textContent =
+      `Bundle v${parsed.schema_version || 1} (${parsed.exported_at || "unknown date"}): ` +
+      `${profNames.length} profile(s)${profNames.length ? " [" + profNames.join(", ") + "]" : ""}` +
+      `${parsed.active_config ? " + active configuration" : ""}.`;
+    document.getElementById("bundle-import-dialog").showModal();
+  } catch (err) {
+    showToast("Invalid bundle: " + err.message, true);
+  }
+});
+document.getElementById("bundle-import-cancel").addEventListener("click", () => {
+  pendingBundle = null;
+  document.getElementById("bundle-import-dialog").close();
+});
+document.getElementById("bundle-import-confirm").addEventListener("click", async () => {
+  if (!pendingBundle) return;
+  const applyActive = document.getElementById("bundle-opt-active").checked;
+  const overwriteProfiles = document.getElementById("bundle-opt-overwrite").checked;
+  try {
+    const res = await fetch("/api/bundle/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bundle: pendingBundle,
+        apply_active: applyActive,
+        overwrite_profiles: overwriteProfiles,
+      }),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || "Import failed");
+    pendingBundle = null;
+    document.getElementById("bundle-import-dialog").close();
+    if (out.applied_active && out.config) { cfg = out.config; setDirty(false); }
+    await refreshProfiles();
+    renderAll();
+    showToast(`Imported ${out.imported_profiles.length} profile(s)` + (out.skipped_profiles.length ? `, skipped ${out.skipped_profiles.length}` : ""));
+  } catch (err) {
+    showToast("Import error: " + err.message, true);
+  }
+});
 document.getElementById("profile-select").addEventListener("change", async e => {
   const name = e.target.value;
   if (!name) return;
@@ -3848,6 +4161,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, load_config())
         elif path == "/api/profiles":
             self._json(200, list_profiles())
+        elif path == "/api/bundle/export":
+            body = json.dumps(export_bundle(), indent=2).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="vkb-flightdeck-bundle.json"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/last-input":
             now = time.monotonic()
             running = is_bridge_running()
@@ -3897,6 +4218,22 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             delete_profile(data["name"])
             self._json(200, {"ok": True})
+        elif path == "/api/bundle/import":
+            length = int(self.headers.get("Content-Length", "0"))
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if isinstance(data, dict) and data.get("format") == "vkb-flightdeck-bundle":
+                bundle = data
+                apply_active = True
+                overwrite_profiles = True
+            else:
+                bundle = data.get("bundle") if isinstance(data, dict) else None
+                apply_active = bool(data.get("apply_active", True)) if isinstance(data, dict) else True
+                overwrite_profiles = bool(data.get("overwrite_profiles", True)) if isinstance(data, dict) else True
+            try:
+                res = import_bundle(bundle, apply_active=apply_active, overwrite_profiles=overwrite_profiles)
+                self._json(200, res)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/pause":
             os.makedirs(CONFIG_DIR, exist_ok=True)
             if os.path.exists(PAUSE_PATH):

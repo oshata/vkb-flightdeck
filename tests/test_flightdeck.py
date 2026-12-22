@@ -328,6 +328,81 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual(res["button_diffs"][0]["status"], "changed")
         self.assertEqual(res["button_diffs"][0]["b"]["param"], 5)
 
+    def test_profile_bundle_export_import_roundtrip_and_ui(self):
+        import tempfile
+        status, html_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        html = html_bytes.decode("utf-8")
+        for needle in (
+            'id="btn-curve-points"', 'id="curve-editor-dialog"', 'id="curve-editor-svg"',
+            'id="btn-bundle-export"', 'id="btn-bundle-import"', 'id="bundle-import-dialog"',
+        ):
+            self.assertIn(needle, html)
+
+        orig_cdir, orig_cpath, orig_pdir = (
+            self.cfg_mod.CONFIG_DIR,
+            self.cfg_mod.CONFIG_PATH,
+            self.cfg_mod.PROFILES_DIR,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                self.cfg_mod.CONFIG_DIR = td
+                self.cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+                self.cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+
+                custom_cfg = json.loads(json.dumps(self.cfg_mod.DEFAULT_CONFIG))
+                custom_cfg["axis_curves"] = {
+                    "LX": {"deadzone": 0.05, "expo": 1.2, "saturation": 0.9, "points": [[0, 0], [0.5, 0.25], [1, 1]]},
+                }
+                self.cfg_mod.save_config(custom_cfg)
+                self.cfg_mod.save_profile("alpha", custom_cfg)
+
+                status, bundle = self._req("/api/bundle/export")
+                self.assertEqual(status, 200)
+                self.assertEqual(bundle["format"], "vkb-flightdeck-bundle")
+                self.assertIn("alpha", bundle["profiles"])
+
+                # Bad format rejected with 400
+                st_bad, err_bad = self._req("/api/bundle/import", "POST", {"bundle": {"format": "wrong"}})
+                self.assertEqual(st_bad, 400)
+                self.assertIn("Invalid bundle", err_bad["error"])
+
+                # Existing profile skipped when overwrite_profiles=False
+                bundle_mod = json.loads(json.dumps(bundle))
+                bundle_mod["profiles"]["beta"] = custom_cfg
+                bundle_mod["profiles"]["alpha"]["settings"]["game"] = "dcs"
+                bundle_mod["active_config"]["settings"]["game"] = "sc"
+                st1, r1 = self._req("/api/bundle/import", "POST", {
+                    "bundle": bundle_mod,
+                    "apply_active": False,
+                    "overwrite_profiles": False,
+                })
+                self.assertEqual(st1, 200)
+                self.assertEqual(r1["imported_profiles"], ["beta"])
+                self.assertEqual(r1["skipped_profiles"], ["alpha"])
+                self.assertFalse(r1["applied_active"])
+                self.assertEqual(self.cfg_mod.load_profile("alpha")["settings"]["game"], "ac8")
+
+                # Overwrite + apply_active updates both
+                st2, r2 = self._req("/api/bundle/import", "POST", {
+                    "bundle": bundle_mod,
+                    "apply_active": True,
+                    "overwrite_profiles": True,
+                })
+                self.assertEqual(st2, 200)
+                self.assertEqual(sorted(r2["imported_profiles"]), ["alpha", "beta"])
+                self.assertTrue(r2["applied_active"])
+                self.assertEqual(self.cfg_mod.load_profile("alpha")["settings"]["game"], "dcs")
+                self.assertEqual(self.cfg_mod.load_config()["settings"]["game"], "sc")
+                self.assertEqual(
+                    self.cfg_mod.load_config()["axis_curves"]["LX"]["points"],
+                    [[0, 0], [0.5, 0.25], [1, 1]],
+                )
+            finally:
+                self.cfg_mod.CONFIG_DIR = orig_cdir
+                self.cfg_mod.CONFIG_PATH = orig_cpath
+                self.cfg_mod.PROFILES_DIR = orig_pdir
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -742,6 +817,30 @@ class HotasBridgeModeTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             parsed = json.loads(buf.getvalue())
             self.assertEqual(parsed["diff_count"], 4)
+
+    def test_multipoint_custom_curve_interpolation_and_bridge(self):
+        eval_pts = self.hotas_mod.eval_curve_points
+        pts = [[0.75, 0.85], [0.25, 0.10], [0.50, 0.50], [1.0, 1.0], [0.0, 0.0]]
+        self.assertAlmostEqual(eval_pts(-0.1, pts), 0.0, places=5)
+        self.assertAlmostEqual(eval_pts(0.25, pts), 0.10, places=5)
+        self.assertAlmostEqual(eval_pts(0.375, pts), 0.30, places=5)
+        self.assertAlmostEqual(eval_pts(1.2, pts), 1.0, places=5)
+
+        ecodes = self.hotas_mod.ecodes
+        b = self._make_bridge(tm_mode=True)
+        b.axis_ranges["stick"]["ABS_X"] = (0, 4000)
+        b.axis_ranges["throttle"]["ABS_X"] = (0, 4000)
+        b.config["throttle"]["axes"] = {"ABS_X": "THROTTLE"}
+        b.config["axis_curves"] = {
+            "LX": {"deadzone": 0.0, "expo": 1.0, "saturation": 1.0, "points": [[0.0, 0.0], [0.5, 0.2], [1.0, 1.0]]},
+            "THROTTLE": {"deadzone": 0.0, "expo": 1.0, "saturation": 1.0, "points": [[0.0, 0.0], [0.5, 0.8], [1.0, 1.0]]},
+        }
+        # Half deflection on LX (3000 in 0..4000 -> norm 0.5 -> custom y 0.2 -> 6553)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 3000))
+        self.assertAlmostEqual(b.xbox_out["lx"], int(round(0.2 * 32767)), delta=5)
+        # Mid throttle (2000 in 0..4000 -> norm 0.5 -> custom y 0.8 -> 204)
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 2000))
+        self.assertAlmostEqual(b.tm.throttle, int(round(0.8 * 255)), delta=1)
 
 
 if __name__ == "__main__":

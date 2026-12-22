@@ -8,8 +8,8 @@ Unified Linux/Proton **VKB-Sim** HOTAS bridge, visual configurator, and reverse-
    - **Confirmed on Physical Hardware:** `Gladiator EVO (SCG Right)` + `STECS Mini / Mini Plus` interactive dark diagrams (with print-friendly light mode), dynamic axis scaling, live button/hat/axis highlighting, and click-to-arm `B#` button re-linking.
    - **Unconfirmed / Best-Effort Hardware Support `[Unconfirmed]`:** Diagrams and starter button/axis templates for `Gladiator EVO SCG Left / Omni Throttle / F-14 / WWII KG12`, `Gunfighter Mk.III/IV MCG Pro/Ultimate / F-14 / WWII KG12`, `STECS Standard / Max & STECS Space Throttle Grip (STG Left) (+ STEM & ATEM)`, `GNX THQ / THQ WWII / SEM / FSM-GA`, and the **Pedals / Aux** Control Deck for `VKB T-Rudder Pedals Mk.IV/V`. Because these have not been tested against physical devices yet, they are marked **`[Unconfirmed]`** in the UI until verified.
    - **Game Profiles & Output Modes:** Built-in game presets & labels (`Ace Combat 7/8`, `Ace Combat Zero (Steam)`, `Project Wingman`, `Star Wars: Squadrons`, `DCS World`, `Elite Dangerous` + **6DoF HOSAS**, `Star Citizen (6DoF HOSAS)`, `Microsoft Flight Simulator 2024`, `War Thunder`, `IL-2 Sturmovik: Great Battles`, and `Generic Flight Sim`), outputting Xbox 360 + Keyboard (`uinput`) or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`) plus 6DoF Strafe axes (`STRAFE_X`, `STRAFE_Y`, `STRAFE_Z`).
-   - **Shift Layer, Tempo, Macros & Per-Axis Curves:** Shift modifier layer, **Software Tempo** (short tap vs. hold actions via **Tools → Tempo & Macros…**), sequential **Multi-Key Macros**, Global & **Per-Axis Deadzone / Expo / Saturation Curves** (with live SVG preview), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, axis inversions, and **interactive Axis Calibration Wizard** (per-axis min/center/max).
-   - **QoL, Kneeboard & Desktop Integration:** USB hardware auto-detection banner (one-click Stick/Throttle/Aux model selection), live **Binding Conflict / Overlap Detector**, **Per-Game Auto-Profile Switcher** (**Tools → Game Watchers…** + **Auto Profile Switch**), printable/downloadable **Kneeboard Cheat Sheet** (**Tools → Kneeboard Cheat Sheet…**), **KDE Plasma / AppIndicator tray** (`vkb-tray.py` / `--tray`), and one-command XDG launcher/autostart installer (`scripts/install-desktop.sh`).
+   - **Shift Layer, Tempo, Macros & Per-Axis Curves:** Shift modifier layer, **Software Tempo** (short tap vs. hold actions via **Tools → Tempo & Macros…**), sequential **Multi-Key Macros**, Global & **Per-Axis Deadzone / Expo / Saturation Curves** plus an interactive **Multi-Point Custom Curve Editor** (**Custom Points…** with draggable SVG nodes & presets), Twist Yaw threshold, Throttle Center % & Deadband, Menu-Safe 0% cutoff, Smart High-G Turn, axis inversions, and **interactive Axis Calibration Wizard** (per-axis min/center/max).
+   - **QoL, Kneeboard, Bundles & Desktop Integration:** USB hardware auto-detection banner (one-click Stick/Throttle/Aux model selection), live **Binding Conflict / Overlap Detector**, **Per-Game Auto-Profile Switcher** (**Tools → Game Watchers…** + **Auto Profile Switch**), **Profile Bundle Pack Export/Import** (**Tools → Export/Import Bundle Pack…** for sharing configs + all saved profiles), printable/downloadable **Kneeboard Cheat Sheet** (**Tools → Kneeboard Cheat Sheet…**), **KDE Plasma / AppIndicator tray** (`vkb-tray.py` / `--tray`), and one-command XDG launcher/autostart installer (`scripts/install-desktop.sh`).
    - **Grab Mode, Pause Combo & Profiles:** Exclusively grab raw VKB devices from Steam/Proton, hold STECS `SYS + START` (`B1 + B2`) 1s in-game to pause/resume, and manage per-game profiles (`~/.config/vkb-ac8-hotas/profiles/`).
 2. **VKBDevCfg USB HID Protocol Port & Hardware Bench (`port/` + embedded **Hardware Bench `[Experimental]`** tab):**
    - **Mounted directly inside FlightDeck** under the **Hardware Bench `[Experimental]`** tab (and available standalone via `python3 -m port --mock ui` or the 15-verb CLI `python3 -m port`).
@@ -61,7 +61,7 @@ bash "/home/lrose/Dev/VKB FlightDeck/vkb-ac8-install-service.sh"
 ## Offline Tests & Layout
 
 ```bash
-python3 -m unittest discover -s tests -q   # 121 cases (protocol, CLI, capture, web UI, NVRAM, HOSAS, FlightDeck)
+python3 -m unittest discover -s tests -q   # 123 cases (protocol, CLI, capture, web UI, NVRAM, HOSAS, curves, bundles)
 ```
 
 | Path | What it is |
@@ -74,6 +74,6 @@ python3 -m unittest discover -s tests -q   # 121 cases (protocol, CLI, capture, 
 | `docs/protocol_spec.md`, `docs/profile_layout.md`, `docs/capture_checklist.md` | Reverse-engineered VKBDevCfg protocol spec, Phase 2 NVRAM layout notes, and hardware capture guide |
 | `decompiled/`, `dfm_text/`, `resources/`, `rtti/`, `tools/`, `scripts/` | Static RE artifacts, desktop/udev/capture helpers (`install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh`) & tooling |
 | `scripts/build-appimage.sh`, `assets/`, `.github/workflows/ci-release.yml` | AppImage packager, icons & GitHub Actions CI/Release workflow |
-| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 22 FlightDeck, NVRAM, HOSAS & bridge tests |
+| `tests/` | 44 protocol + 30 CLI + 16 capture + 9 standalone web + 24 FlightDeck, NVRAM, HOSAS, curve/bundle & bridge tests |
 
 Both `VKBDevCfg-C_v0.93.89/VKBDevCfg-C.exe` (proprietary Windows binary) and `disasm/text.asm` (166 MB `objdump`) are intentionally excluded via `.gitignore`.
