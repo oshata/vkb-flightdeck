@@ -272,6 +272,8 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertIn("Hardware Bench [Experimental]", root_html)
         self.assertIn('rel="icon"', root_html)
         self.assertIn('src="/icon.png"', root_html)
+        self.assertIn('id="btn-swap-sides"', root_html)
+        self.assertIn('.sheet-wrap.both.swapped', root_html)
 
         status, png_bytes = self._req("/icon.png")
         self.assertEqual(status, 200)

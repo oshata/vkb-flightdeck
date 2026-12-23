@@ -760,13 +760,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0a0f18; --card: #111826; --panel: #0d1320; --border: #1f2b3e;
-    --text: #e6edf6; --muted: #8c9bb0; --accent: #38bdf8;
-    --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+    --bg: #111317; --card: #1b1f27; --panel: #16191f; --elev: #232833;
+    --border: #2a303c; --border-strong: #394152;
+    --text: #eceff4; --muted: #9099ab; --accent: #4d9de0;
+    --ok: #3fb97a; --warn: #e0a542; --bad: #e05a5a;
     --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     accent-color: var(--accent);
-    scrollbar-color: #334155 #0d1320;
+    scrollbar-color: #394152 #16191f;
   }
   * { box-sizing: border-box; }
   body {
@@ -780,11 +781,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .wrap { max-width: 1720px; margin: 0 auto; }
 
-  /* Sticky 3-zone header */
+  /* Clean solid 3-zone header */
   header.topbar {
     position: sticky; top: 0; z-index: 30;
-    background: color-mix(in srgb, var(--panel) 92%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--panel);
     border-bottom: 1px solid var(--border);
     margin: 0 -16px 10px;
     padding: 8px 16px;
@@ -794,40 +794,38 @@ HTML_PAGE = r"""<!DOCTYPE html>
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
   }
   .brand-zone { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .brand-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  .brand-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em; }
   .brand-title svg { color: var(--accent); flex-shrink: 0; }
 
-  /* Accessible single-row tablist */
+  /* Segmented control tablist */
   .tablist {
     display: flex; align-items: center; gap: 2px; overflow-x: auto;
-    background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 2px 4px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 3px;
   }
   .tablist [role="tab"] {
     position: relative; flex: none; cursor: pointer;
-    background: transparent; border: 0; border-radius: 6px;
+    background: transparent; border: 1px solid transparent; border-radius: 5px;
     color: var(--muted); font: 600 12.5px/1.3 var(--sans);
-    padding: 6px 12px; white-space: nowrap;
+    padding: 5px 11px; white-space: nowrap;
   }
-  .tablist [role="tab"]:hover { color: var(--text); background: rgba(56, 189, 248, 0.08); }
-  .tablist [role="tab"][aria-selected="true"] { color: var(--accent); }
-  .tablist [role="tab"][aria-selected="true"]::after {
-    content: ""; position: absolute; inset: auto 8px 0;
-    border-block-end: 3px solid var(--accent);
+  .tablist [role="tab"]:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+  .tablist [role="tab"][aria-selected="true"] {
+    color: var(--text); background: var(--elev); border-color: var(--border-strong);
   }
 
   .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   button, select.bar-sel {
     cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text);
-    padding: 6px 10px; border-radius: 7px; font: 600 12px/1.3 var(--sans);
+    padding: 5px 10px; border-radius: 6px; font: 600 12px/1.3 var(--sans);
     display: inline-flex; align-items: center; gap: 6px;
   }
-  button:hover, select.bar-sel:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); color: #061826; border-color: var(--accent); font-weight: 700; }
-  button.primary:hover { filter: brightness(1.08); }
+  button:hover, select.bar-sel:hover { background: var(--elev); border-color: var(--border-strong); }
+  button.primary { background: var(--accent); color: #09131d; border-color: var(--accent); font-weight: 700; }
+  button.primary:hover { filter: brightness(1.07); }
   button.small { padding: 4px 8px; font-size: 11.5px; }
   button.danger { background: var(--bad); color: #190404; border-color: var(--bad); }
-  button.toggle.active { background: #0c4a6e; border-color: var(--accent); color: var(--accent); }
-  button.layer-shift { background: rgba(251, 191, 36, 0.16); border-color: var(--warn); color: var(--warn); }
+  button.toggle.active { background: var(--elev); border-color: var(--accent); color: var(--text); }
+  button.layer-shift { background: rgba(224, 165, 66, 0.14); border-color: var(--warn); color: var(--warn); }
 
   .dirty-dot {
     display: none; width: 7px; height: 7px; border-radius: 999px; background: #061826;
@@ -858,27 +856,35 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .menu-item.danger-text:hover { background: rgba(248, 113, 113, 0.14); }
 
   .bar {
-    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 8px 12px; margin-bottom: 8px;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; margin-bottom: 8px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 12px;
+  }
+  .checklist-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; margin-top: 8px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 11.5px;
+  }
+  .checklist-lbl {
+    font: 700 10.5px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
   }
   .pill {
     display: inline-flex; align-items: center; gap: 5px;
-    padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 11px;
-    background: #0c4a6e; color: var(--accent); font-variant-numeric: tabular-nums;
+    padding: 2px 8px; border-radius: 5px; font-family: var(--mono); font-weight: 600; font-size: 11px;
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums;
   }
-  .pill.active { background: #fde047; color: #451a03; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75); }
-  .pill.ok { background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35); }
-  .pill.bad { background: rgba(248, 113, 113, 0.14); color: var(--bad); border: 1px solid rgba(248, 113, 113, 0.35); }
-  .pill.warn { background: rgba(251, 191, 36, 0.14); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.35); }
+  .pill.active { background: rgba(224, 165, 66, 0.18); color: #fde68a; border-color: var(--warn); }
+  .pill.ok { background: rgba(63, 185, 122, 0.12); color: var(--ok); border-color: rgba(63, 185, 122, 0.35); }
+  .pill.bad { background: rgba(224, 90, 90, 0.12); color: var(--bad); border-color: rgba(224, 90, 90, 0.35); }
+  .pill.warn { background: rgba(224, 165, 66, 0.12); color: var(--warn); border-color: rgba(224, 165, 66, 0.35); }
 
   .chk-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
   .chk-item {
-    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
-    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+    background: var(--bg); border: 1px solid var(--border); color: var(--muted);
   }
-  .chk-item.bound { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
-  .xbox-bar { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chk-item.bound { background: rgba(63, 185, 122, 0.10); border-color: rgba(63, 185, 122, 0.38); color: var(--ok); }
+  .xbox-bar { font-family: var(--mono); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .xbox-bar strong { color: var(--text); }
 
   /* Structured 2-column Flight Tuning Panel */
@@ -887,8 +893,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     gap: 10px; margin-bottom: 8px;
   }
   .panel-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
   }
+  .inline-selects { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
   .panel-title {
     font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--muted); margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between;
@@ -956,16 +963,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .watcher-row input, .watcher-row select { margin-bottom: 0 !important; padding: 6px 8px !important; }
 
   .sheet-wrap {
-    background: var(--panel); border-radius: 10px; overflow-x: auto;
-    border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    background: var(--panel); border-radius: 8px; overflow-x: auto;
+    border: 1px solid var(--border);
   }
-  .sheet-wrap.both { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--border); }
-  .sheet-wrap.both .sheet { min-width: 620px; background-color: var(--panel); }
+  .sheet-wrap.both {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    background: transparent; border: 0; box-shadow: none;
+  }
+  .sheet-wrap.both .sheet {
+    min-width: 600px; background-color: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
   .sheet-wrap.both .sheet.deck-mode { min-width: 0; }
+  .sheet-wrap.both #sheet-stick { grid-column: 1; grid-row: 1; }
+  .sheet-wrap.both #sheet-throttle { grid-column: 2; grid-row: 1; }
   .sheet-wrap.both #stecs-ext-deck { grid-column: 2; }
+  .sheet-wrap.both.swapped #sheet-throttle { grid-column: 1; grid-row: 1; }
+  .sheet-wrap.both.swapped #sheet-stick { grid-column: 2; grid-row: 1; }
+  .sheet-wrap.both.swapped #stecs-ext-deck { grid-column: 1; }
   .sheet { position: relative; width: 100%; min-width: 820px; aspect-ratio: 792 / 612; background-size: 100% 100%; background-repeat: no-repeat; background-image: var(--sheet-dark, none); }
   #stecs-ext-deck .sheet { min-width: 820px; }
-  .sheet-wrap.both #stecs-ext-deck .sheet { min-width: 620px; }
+  .sheet-wrap.both #stecs-ext-deck .sheet { min-width: 600px; }
   .ext-pane-hdr {
     font: 700 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--accent); padding: 8px 14px; background: var(--card);
@@ -1020,7 +1038,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
   .hw-model-field select { width: 100%; }
   .sheet.deck-embedded-panel { padding: 0; }
-  select option { background: #0d1320; color: #e6edf6; }
+  select option { background: #16191f; color: #eceff4; }
   .pdf-select {
     position: absolute; font-size: clamp(9px, 0.92vw, 12px); font-weight: 600;
     color: #94a3b8; background: #0f1726; color-scheme: dark;
@@ -1049,7 +1067,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   dialog:modal {
     overscroll-behavior: contain;
     background: var(--card); color: var(--text);
-    border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+    border: 1px solid var(--border-strong); border-radius: 8px; padding: 18px 20px;
     width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
   }
   dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(2, 6, 23, 0.7); }
@@ -1154,13 +1172,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="bar hotas-only">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
+      <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
       <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
     </div>
-    <div class="chk-row" id="checklist"></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
-      <button id="btn-tuning" type="button" class="toggle small active">Tuning</button>
+      <button id="btn-tuning" type="button" class="toggle small">Tuning</button>
       <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
     </div>
   </div>
@@ -1187,13 +1205,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   <div id="conflict-panel" class="conflict-panel hotas-only"></div>
 
-  <div id="tuning-panel" class="tuning-grid hotas-only">
+  <div id="tuning-panel" class="tuning-grid hotas-only" style="display:none;">
     <div class="panel-card">
       <div class="panel-title">
         <span>Output &amp; Game Profile</span>
         <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="inline-selects">
         <label style="font-size:12px;font-weight:600;color:var(--muted);">Game
           <select id="opt-game" class="bar-sel" style="margin-left:6px;">
             <option value="ac8">Ace Combat 7 / 8</option>
@@ -1294,13 +1312,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
       </div>
       <div class="curve-row">
-        <svg id="curve-svg" width="140" height="84" viewBox="0 0 140 84"
-             style="background:var(--panel);border:1px solid var(--border);border-radius:8px;flex-shrink:0;">
-          <rect id="dz-rect" x="0" y="0" width="6" height="84" fill="rgba(251, 191, 36, 0.14)"/>
-          <line x1="0" y1="42" x2="140" y2="42" stroke="#1f2b3e" stroke-width="1"/>
-          <line x1="70" y1="0" x2="70" y2="84" stroke="#1f2b3e" stroke-width="1"/>
-          <line x1="0" y1="84" x2="140" y2="0" stroke="#334155" stroke-width="1" stroke-dasharray="3 3"/>
-          <path id="curve-path" d="" fill="none" stroke="#38bdf8" stroke-width="2.25" stroke-linecap="round"/>
+        <svg id="curve-svg" width="156" height="96" viewBox="0 0 140 84"
+             style="background:var(--panel);border:1px solid var(--border);border-radius:6px;flex-shrink:0;">
+          <rect id="dz-rect" x="0" y="0" width="6" height="84" fill="rgba(224, 165, 66, 0.14)"/>
+          <line x1="0" y1="42" x2="140" y2="42" stroke="#2a303c" stroke-width="1"/>
+          <line x1="70" y1="0" x2="70" y2="84" stroke="#2a303c" stroke-width="1"/>
+          <line x1="0" y1="84" x2="140" y2="0" stroke="#394152" stroke-width="1" stroke-dasharray="3 3"/>
+          <path id="curve-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.25" stroke-linecap="round"/>
         </svg>
         <div class="sliders-grid">
           <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.20" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
@@ -1334,10 +1352,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div id="stecs-ext-deck" class="deck-embedded" style="display:none;"></div>
     <div id="sheet-aux" class="sheet deck-mode" style="display:none;"></div>
   </div>
-  <div id="hw-bench-wrap" style="display:none; margin-top:4px;">
+  <div class="checklist-bar hotas-only">
+    <span class="checklist-lbl">Quick Check</span>
+    <div class="chk-row" id="checklist"></div>
+  </div>
+  <div id="hw-bench-wrap" style="display:none;">
     <iframe id="hw-bench-frame" title="VKB Hardware Protocol Bench"
             data-src="/hardware?api=/api/hw&amp;embed=1&amp;theme=dark"
-            style="width:100%; height:calc(100vh - 96px); min-height:700px; border:1px solid var(--border); border-radius:10px; background:#0a0f18;"></iframe>
+            style="width:100%; height:calc(100vh - 76px); min-height:700px; border:0; border-radius:0; background:var(--bg);"></iframe>
   </div>
 </div>
 
@@ -2317,6 +2339,7 @@ let armedSlot = null;
 let lastTs = 0;
 let editLayer = "normal";
 let activeView = "stick";
+let swapSides = localStorage.getItem("vkb_flightdeck_swap_sides") !== "0";
 let isDirty = false;
 let toastTimer = null;
 let connectedDevices = { stick: "", throttle: "", aux: "" };
@@ -3373,6 +3396,16 @@ function updateUnconfirmedBanner() {
   banner.style.display = "flex";
 }
 
+function applySideBySideOrder() {
+  const wrap = document.getElementById("sheet-wrap");
+  const btn = document.getElementById("btn-swap-sides");
+  wrap.classList.toggle("swapped", swapSides);
+  if (btn) {
+    btn.style.display = activeView === "both" ? "inline-flex" : "none";
+    btn.textContent = swapSides ? "⇄ Throttle Left · Stick Right" : "⇄ Stick Left · Throttle Right";
+  }
+}
+
 function setViewMode(mode, focusTab = false) {
   activeView = mode;
   const wrap = document.getElementById("sheet-wrap");
@@ -3425,6 +3458,7 @@ function setViewMode(mode, focusTab = false) {
   renderDetectBanner();
   renderConflicts();
   wrap.classList.toggle("both", mode === "both");
+  applySideBySideOrder();
   const showStick = (mode === "stick" || mode === "both");
   const showThrottle = (mode === "throttle" || mode === "both");
   const hasExt = Boolean(cfg.settings && HARDWARE_MODELS[cfg.settings.throttle_model] && HARDWARE_MODELS[cfg.settings.throttle_model].extDiagrams);
@@ -3447,6 +3481,11 @@ VIEW_TABS.forEach(([id, mode], idx) => {
   });
 });
 
+document.getElementById("btn-swap-sides").addEventListener("click", () => {
+  swapSides = !swapSides;
+  localStorage.setItem("vkb_flightdeck_swap_sides", swapSides ? "1" : "0");
+  applySideBySideOrder();
+});
 document.getElementById("btn-layer").addEventListener("click", () => {
   editLayer = editLayer === "normal" ? "shift" : "normal";
   const b = document.getElementById("btn-layer");
