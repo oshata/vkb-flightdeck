@@ -116,6 +116,49 @@ def block_read(link, cfg: Config, cmd: int, addr: int, size: int, *,
     return BlockResult(bytes(got), last_hdr or Header(0, 0, 0, 0, 0), crc_ok)
 
 
+def njoy32_read_block(link, cfg: Config, cmd: int, addr: int, size: int) -> BlockResult:
+    """Strictly read-only port of the NJoy32 Type=6 read path (sub_4e5514 + sub_4e4e30).
+
+    1. Sends ONE 8-byte header with flags=ENGINE_B_FLAGS (cmd | 0xC0), size, addr, crc=0.
+    2. Sleeps read_delay1_ms (if > 0), then polls for the first reply header (0x5A).
+    3. Takes up to (report_size - HDR_SIZE - roff) bytes from the first packet.
+    4. Reads raw continuation packets (NO 8-byte header, up to report_size - roff
+       bytes per packet) until target bytes are collected.
+    5. Checks CRC-16/MODBUS over the full concatenated payload when h.crc16 != 0.
+    """
+    hdr = pack_hdr(cmd, size, addr, 0, flags=ENGINE_B_FLAGS)
+    if not _emit(link, cfg, hdr):
+        raise TransferError(ERR, "send failed")
+    if cfg.read_delay1_ms > 0:
+        time.sleep(cfg.read_delay1_ms / 1000.0)
+    reply = link.poll_feature(cfg.report_size, cfg.first_reply_polls, cfg.poll_ms)
+    if reply is None:
+        raise TransferError(ERR, "no reply inside the poll budget")
+    roff = cfg.reply_header_offset
+    h = parse_hdr(reply[roff:roff + HDR_SIZE])
+    if not h.is_reply:
+        raise TransferError(ERR, f"reply marker {h.marker:#04x} != 0x5a")
+
+    target = min(size, h.size) if h.size else size
+    first_cap = max(cfg.report_size - HDR_SIZE - roff, 0)
+    cont_cap = max(cfg.report_size - roff, 0)
+
+    got = bytearray(reply[roff + HDR_SIZE:roff + HDR_SIZE + min(first_cap, target)])
+    while len(got) < target:
+        cont = link.wait_feature(cfg.report_size, cfg.reply_timeout_ms, cfg.poll_ms)
+        if cont is None:
+            raise TransferError(ERR, "continuation timeout")
+        rem = target - len(got)
+        chunk = cont[roff:roff + min(cont_cap, rem)]
+        if not chunk:
+            break
+        got += chunk
+
+    data = bytes(got[:target])
+    crc_ok = (crc16_fast(data) == h.crc16) if (cfg.verify_reply_crc and h.crc16) else None
+    return BlockResult(data, h, crc_ok)
+
+
 def _ack_read(link, cfg: Config, cmd: int, addr: int, size: int) -> int:
     """One request/reply round trip in engine-A form; returns the reply's size
     field (§3 step 6-7). Deliberately a *single* round trip: the write loop

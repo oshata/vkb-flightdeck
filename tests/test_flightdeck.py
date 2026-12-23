@@ -972,6 +972,79 @@ class HotasBridgeModeTests(unittest.TestCase):
                 self.assertEqual(ws.cfg.report_id, 8)
                 self.assertEqual(ws.cfg.report_size, 65)
 
+    def test_zconfig_type6_njoy32_and_njoy32_read_block(self):
+        from port.block_io import njoy32_read_block
+        from port.config import Config
+        from port.crc import crc16_fast
+        from port.frame import HDR_SIZE, MARKER_REPLY, pack_hdr
+        from port.zconfig import parse_zconfig_ini
+
+        real_ini = (
+            "[User]\nPartialWrite=0\nPartialCalibration=0\n"
+            "[Misc]\nRead_Delay1=0\nRead_Delay2=0\n"
+            "[Device]\nType=6\nCurrentProfileN=0\nVID=231D\nPID=012B\nVersion=2199\n"
+        )
+        parsed = parse_zconfig_ini(real_ini)
+        self.assertEqual(parsed["device"], {
+            "type": 6,
+            "current_profile": 0,
+            "vid": 0x231D,
+            "pid": 0x012B,
+            "version": "2199",
+        })
+        self.assertEqual(parsed["suggested_cfg"]["read_delay1_ms"], 0)
+        self.assertEqual(parsed["suggested_cfg"]["inter_chunk_delay_ms"], 0)
+        self.assertEqual(parsed["commands"]["cmd_READ_CPUID"], 0x0B)
+        self.assertEqual(parsed["commands"]["cmd_READ_PARAM"], 0x02)
+        self.assertEqual(parsed["commands"]["cmd_WRITE_PARAM"], 0x04)
+
+        class _FakeNJoyLink:
+            def __init__(self, replies):
+                self.sent = []
+                self.replies = list(replies)
+
+            def send_feature(self, buf):
+                self.sent.append(bytes(buf))
+                return 1
+
+            def poll_feature(self, length, polls, poll_ms):
+                return self.replies.pop(0) if self.replies else None
+
+            def wait_feature(self, length, timeout_ms, poll_ms):
+                return self.replies.pop(0) if self.replies else None
+
+        cfg = Config(report_id=0x59, report_size=129, read_delay1_ms=0, poll_ms=0)
+
+        # Single-packet cmd_READ_CPUID (0x0B, 120 B)
+        cpuid_payload = bytes((i * 3 + 7) & 0xFF for i in range(0x78))
+        cpuid_hdr = pack_hdr(0x0B, 0x78, 0, crc16_fast(cpuid_payload), flags=0xC0, marker=MARKER_REPLY)
+        pkt1 = bytes([0x59]) + cpuid_hdr + cpuid_payload
+        self.assertEqual(len(pkt1), 129)
+        link1 = _FakeNJoyLink([pkt1])
+        res1 = njoy32_read_block(link1, cfg, 0x0B, 0, 0x78)
+        self.assertEqual(link1.sent[0][:9], bytes.fromhex("59 a5 cb 78 00 00 00 00 00"))
+        self.assertEqual(res1.data, cpuid_payload)
+        self.assertTrue(res1.crc_ok)
+
+        # Multi-packet ReadParam (0x02, 0xC00 = 3072 B): 1 header (120 B) + 23*128 + 1*8
+        prof = bytes((i * 13 + 1) & 0xFF for i in range(0xC00))
+        prof_hdr = pack_hdr(0x02, 0xC00, 0, crc16_fast(prof), flags=0xC0, marker=MARKER_REPLY)
+        replies = [bytes([0x59]) + prof_hdr + prof[:120]]
+        off = 120
+        while off < len(prof):
+            chunk = prof[off:off + 128]
+            chunk = chunk + b"\x00" * (128 - len(chunk))
+            replies.append(bytes([0x59]) + chunk)
+            off += 128
+        self.assertEqual(len(replies), 25)
+        link2 = _FakeNJoyLink(replies)
+        res2 = njoy32_read_block(link2, cfg, 0x02, 0, 0xC00)
+        self.assertEqual(link2.sent[0][:9], bytes.fromhex("59 a5 c2 00 0c 00 00 00 00"))
+        self.assertEqual(len(res2.data), 0xC00)
+        self.assertEqual(res2.data, prof)
+        self.assertTrue(res2.crc_ok)
+        self.assertEqual(HDR_SIZE, 8)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

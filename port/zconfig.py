@@ -7,6 +7,18 @@ import re
 from .config import parse_block_mask
 
 
+# Verified from decompiled/sub_415600.c:2115-2122 for [Device] Type=6 (VKB NJoy32)
+NJOY32_TYPE6_COMMANDS: dict[str, int] = {
+    "cmd_READ_PARAM": 0x02,       # DAT_00f0f74d (ReadParam 0xC00/0x400)
+    "cmd_READ_PARAM_ALT": 0x03,   # DAT_00f0f74e
+    "cmd_WRITE_PARAM": 0x04,      # DAT_00f0f74f
+    "cmd_WRITE_PARAM_ALT": 0x05,  # DAT_00f0f750
+    "cmd_READ_400": 0x06,         # DAT_00f0f754
+    "cmd_WRITE_400": 0x07,        # DAT_00f0f755
+    "cmd_READ_CPUID": 0x0B,       # DAT_00f0f752 (0x78 B @ addr 0)
+}
+
+
 def _parse_int_maybe(val: str) -> int | None:
     s = (val or "").strip()
     if not s:
@@ -35,13 +47,30 @@ def parse_zconfig_ini(text: str) -> dict:
     partial_write: dict[str, str] = {}
     partial_masks: dict[str, str] = {}
     commands: dict[str, int] = {}
+    device: dict = {}
+    misc_delays: dict[str, int] = {}
     findings: list[str] = []
 
     for sec in sections:
+        sec_l = sec.lower()
         for key, raw_val in cp.items(sec):
             lk = key.lower()
             val = (raw_val or "").strip()
             iv = _parse_int_maybe(val)
+            if sec_l == "device":
+                if lk == "type" and iv is not None:
+                    device["type"] = iv
+                elif lk == "currentprofilen" and iv is not None:
+                    device["current_profile"] = iv
+                elif lk in ("vid", "pid") and re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,4}", val):
+                    device[lk] = int(val, 16)
+                elif lk == "version" and val:
+                    device["version"] = val
+            elif sec_l == "misc":
+                if lk == "read_delay1" and iv is not None:
+                    misc_delays["read_delay1_ms"] = iv
+                elif lk == "read_delay2" and iv is not None:
+                    misc_delays["inter_chunk_delay_ms"] = iv
             if ("reportid" in lk or lk in ("rid", "report_id")) and iv is not None:
                 report_ids[f"{sec}.{key}"] = iv
             elif ("featurelen" in lk or "reportlen" in lk or lk in ("flen", "feature_len")) and iv is not None:
@@ -60,6 +89,17 @@ def parse_zconfig_ini(text: str) -> dict:
     if feature_lens:
         suggested_cfg["feature_len"] = next(iter(feature_lens.values()))
         findings.append(f"Found FeatureLen candidates: {feature_lens}")
+    if misc_delays:
+        suggested_cfg.update(misc_delays)
+        findings.append(f"Found [Misc] timing settings: {misc_delays}")
+    if device.get("type") == 6:
+        for k, v in NJOY32_TYPE6_COMMANDS.items():
+            commands.setdefault(k, v)
+        findings.append(
+            "Device Type=6 (VKB NJoy32): resolved sub_415600.c command table "
+            "(cmd_READ_CPUID=0x0b, cmd_READ_PARAM=0x02, cmd_READ_PARAM_ALT=0x03, "
+            "cmd_WRITE_PARAM=0x04, cmd_WRITE_PARAM_ALT=0x05, cmd_READ_400=0x06, cmd_WRITE_400=0x07)."
+        )
     if partial_masks:
         first_mask = next(iter(partial_masks.values()))
         try:
@@ -83,6 +123,7 @@ def parse_zconfig_ini(text: str) -> dict:
         "partial_write": partial_write,
         "partial_masks": partial_masks,
         "commands": commands,
+        "device": device,
         "suggested_cfg": suggested_cfg,
         "findings": findings,
     }

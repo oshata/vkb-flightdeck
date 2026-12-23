@@ -469,6 +469,25 @@ Open questions to settle with a real device (all **C**):
    from the wire, and neither file is in this repo. Item 5 is an artifact question
    and a capture question, which is what `python3 -m port analyse` and
    `docs/capture_checklist.md` exist to answer.
+   **Resolved for `[Device] Type=6` (VKB NJoy32) — 2026-12-23 (A):**
+   The real Windows `zconfig.ini` (`VKBDevCfg-C_v0.93.89/zconfig.ini`) confirmed
+   `[Device] Type=6`, `VID=231D`, `PID=012B`, `Version=2199`, `CurrentProfileN=0`,
+   `[Misc] Read_Delay1=0`, `Read_Delay2=0`, `[User] PartialWrite=0`,
+   `PartialCalibration=0`. Tracing `DAT_00f08192 == 6` in
+   `decompiled/sub_415600.c:2115-2122` yields the hardcoded NJoy32 command table:
+   - `DAT_00f0f74d = 0x02` — `cmd_READ_PARAM` (`ReadParam` `0xC00`/`0x400`, `ShortCMD_X.c:132,182`)
+   - `DAT_00f0f74e = 0x03` — `cmd_READ_PARAM_ALT`
+   - `DAT_00f0f74f = 0x04` — `cmd_WRITE_PARAM`
+   - `DAT_00f0f750 = 0x05` — `cmd_WRITE_PARAM_ALT`
+   - `DAT_00f0f754 = 0x06` — `cmd_READ_400`
+   - `DAT_00f0f755 = 0x07` — `cmd_WRITE_400`
+   - `DAT_00f0f752 = 0x0B` — `cmd_READ_CPUID` (`0x78` = 120 B @ addr 0, `ReadCPUID_N_times.c:90`)
+   And `decompiled/sub_4e5514.c:71-101` + `decompiled/sub_4e4e30.c:40-100` confirm
+   the exact read framing (`port.block_io.njoy32_read_block`): ONE `SET_FEATURE`
+   with `flags=0xC0` (`cmd | 0xC0`, `crc=0`), reply header (`0x5A`) + up to 120 B
+   payload on the first 129-byte report, **raw continuation packets (no header,
+   128 B/packet)** thereafter, and full-payload `CRC-16/MODBUS` in the first
+   reply header.
 6. **Closed (A).** `0xf07780` = `HidD_GetFeature` and `0xf07784` =
    `HidD_SetFeature` — the slot loader resolved both names, and
    `HidD_GetInputReport` / `HidD_SetOutputReport` (slots `0xf077a8` /
