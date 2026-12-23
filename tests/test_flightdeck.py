@@ -842,6 +842,57 @@ class HotasBridgeModeTests(unittest.TestCase):
         b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 2000))
         self.assertAlmostEqual(b.tm.throttle, int(round(0.8 * 255)), delta=1)
 
+    def test_hid_link_ctypes_and_cython_compat_and_bounded_drain(self):
+        from port.config import Config
+        from port.hid_link import HidLink
+
+        class _CtypesDev:
+            def __init__(self):
+                self.nonblocking = False
+                self.sent = []
+                self.reads = 0
+
+            def send_feature_report(self, data):
+                self.sent.append(bytes(data))
+                return len(data)
+
+            def get_feature_report(self, rid, length):
+                self.reads += 1
+                return bytes([rid]) + b"\x00" * (length - 1)
+
+            def close(self):
+                pass
+
+        cfg = Config(report_id=0x59, report_size=129, report_id_mode="prepend")
+        dev = _CtypesDev()
+        link = HidLink(cfg, dev)
+        self.assertEqual(link.send_feature(b"\x00\xa5\x8f" + b"\x00" * 126), 1)
+        self.assertEqual(dev.sent[0][:3], b"\x59\xa5\x8f")
+        self.assertEqual(len(dev.sent[0]), 129)
+        link.drain()
+        self.assertEqual(dev.reads, 1)
+        self.assertTrue(dev.nonblocking)
+
+        class _CythonDev:
+            def __init__(self):
+                self.nb = None
+
+            def set_nonblocking(self, flag):
+                self.nb = flag
+
+            def send_feature_report(self, data):
+                return len(data)
+
+            def get_feature_report(self, rid, length):
+                return [rid] + [0xAA] + [0] * (length - 2)
+
+        cdev = _CythonDev()
+        clink = HidLink(cfg, cdev)
+        got = clink.get_feature(129, timeout_ms=10)
+        self.assertEqual(cdev.nb, 1)
+        self.assertEqual(got[:2], b"\x59\xaa")
+        self.assertEqual(len(got), 129)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

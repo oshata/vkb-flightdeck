@@ -2,13 +2,17 @@
 HidD_GetFeature -> hid_get_feature_report; the app never calls
 SetOutputReport/GetInputReport — those wrappers exist but have zero call sites).
 
+Supports both Python HID bindings commonly found on Linux:
+  - `hid` (ctypes wrapper, e.g. Fedora/Bazzite `python3-hid`): `hid.Device`
+  - `hidapi` (Cython wrapper, `pip install hidapi`): `hid.device`
+
 All buffers here are *app-shaped*: byte 0 is `0xfbaa80[0]`, i.e. the byte the
 application hands to HidD_SetFeature/HidD_GetFeature as its first payload byte.
 `Config.report_id_mode` decides how that maps onto hidapi's report-ID argument:
 
   "prepend" — buffer[0] is a separate HID report ID; payload follows
-  "inline"  — buffer[0] itself is the 0xA5/0x5A marker (one live capture settles
-              which, §6 item 1)
+  "inline"  — buffer[0] itself is the 0xA5/0x5A marker (verified on EVO R &
+              STECS Mini: Feature Report ID is 0x59 (89), 129 B incl. RID)
 """
 from __future__ import annotations
 
@@ -29,26 +33,46 @@ class HidLink:
     # -- lifecycle ---------------------------------------------------------
     @classmethod
     def open(cls, cfg: Config) -> "HidLink":
-        import hid  # hidapi; ImportError here means `pip install hidapi`
+        import hid  # `hid` (python3-hid) or `hidapi` (`pip install hidapi`)
 
-        if cfg.path:
+        if hasattr(hid, "device"):
             dev = hid.device()
-            dev.open_path(cfg.path)
+            if cfg.path:
+                p = cfg.path.encode("utf-8") if isinstance(cfg.path, str) else cfg.path
+                dev.open_path(p)
+            else:
+                if cfg.vid is None or cfg.pid is None:
+                    raise DeviceNotFound("set vid+pid or path on Config")
+                dev.open(cfg.vid, cfg.pid)
+        elif hasattr(hid, "Device"):
+            if cfg.path:
+                p = cfg.path.encode("utf-8") if isinstance(cfg.path, str) else cfg.path
+                dev = hid.Device(path=p)
+            else:
+                if cfg.vid is None or cfg.pid is None:
+                    raise DeviceNotFound("set vid+pid or path on Config")
+                dev = hid.Device(vid=cfg.vid, pid=cfg.pid)
         else:
-            if cfg.vid is None or cfg.pid is None:
-                raise DeviceNotFound("set vid+pid or path on Config")
-            dev = hid.device()
-            dev.open(cfg.vid, cfg.pid)
+            raise DeviceNotFound("unsupported `hid` module: missing Device/device")
+
         link = cls(cfg, dev)
         link.refresh_report_size()
         return link
+
+    def _set_nonblocking(self, flag: bool) -> None:
+        if self.dev is None:
+            return
+        if hasattr(self.dev, "set_nonblocking"):
+            self.dev.set_nonblocking(1 if flag else 0)
+        elif hasattr(self.dev, "nonblocking"):
+            self.dev.nonblocking = bool(flag)
 
     def refresh_report_size(self) -> None:
         """ReportSize comes from the report descriptor, never hardcoded (§8)."""
         if self.dev is None:
             return
         try:
-            for r in self.dev.get_report_ids():
+            for _ in self.dev.get_report_ids():
                 pass  # hidapi builds do not expose FeatureReportByteLength here
         except Exception:
             pass
@@ -64,10 +88,15 @@ class HidLink:
         value the app's wrappers compare against."""
         if self.dev is None:
             return 0
+        raw = bytes(buffer)
         if self.cfg.report_id_mode == "prepend":
-            n = self.dev.send_feature_report(self.cfg.report_id, buffer[1:])
+            pkt = bytes([self.cfg.report_id & 0xFF]) + raw[1:]
         else:
-            n = self.dev.send_feature_report(0, buffer)
+            pkt = raw
+        try:
+            n = self.dev.send_feature_report(pkt)
+        except Exception:
+            return 0
         return 1 if n not in (None, -1) else 0
 
     def get_feature(self, length: int | None = None, timeout_ms: int | None = None):
@@ -75,16 +104,18 @@ class HidLink:
         if self.dev is None:
             return None
         length = length or self.report_size
-        self.dev.set_nonblocking(False) if timeout_ms is None else None
-        if timeout_ms is not None:
-            self.dev.set_nonblocking(True)
+        self._set_nonblocking(timeout_ms is not None)
+        rid = (self.cfg.report_id & 0xFF) if self.cfg.report_id_mode == "prepend" else 0
+        try:
+            data = self.dev.get_feature_report(rid, length)
+        except Exception:
+            return None
+        if not data:
+            return None
+        out = bytes(data)
         if self.cfg.report_id_mode == "prepend":
-            data = self.dev.get_feature_report(self.cfg.report_id, length + 1)
-            if data is None:
-                return None
-            return bytes([self.cfg.report_id]) + bytes(data[1:])
-        data = self.dev.get_feature_report(0, length)
-        return None if data is None else bytes(data)
+            return bytes([rid]) + out[1:]
+        return out
 
     # -- polling helpers mirroring the app's retry loops (§3) --------------
     def poll_feature(self, length: int, polls: int, poll_ms: int):
@@ -106,10 +137,16 @@ class HidLink:
             time.sleep(poll_ms / 1000.0)
         return None
 
-    def drain(self) -> None:
-        """Drop stale replies before issuing a new command."""
+    def drain(self, max_reads: int = 8) -> None:
+        """Drop stale replies before issuing a new command.
+
+        Real VKB devices answer idle GET_FEATURE(0x59) with 129 zero bytes
+        (59 00 00 ...), so stop on an all-zero payload or after max_reads.
+        """
         if self.dev is None:
             return
-        self.dev.set_nonblocking(True)
-        while self.get_feature(self.report_size):
-            pass
+        self._set_nonblocking(True)
+        for _ in range(max_reads):
+            buf = self.get_feature(self.report_size, timeout_ms=0)
+            if not buf or not any(buf[1:]):
+                break

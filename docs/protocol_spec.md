@@ -414,6 +414,11 @@ Open questions to settle with a real device (all **C**):
    `0xA5` marker in the report-ID slot — under `HidD_SetFeature` that means
    report ID `0xA5`. Which of the two forms the shipped profiles use remains
    the capture question (B).
+   **Live descriptor check (2026-12-22, Gladiator EVO R `231d:0200` + STECS Mini `231d:012b`) — A:**
+   Both physical controllers expose the identical 313-byte HID report descriptor:
+   - **Feature Report ID = `0x59` (`89`)**, payload = **`128` bytes** (**`129` bytes including Report-ID byte**), matching the literal `0x59` in `decompiled/sub_411e40.c` line 92.
+   - Input Report IDs: `1`, `8`, `11`, `12` (`63` B payload / `64` B with RID); Output Report ID: `88` (`0x58`, `63` B payload / `64` B with RID).
+   - Read-only `GET_FEATURE(0x59, 129)` on `/dev/hidraw21` (EVO R) returns 129 bytes (`59 00 00 … 00`) when idle — confirming `drain()` must bound reads and stop on all-zero payloads.
 
 2. **Closed for the reply side (A); still open for the device (B).** The
    `| 0x80` (engine A `sub_4e5260`) vs `| 0xc0` (engine B `sub_4e5514`)
