@@ -268,7 +268,26 @@ class UnifiedFlightDeckTests(unittest.TestCase):
 
         status, html_bytes = self._req("/")
         self.assertEqual(status, 200)
-        self.assertIn("Hardware Bench [Experimental]", html_bytes.decode("utf-8"))
+        root_html = html_bytes.decode("utf-8")
+        self.assertIn("Hardware Bench [Experimental]", root_html)
+        self.assertIn('rel="icon"', root_html)
+        self.assertIn('src="/icon.png"', root_html)
+
+        status, png_bytes = self._req("/icon.png")
+        self.assertEqual(status, 200)
+        self.assertTrue(png_bytes.startswith(b"\x89PNG"))
+
+        status, fav_bytes = self._req("/favicon.ico")
+        self.assertEqual(status, 200)
+        self.assertTrue(fav_bytes.startswith(b"\x89PNG"))
+
+        status, svg_bytes = self._req("/icon.svg")
+        self.assertEqual(status, 200)
+        self.assertIn(b"<svg", svg_bytes)
+
+        status, man = self._req("/manifest.webmanifest")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(man.decode("utf-8")).get("name"), "VKB FlightDeck")
 
         status, hw_bytes = self._req("/hardware?api=/api/hw&embed=1&theme=dark")
         self.assertEqual(status, 200)

@@ -31,6 +31,9 @@ cp "$ROOT"/vkb-*.png "$SHARE/"
 if [[ -f "$ROOT/assets/vkb-flightdeck.png" ]]; then
     cp "$ROOT/assets/vkb-flightdeck.png" "$SHARE/"
 fi
+if [[ -f "$ROOT/assets/vkb-flightdeck.svg" ]]; then
+    cp "$ROOT/assets/vkb-flightdeck.svg" "$SHARE/"
+fi
 chmod +x "$SHARE/vkb-ac8-configurator.py" "$SHARE/vkb-ac8-hotas.py" "$SHARE/vkb-tray.py" "$SHARE/vkb-ac8-launch.sh"
 
 mkdir -p "$SHARE/port" "$SHARE/tools"
@@ -41,6 +44,10 @@ cp "$ROOT/tools/crc16.py" "$SHARE/tools/"
 cp "$ROOT/assets/vkb-flightdeck.png" "$APPDIR/vkb-flightdeck.png"
 cp "$ROOT/assets/vkb-flightdeck.png" "$APPDIR/.DirIcon"
 cp "$ROOT/assets/vkb-flightdeck.png" "$ICON_DIR/vkb-flightdeck.png"
+if [[ -f "$ROOT/assets/vkb-flightdeck.svg" ]]; then
+    mkdir -p "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+    cp "$ROOT/assets/vkb-flightdeck.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/vkb-flightdeck.svg"
+fi
 
 cat > "$APPDIR/vkb-flightdeck.desktop" <<'EOF'
 [Desktop Entry]
@@ -49,6 +56,7 @@ Name=VKB FlightDeck
 Comment=VKB-Sim HOTAS configurator, virtual controller bridge, and USB HID hardware bench
 Exec=AppRun
 Icon=vkb-flightdeck
+StartupWMClass=vkb-flightdeck
 Terminal=false
 Categories=Game;
 StartupNotify=true

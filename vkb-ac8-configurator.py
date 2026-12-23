@@ -51,6 +51,13 @@ def _compute_build_id():
 APP_BUILD_ID = _compute_build_id()
 
 
+def _resolve_icon_path(filename):
+    for cand in (os.path.join(BIN_DIR, filename), os.path.join(BIN_DIR, "assets", filename)):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
 def _data_dir():
     if os.environ.get("APPIMAGE") or not os.access(BIN_DIR, os.W_OK):
         return os.path.join(
@@ -746,6 +753,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="color-scheme" content="dark" />
 <title>VKB FlightDeck</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png" />
+<link rel="shortcut icon" href="/icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
 <style>
   :root {
     color-scheme: dark;
@@ -1088,9 +1099,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="topbar-inner">
     <div class="brand-zone">
       <div class="brand-title">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="2"/>
-        </svg>
+        <img src="/icon.png" alt="" width="24" height="24" style="border-radius:6px;display:block;flex:none;" />
         <span>VKB FlightDeck</span>
       </div>
       <span id="bridge-pill" class="pill bad">Bridge: Stopped</span>
@@ -4164,6 +4173,37 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/hardware":
             hw_serve_ui_html(self)
+        elif path in ("/icon.png", "/favicon.ico"):
+            p = _resolve_icon_path("vkb-flightdeck.png")
+            if p:
+                self._file(p, "image/png")
+            else:
+                self._json(404, {"error": "icon not found"})
+        elif path == "/icon.svg":
+            p = _resolve_icon_path("vkb-flightdeck.svg")
+            if p:
+                self._file(p, "image/svg+xml")
+            else:
+                self._json(404, {"error": "icon not found"})
+        elif path == "/manifest.webmanifest":
+            manifest = {
+                "name": "VKB FlightDeck",
+                "short_name": "FlightDeck",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#0a0f18",
+                "theme_color": "#0a0f18",
+                "icons": [
+                    {"src": "/icon.png", "sizes": "256x256", "type": "image/png"},
+                    {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+                ],
+            }
+            body = json.dumps(manifest).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path.startswith("/img/") and path[5:] in DIAGRAM_IMAGES:
             self._file(DIAGRAM_IMAGES[path[5:]], "image/png")
         elif path == "/api/diagrams":
@@ -4296,7 +4336,7 @@ def open_app_window(url):
     for app_id in ("com.google.Chrome", "com.microsoft.Edge"):
         try:
             subprocess.Popen(
-                ["flatpak", "run", app_id, f"--app={url}"],
+                ["flatpak", "run", app_id, "--class=vkb-flightdeck", "--name=vkb-flightdeck", f"--app={url}"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
