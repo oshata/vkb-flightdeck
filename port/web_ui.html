@@ -451,6 +451,17 @@
     }
     th { font-weight: 600; color: var(--dim); white-space: nowrap; }
     td.mono, th.mono { font-family: var(--mono); }
+    td.backups-file-cell {
+      max-width: 190px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .backups-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
     tbody tr:hover { background: color-mix(in srgb, var(--acc) 7%, transparent); }
 
     @container (width < 600px) {
@@ -795,40 +806,40 @@
             </div>
             <pre id="rs-out" class="code">No restore run yet.</pre>
           </div>
+        </div>
 
-          <div class="card">
-            <h2><span>Phase 2 NVRAM / <code>.cfg</code> Inspector (Read-Only)</span> <span class="exp-badge">Experimental</span></h2>
-            <p class="hint">Static RE decoder (<code>docs/profile_layout.md</code>): parses <code>0xC00</code> Next-Gen blocks (+0x2b9/+0x470/+0x6c0/+0x800/+0x9e0 tables) or Classic <code>0x400</code> headers with optional RC4 decryption.</p>
-            <div class="form-grid">
-              <label class="field">Saved Backup <select id="nvram-backup"></select></label>
-              <label class="field">Or upload .bin/.cfg <input type="file" id="nvram-file" accept=".bin,.cfg,application/octet-stream"></label>
-              <label class="field">Classic RC4 Key (hex, optional) <input id="nvram-rc4-key" placeholder="blank = unencrypted NG"></label>
-            </div>
-            <div class="btn-row" style="margin-bottom:10px">
-              <button type="button" class="btn primary small" id="btn-nvram-inspect">Inspect NVRAM [Experimental]</button>
-            </div>
-            <div id="nvram-visual"></div>
-            <details style="margin-top:8px;">
-              <summary class="muted" style="cursor:pointer;font-size:12px;">Raw JSON Output</summary>
-              <pre id="nvram-out" class="code">Select a saved backup or upload a dump to inspect.</pre>
-            </details>
-
-            <h3 style="margin-top:14px;"><span>Side-by-Side <code>.bin</code> / <code>.cfg</code> Diff</span> <span class="exp-badge">Experimental</span></h3>
-            <div class="form-grid">
-              <label class="field">Dump A (Backup) <select id="nvram-diff-a"></select></label>
-              <label class="field">Or File A <input type="file" id="nvram-diff-file-a" accept=".bin,.cfg,application/octet-stream"></label>
-              <label class="field">Dump B (Backup) <select id="nvram-diff-b"></select></label>
-              <label class="field">Or File B <input type="file" id="nvram-diff-file-b" accept=".bin,.cfg,application/octet-stream"></label>
-            </div>
-            <div class="btn-row" style="margin-bottom:10px">
-              <button type="button" class="btn small" id="btn-nvram-diff">Diff NVRAM Dumps [Experimental]</button>
-            </div>
-            <div id="nvram-diff-visual"></div>
-            <details style="margin-top:6px;">
-              <summary class="muted" style="cursor:pointer;font-size:12px;">Raw Diff JSON</summary>
-              <pre id="nvram-diff-out" class="code">No NVRAM diff run yet.</pre>
-            </details>
+        <div class="card">
+          <h2><span>Phase 2 NVRAM / <code>.cfg</code> Inspector (Read-Only)</span> <span class="exp-badge">Experimental</span></h2>
+          <p class="hint">Static RE decoder (<code>docs/profile_layout.md</code>): parses <code>0xC00</code> Next-Gen blocks (+0x2b9/+0x470/+0x6c0/+0x800/+0x9e0 tables) or Classic <code>0x400</code> headers with optional RC4 decryption.</p>
+          <div class="form-grid">
+            <label class="field">Saved Backup <select id="nvram-backup"></select></label>
+            <label class="field">Or upload .bin/.cfg <input type="file" id="nvram-file" accept=".bin,.cfg,application/octet-stream"></label>
+            <label class="field">Classic RC4 Key (hex, optional) <input id="nvram-rc4-key" placeholder="blank = unencrypted NG"></label>
           </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <button type="button" class="btn primary small" id="btn-nvram-inspect">Inspect NVRAM [Experimental]</button>
+          </div>
+          <div id="nvram-visual"></div>
+          <details style="margin-top:8px;">
+            <summary class="muted" style="cursor:pointer;font-size:12px;">Raw JSON Output</summary>
+            <pre id="nvram-out" class="code">Select a saved backup or upload a dump to inspect.</pre>
+          </details>
+
+          <h3 style="margin-top:16px;"><span>Side-by-Side <code>.bin</code> / <code>.cfg</code> Diff</span> <span class="exp-badge">Experimental</span></h3>
+          <div class="form-grid">
+            <label class="field">Dump A (Backup) <select id="nvram-diff-a"></select></label>
+            <label class="field">Or File A <input type="file" id="nvram-diff-file-a" accept=".bin,.cfg,application/octet-stream"></label>
+            <label class="field">Dump B (Backup) <select id="nvram-diff-b"></select></label>
+            <label class="field">Or File B <input type="file" id="nvram-diff-file-b" accept=".bin,.cfg,application/octet-stream"></label>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <button type="button" class="btn small" id="btn-nvram-diff">Diff NVRAM Dumps [Experimental]</button>
+          </div>
+          <div id="nvram-diff-visual"></div>
+          <details style="margin-top:6px;">
+            <summary class="muted" style="cursor:pointer;font-size:12px;">Raw Diff JSON</summary>
+            <pre id="nvram-diff-out" class="code">No NVRAM diff run yet.</pre>
+          </details>
         </div>
       </div>
     </section>
@@ -1316,26 +1327,35 @@
           method: "POST",
           body: JSON.stringify({ name: fname, size: 0x0C00 }),
         });
+        const fwStr = res.fw_version ? ` | Firmware ${res.fw_version}` : "";
+        const plainStr = res.plain_name ? ` + decrypted '${res.plain_name}'` : "";
         $("bk-out").textContent =
-          `[LIVE READ-ONLY] Saved ${res.name} (${res.manifest.size} B, CRC-16=${res.crc_ok})\n` +
+          `[LIVE READ-ONLY] Saved '${res.name}'${plainStr} (${res.manifest.size} B, CRC-16=${res.crc_ok}${fwStr})\n` +
           `sha256: ${res.manifest.sha256}\ncrc32 : ${res.manifest.crc32}\n` +
-          `Note  : Wire payloads on NJoy32 Type=6 are high-entropy / RC4-encrypted.\n\n` +
-          res.hexdump;
+          (res.rc4_decrypted
+            ? `Mode  : Auto-decrypted with SYS_Encode RC4 (showing plaintext below)\n\n`
+            : `Note  : Wire payloads on NJoy32 Type=6 are high-entropy / RC4-encrypted.\n\n`) +
+          (res.plain_hexdump || res.hexdump);
         await refreshBackups();
         $("df-backup").value = res.name;
         $("rs-backup").value = res.name;
-        $("nvram-backup").value = res.name;
+        $("nvram-backup").value = res.plain_name || res.name;
         if (res.nvram) {
           renderNvramInspectVisual(res.nvram);
           $("nvram-out").textContent = JSON.stringify(res.nvram, null, 2);
         }
         selectTab($("tab-backup"));
-        renderGuidedResults(`Live Read-Only Profile Backup: ${label}`, [
+        const checks = [
           { level: "ok", text: `PASS  Read ${res.manifest.size} B from ${label} (${d.path}), CRC-16/MODBUS ok=${res.crc_ok}. Zero writes sent.` },
-          { level: "ok", text: `PASS  Saved backup '${res.name}' (SHA-256 ${res.manifest.sha256.slice(0, 12)}..., CRC32 ${res.manifest.crc32}).` },
-          { level: "info", text: `INFO  Wire payload is RC4-encrypted (SYS_Encode); backup is an exact verified byte-for-byte snapshot.` },
-        ]);
-        setStatus(`Saved live profile '${res.name}' (${res.manifest.size} B, CRC-16=${res.crc_ok}).`, "ok");
+          { level: "ok", text: `PASS  Saved raw backup '${res.name}' (SHA-256 ${res.manifest.sha256.slice(0, 12)}..., CRC32 ${res.manifest.crc32}).` },
+        ];
+        if (res.rc4_decrypted && res.plain_name) {
+          checks.push({ level: "ok", text: `PASS  SYS_Encode RC4 decrypted -> '${res.plain_name}'${fwStr} (${res.nvram?.zero_bytes ?? "?"} zero bytes).` });
+        } else {
+          checks.push({ level: "info", text: `INFO  Backup is an exact verified byte-for-byte snapshot.` });
+        }
+        renderGuidedResults(`Live Read-Only Profile Backup: ${label}`, checks);
+        setStatus(`Saved live profile '${res.plain_name || res.name}'${fwStr} (${res.manifest.size} B, CRC-16=${res.crc_ok}).`, "ok");
       }
 
       $("btn-guided-read-profile").addEventListener("click", async () => {
@@ -1791,7 +1811,7 @@
             td.textContent = txt;
             tr.appendChild(td);
           };
-          mk("File", b.name, "mono");
+          mk("File", b.name, "mono backups-file-cell");
           mk("Addr", b.manifest ? `0x${Number(b.manifest.addr).toString(16).padStart(4, "0")}` : "-", "mono");
           mk("Size", `${b.size} B`, "mono");
           mk("SHA-256", b.manifest?.sha256 ? b.manifest.sha256.slice(0, 12) + "…" : "-", "mono");
@@ -1799,7 +1819,7 @@
           const act = document.createElement("td");
           act.setAttribute("data-label", "Actions");
           const row = document.createElement("div");
-          row.className = "btn-row";
+          row.className = "backups-actions";
 
           const bDiff = document.createElement("button");
           bDiff.type = "button";
@@ -2559,7 +2579,12 @@
           }
           tbody.appendChild(tr);
         }
-        tbl.appendChild(tbody); box.appendChild(tbl);
+        tbl.appendChild(tbody);
+        const tw = document.createElement("div");
+        tw.className = "table-wrapper";
+        tw.style.maxBlockSize = "260px";
+        tw.appendChild(tbl);
+        box.appendChild(tw);
         return box;
       }
       function renderNvramInspectVisual(res) {
@@ -2568,8 +2593,18 @@
         const sum = document.createElement("div");
         sum.className = "finding-box";
         const h4 = document.createElement("h4");
-        h4.textContent = `Summary: ${res.layout} (${res.size} B | CRC32 ${res.crc32}${res.rc4_applied ? " | RC4 Decrypted" : ""})`;
+        const fwPart = res.fw_version ? ` | Firmware ${res.fw_version}` : "";
+        h4.textContent = `Summary: ${res.layout} (${res.size} B | CRC32 ${res.crc32}${fwPart}${res.rc4_applied ? " | RC4 Decrypted" : ""})`;
         sum.appendChild(h4);
+        if (res.likely_encrypted) {
+          const warn = document.createElement("div");
+          warn.className = "check-item warn";
+          warn.style.marginTop = "6px";
+          warn.textContent = `This dump appears RC4-encrypted (${res.unique_bytes}/256 unique bytes, ${res.zero_bytes} zeros). Select the *_decrypted.bin file or click 'Read Live Profile (Safe)' for automatic SYS_Encode decryption.`;
+          sum.appendChild(warn);
+          wrap.appendChild(sum);
+          return;
+        }
         if (res.shift_header_ng && Object.keys(res.shift_header_ng).length) {
           const sh = res.shift_header_ng;
           const p = document.createElement("div");

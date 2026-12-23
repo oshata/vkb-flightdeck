@@ -7,6 +7,26 @@ from .crc import crc32_image
 
 NG_BLOCK_SIZE = 0xC00  # 3072 bytes per NG PAR or PROFILE block
 
+# Verified from VKBDevCfg-C_v0.93.89 DAT_00dab588 + 0x411050 (dw3 >>= 3) + 0x41107c (dw1 = 0x4e8d6cd2)
+NJOY32_SYS_ENCODE_MASTER_KEY_13 = bytes.fromhex("f91462a0d26c8d4e88c6b04c29")
+
+
+def derive_njoy32_rc4_key(cpuid_120: bytes) -> bytes:
+    """Derive the 15-byte per-device SYS_Encode RC4 key from a 120 B cmd_READ_CPUID (0x0B) reply."""
+    if not isinstance(cpuid_120, (bytes, bytearray)) or len(cpuid_120) < 0x68:
+        raise ValueError("CPUID payload must be at least 0x68 (104) bytes")
+    return rc4_crypt(bytes(cpuid_120[0x58:0x68]), NJOY32_SYS_ENCODE_MASTER_KEY_13)[:15]
+
+
+def parse_njoy32_fw_version(buf: bytes) -> str | None:
+    """Decode NJoy32 NG firmware version from plaintext header @+0x008 when bytes 0..1 == 0xFFFF."""
+    if len(buf) < 10 or buf[0:2] != b"\xff\xff":
+        return None
+    ver = int.from_bytes(buf[8:10], "little")
+    if ver == 0 or ver == 0xFFFF:
+        return None
+    return f"v{(ver >> 12) & 0xF}.{(ver >> 8) & 0xF}{(ver >> 4) & 0xF}.{ver & 0xF:X} (0x{ver:04x})"
+
 
 def rc4_crypt(data: bytes, key: bytes) -> bytes:
     """Standard RC4 cipher matching VKBDevCfg FUN_004e9a58 (SYS_Encode)."""
@@ -169,6 +189,13 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
                     "raw_hex": rec.hex(),
                 })
 
+    fw_version = parse_njoy32_fw_version(work)
+    unique_bytes = len(set(work))
+    zero_bytes = work.count(0)
+    likely_encrypted = (
+        len(work) >= 512 and unique_bytes >= 245 and (zero_bytes / len(work)) < 0.05
+    )
+
     return {
         "experimental": True,
         "size": len(work),
@@ -176,6 +203,10 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "crc32": f"{crc32_image(work):08x}",
         "ng": bool(ng),
         "rc4_applied": bool(rc4_key),
+        "fw_version": fw_version,
+        "unique_bytes": unique_bytes,
+        "zero_bytes": zero_bytes,
+        "likely_encrypted": likely_encrypted,
         "layout": layout,
         "flags": flags,
         "regions": regions,

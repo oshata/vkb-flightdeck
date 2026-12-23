@@ -497,6 +497,12 @@ Open questions to settle with a real device (all **C**):
    - **Probe #2 — `cmd_READ_PARAM` (`0x02`, `size=0x0C00` = 3072 B @ addr 0):**
      - STECS Mini (`/dev/hidraw21`): `1` sub-block, `marker=0x5a`, `cmd_raw=0xc2`, `3072 B`, `crc_hdr=crc_calc=0xfc06`, **`crc_ok=True`**, `256/256` unique bytes (`zeros=19`, `0xff=14` — consistent with wire-level `SYS_Encode` RC4 encryption, `sub_411e40.c:128-132`).
      - Gladiator EVO R (`/dev/hidraw20`): `1` sub-block, `marker=0x5a`, `cmd_raw=0xc2`, `3072 B`, `crc_hdr=crc_calc=0x20e1`, **`crc_ok=True`**, `256/256` unique bytes (`zeros=12`, `0xff=13` — likewise encrypted on the wire).
+   - **`SYS_Encode` RC4 key derivation verified (2026-12-23, `port.nvram.derive_njoy32_rc4_key`) — A:**
+     - From `VKBDevCfg-C.exe` `ReadCPUID_N_times` (`DAT_00dab588` + `0x411050` `dw3 >>= 3` + `0x41107c` `dw1 = 0x4e8d6cd2`): 13-byte master key decrypts `cpuid_120[0x58:0x68]` via RC4 (`FUN_004e9a58`) to produce the 15-byte per-device key (`dev_key_16[:15]`).
+     - Decrypting the live 3072 B dumps yields clean plaintext with `0xFFFF` header magic and LE16 firmware version at `+0x008`:
+       - **STECS Mini**: **`v2.19.9 (0x2199)`**, `2193/3072` zero bytes (`~71%`), `98/256` unique bytes (`0x040..0x0BF` axes, `0x0C0..0x10B` curves, `0x140..0x30B` button slots).
+       - **Gladiator EVO R**: **`v2.20.C (0x220c)`**, `2241/3072` zero bytes (`~73%`), `105/256` unique bytes (matching structure).
+     - Raw CPUID bytes and derived per-device RC4 keys are kept strictly in memory and never logged or committed.
 6. **Closed (A).** `0xf07780` = `HidD_GetFeature` and `0xf07784` =
    `HidD_SetFeature` — the slot loader resolved both names, and
    `HidD_GetInputReport` / `HidD_SetOutputReport` (slots `0xf077a8` /

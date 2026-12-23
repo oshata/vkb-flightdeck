@@ -1072,6 +1072,41 @@ class HotasBridgeModeTests(unittest.TestCase):
             self.assertEqual(out["nvram"]["layout"], "nextgen_profile_3072")
             self.assertTrue((pathlib.Path(tmp) / "test_live.bin").is_file())
 
+    def test_njoy32_sys_encode_rc4_and_fw_version(self):
+        from port.nvram import (
+            NJOY32_SYS_ENCODE_MASTER_KEY_13,
+            derive_njoy32_rc4_key,
+            inspect_nvram,
+            parse_njoy32_fw_version,
+            rc4_crypt,
+        )
+
+        self.assertEqual(len(NJOY32_SYS_ENCODE_MASTER_KEY_13), 13)
+        self.assertEqual(parse_njoy32_fw_version(bytes.fromhex("ffff13ff5fe55fa99921")), "v2.19.9 (0x2199)")
+        self.assertEqual(parse_njoy32_fw_version(bytes.fromhex("ffff11ff4515e9650c22")), "v2.20.C (0x220c)")
+        self.assertIsNone(parse_njoy32_fw_version(b"\x00" * 16))
+
+        # Round-trip CPUID key derivation -> encrypt -> inspect decrypted vs ciphertext
+        cpuid = bytearray(120)
+        fake_dev_key16 = bytes(range(0x10, 0x20))
+        cpuid[0x58:0x68] = rc4_crypt(fake_dev_key16, NJOY32_SYS_ENCODE_MASTER_KEY_13)
+        derived = derive_njoy32_rc4_key(bytes(cpuid))
+        self.assertEqual(derived, fake_dev_key16[:15])
+
+        plain = bytearray(0xC00)
+        plain[0:2] = b"\xff\xff"
+        plain[8:10] = (0x2199).to_bytes(2, "little")
+        enc = rc4_crypt(bytes(plain), derived)
+
+        enc_info = inspect_nvram(enc, ng=True)
+        self.assertTrue(enc_info["likely_encrypted"])
+        self.assertIsNone(enc_info["fw_version"])
+
+        dec_info = inspect_nvram(enc, ng=True, rc4_key=derived)
+        self.assertFalse(dec_info["likely_encrypted"])
+        self.assertTrue(dec_info["rc4_applied"])
+        self.assertEqual(dec_info["fw_version"], "v2.19.9 (0x2199)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

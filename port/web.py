@@ -41,7 +41,7 @@ from .config import Config, parse_block_mask
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink, probe_hidraw_feature_geometry
 from .mock import MockLink
-from .nvram import diff_nvram, inspect_nvram
+from .nvram import derive_njoy32_rc4_key, diff_nvram, inspect_nvram, rc4_crypt
 from .replay import ReplayError, ReplayLink
 from .short_cmd import build_short_frame, short_cmd
 from .zconfig import parse_zconfig_ini, udev_rules_text
@@ -1157,7 +1157,13 @@ class WebState:
         return res
 
     def read_njoy32_profile(self, body: dict) -> dict:
-        """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00)."""
+        """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00).
+
+        In hardware mode on RID=0x59, also reads cmd_READ_CPUID (0x0B, 120 B) in memory
+        to derive the per-device SYS_Encode RC4 key, saves both raw and *_decrypted.bin
+        snapshots, and returns the decoded plaintext NVRAM inspection (never persisting
+        the CPUID or RC4 key to disk).
+        """
         raw_name = (body.get("name") or "vkb_live_profile.bin").strip()
         if not raw_name.endswith(".bin"):
             raw_name += ".bin"
@@ -1170,10 +1176,17 @@ class WebState:
             raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_size",
                            "size must be between 1 and 16384")
         with self._lock:
+            is_live_njoy = (self.mode == "hardware" and self.cfg.report_id == 0x59)
+
             def run(link):
+                if is_live_njoy:
+                    link.drain()
+                    cpuid_res = njoy32_read_block(link, self.cfg, 0x0B, 0, 0x78)
+                    key15 = derive_njoy32_rc4_key(cpuid_res.data)
+                    link.drain()
+                    prof_res = njoy32_read_block(link, self.cfg, cmd, addr, size)
+                    return prof_res, key15
                 link.drain()
-                if self.mode == "hardware" and self.cfg.report_id == 0x59:
-                    return njoy32_read_block(link, self.cfg, cmd, addr, size)
                 chunk_max = max(1, self.cfg.max_call_bytes)
                 got = bytearray()
                 last_res = None
@@ -1186,13 +1199,48 @@ class WebState:
                     if not last_res.data:
                         break
                 last_res.data = bytes(got[:size])
-                return last_res
+                return last_res, None
 
-            res, tap_name = self._with_link(tap, run)
+            (res, key15), tap_name = self._with_link(tap, run)
             data = res.data
             sha, crc32 = _digests(data)
             self.backups_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_bytes(data)
+
+            plain_name = None
+            plain_hexdump = None
+            rc4_decrypted = False
+            if key15 is not None:
+                plain_data = rc4_crypt(data, key15)
+                nvram_info = inspect_nvram(data, ng=True, rc4_key=key15)
+                fw_version = nvram_info.get("fw_version")
+                plain_file = out_path.with_name(f"{out_path.stem}_decrypted.bin")
+                plain_file.write_bytes(plain_data)
+                p_sha, p_crc32 = _digests(plain_data)
+                plain_manifest = {
+                    "file": plain_file.name,
+                    "cmd": cmd,
+                    "addr": addr,
+                    "size": len(plain_data),
+                    "requested": size,
+                    "fw": False,
+                    "encrypted": False,
+                    "fw_version": fw_version,
+                    "source_raw": out_path.name,
+                    "sha256": p_sha,
+                    "crc32": p_crc32,
+                }
+                pathlib.Path(str(plain_file) + ".json").write_text(
+                    json.dumps(plain_manifest, indent=2, sort_keys=True),
+                    encoding="utf-8",
+                )
+                plain_name = plain_file.name
+                plain_hexdump, _ = _hexdump_preview(plain_data)
+                rc4_decrypted = True
+            else:
+                nvram_info = inspect_nvram(data, ng=True)
+                fw_version = nvram_info.get("fw_version")
+
             manifest = {
                 "file": out_path.name,
                 "cmd": cmd,
@@ -1200,6 +1248,8 @@ class WebState:
                 "size": len(data),
                 "requested": size,
                 "fw": False,
+                "encrypted": bool(rc4_decrypted),
+                "fw_version": fw_version,
                 "sha256": sha,
                 "crc32": crc32,
                 "last_reply_header": {
@@ -1213,9 +1263,12 @@ class WebState:
                 encoding="utf-8",
             )
             preview, truncated = _hexdump_preview(data)
-            nvram_info = inspect_nvram(data, ng=True)
             return {
                 "name": out_path.name,
+                "plain_name": plain_name,
+                "fw_version": fw_version,
+                "rc4_decrypted": rc4_decrypted,
+                "plain_hexdump": plain_hexdump,
                 "manifest": manifest,
                 "crc_ok": res.crc_ok,
                 "hexdump": preview,
