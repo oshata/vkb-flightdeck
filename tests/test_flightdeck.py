@@ -435,6 +435,29 @@ class UnifiedFlightDeckTests(unittest.TestCase):
                 self.cfg_mod.CONFIG_PATH = orig_cpath
                 self.cfg_mod.PROFILES_DIR = orig_pdir
 
+    def test_ui_polish_regressions(self):
+        status, root_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            "anchor-name: --tools-btn",
+            "position-anchor: --tools-btn",
+            "position-area:",
+            'closedby="any"',
+            "--dlg-w",
+        ):
+            self.assertIn(needle, root_html)
+
+        status, hw_bytes = self._req("/hardware")
+        self.assertEqual(status, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        for needle in (
+            "::file-selector-button",
+            "body.embedded .topbar-inner",
+            'closedby="any"',
+        ):
+            self.assertIn(needle, hw_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:

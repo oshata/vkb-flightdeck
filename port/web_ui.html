@@ -42,8 +42,8 @@
       --ok: var(--ok-dark);
       --warn: var(--warn-dark);
       --err: var(--err-dark);
-      --scroll-track: #0d1320;
-      --scroll-thumb: #334155;
+      --scroll-track: #111317;
+      --scroll-thumb: #394152;
 
       @media (prefers-color-scheme: light) {
         --bg: var(--bg-light);
@@ -71,14 +71,15 @@
         --ok: light-dark(var(--ok-light), var(--ok-dark));
         --warn: light-dark(var(--warn-light), var(--warn-dark));
         --err: light-dark(var(--err-light), var(--err-dark));
-        --scroll-track: light-dark(#eaeef2, #0d1320);
-        --scroll-thumb: light-dark(#959da5, #334155);
+        --scroll-track: light-dark(#eaeef2, #111317);
+        --scroll-thumb: light-dark(#959da5, #394152);
       }
 
       --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
       --sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
       accent-color: var(--acc);
       scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+      scrollbar-width: thin;
     }
 
     * { box-sizing: border-box; }
@@ -95,6 +96,7 @@
       background: var(--bg);
       border-bottom: 1px solid var(--line);
     }
+    body.embedded .topbar-inner { max-width: none; }
     body.embedded .brand > span:first-child { display: none; }
     body.embedded .controls-bar { margin-left: 0; }
     body.embedded main { padding: 12px 0 28px; max-width: none; }
@@ -328,11 +330,13 @@
       gap: 16px;
       align-items: start;
     }
+    .grid-2 > *, .form-grid > * { min-width: 0; }
     .card {
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 14px 16px;
+      min-width: 0;
     }
     .card h2, .card h3 {
       margin: 0 0 10px;
@@ -350,7 +354,7 @@
 
     .form-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
       gap: 10px;
       margin-bottom: 12px;
     }
@@ -360,6 +364,15 @@
       gap: 4px;
       font-size: 12px;
       color: var(--dim);
+      min-width: 0;
+    }
+    label.field input:not([type="checkbox"]),
+    label.field select,
+    .form-grid input:not([type="checkbox"]),
+    .form-grid select {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
     }
     label.check {
       display: inline-flex;
@@ -375,6 +388,27 @@
       border: 1px solid var(--line);
       border-radius: 6px;
       padding: 6px 8px;
+    }
+    input[type="file"] {
+      font: 12px/1.3 var(--sans);
+      padding: 4px 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    input[type="file"]::file-selector-button {
+      font: 600 11.5px/1.2 var(--sans);
+      color: var(--fg);
+      background: #232833;
+      border: 1px solid #394152;
+      border-radius: 5px;
+      padding: 4px 9px;
+      margin-inline-end: 8px;
+      cursor: pointer;
+    }
+    input[type="file"]::file-selector-button:hover {
+      border-color: var(--acc);
+      background: #2b3140;
     }
     textarea { width: 100%; min-height: 96px; resize: vertical; }
     input[type="checkbox"] { padding: 0; width: 15px; height: 15px; }
@@ -398,12 +432,13 @@
       gap: 6px;
       text-decoration: none;
     }
-    button.btn:hover, .btn:hover { border-color: var(--acc); }
+    button.btn:hover, .btn:hover { background: #232833; border-color: #394152; }
     button.btn.primary {
       background: var(--acc);
       color: #06131c;
       border-color: var(--acc);
     }
+    button.btn.primary:hover { filter: brightness(1.07); background: var(--acc); border-color: var(--acc); }
     button.btn.warn {
       border-color: var(--warn);
       color: var(--warn);
@@ -425,6 +460,7 @@
       overflow: auto;
       max-height: 320px;
       white-space: pre;
+      scrollbar-width: thin;
     }
 
     /* Responsive tables */
@@ -435,6 +471,7 @@
       border: 1px solid var(--line);
       border-radius: 6px;
       container-type: inline-size;
+      scrollbar-width: thin;
     }
     table {
       width: 100%;
@@ -456,6 +493,7 @@
     }
     th { font-weight: 600; color: var(--dim); white-space: nowrap; }
     td.mono, th.mono { font-family: var(--mono); }
+    td.nowrap, th.nowrap { white-space: nowrap; }
     td.backups-file-cell {
       max-width: 190px;
       overflow-wrap: anywhere;
@@ -466,6 +504,7 @@
       flex-wrap: wrap;
       gap: 4px;
       align-items: center;
+      min-width: 165px;
     }
     tbody tr:hover { background: color-mix(in srgb, var(--acc) 7%, transparent); }
 
@@ -573,11 +612,12 @@
       border-radius: 10px;
       padding: 18px 20px;
       max-width: min(480px, 92vw);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
     }
     dialog::backdrop {
       overflow: hidden;
       overscroll-behavior: contain;
-      background: rgb(0 0 0 / 0.65);
+      background: rgb(6 9 14 / 0.72);
     }
     dialog h1 {
       margin: 0 0 8px;
@@ -589,6 +629,9 @@
       display: flex;
       justify-content: flex-end;
       gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
     }
   </style>
 </head>
@@ -773,8 +816,8 @@
               <label class="field">Size (0 = file len) <input id="df-size" value="0"></label>
               <label class="field">Saved Backup <select id="df-backup"></select></label>
             </div>
-            <div class="btn-row" style="margin-bottom:10px">
-              <label class="field" style="flex:1">Or upload .bin file
+            <div class="btn-row" style="margin-bottom:10px; align-items:flex-end;">
+              <label class="field" style="flex:1; min-width:210px;">Or upload .bin file
                 <input type="file" id="df-file" accept=".bin,application/octet-stream">
               </label>
               <button type="button" class="btn primary" id="df-run-btn">Run Diff</button>
@@ -802,8 +845,8 @@
               <label class="field">Addr (blank = manifest) <input id="rs-addr" placeholder="auto"></label>
               <label class="field">Saved Backup <select id="rs-backup"></select></label>
             </div>
-            <div class="btn-row" style="margin-bottom:10px">
-              <label class="field" style="flex:1">Or upload .bin file
+            <div class="btn-row" style="margin-bottom:10px; align-items:flex-end;">
+              <label class="field" style="flex:1; min-width:210px;">Or upload .bin file
                 <input type="file" id="rs-file" accept=".bin,application/octet-stream">
               </label>
               <label class="check"><input type="checkbox" id="rs-no-ack"> No ACK advance</label>
@@ -1074,7 +1117,7 @@
     </section>
   </main>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <dialog id="confirm-dialog" closedby="any" aria-labelledby="confirm-title">
     <h1 id="confirm-title">Confirm Experimental Hardware Flash / Write</h1>
     <p id="confirm-message">This experimental operation modifies flash/state on real HID hardware.</p>
     <form method="dialog">
@@ -1129,6 +1172,21 @@
           throw err;
         }
         return data;
+      }
+
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        const confirmDlg = $("confirm-dialog");
+        confirmDlg.addEventListener("click", (event) => {
+          if (event.target !== confirmDlg) return;
+          const rect = confirmDlg.getBoundingClientRect();
+          const inside = (
+            rect.top <= event.clientY &&
+            event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX &&
+            event.clientX <= rect.left + rect.width
+          );
+          if (!inside) confirmDlg.close();
+        });
       }
 
       function confirmHardwareWrite(message) {
@@ -1809,17 +1867,18 @@
             sel.appendChild(opt);
           }
           const tr = document.createElement("tr");
-          const mk = (lbl, txt, cls = "") => {
+          const mk = (lbl, txt, cls = "", title = "") => {
             const td = document.createElement("td");
             td.setAttribute("data-label", lbl);
             if (cls) td.className = cls;
+            if (title) td.title = title;
             td.textContent = txt;
             tr.appendChild(td);
           };
-          mk("File", b.name, "mono backups-file-cell");
-          mk("Addr", b.manifest ? `0x${Number(b.manifest.addr).toString(16).padStart(4, "0")}` : "-", "mono");
-          mk("Size", `${b.size} B`, "mono");
-          mk("SHA-256", b.manifest?.sha256 ? b.manifest.sha256.slice(0, 12) + "…" : "-", "mono");
+          mk("File", b.name, "mono backups-file-cell", b.name);
+          mk("Addr", b.manifest ? `0x${Number(b.manifest.addr).toString(16).padStart(4, "0")}` : "-", "mono nowrap");
+          mk("Size", `${b.size} B`, "mono nowrap");
+          mk("SHA-256", b.manifest?.sha256 ? b.manifest.sha256.slice(0, 12) + "…" : "-", "mono nowrap", b.manifest?.sha256 || "");
 
           const act = document.createElement("td");
           act.setAttribute("data-label", "Actions");

@@ -768,6 +768,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     accent-color: var(--accent);
     scrollbar-color: #394152 #16191f;
+    scrollbar-width: thin;
   }
   * { box-sizing: border-box; }
   body {
@@ -834,26 +835,58 @@ HTML_PAGE = r"""<!DOCTYPE html>
   button.dirty .dirty-dot { display: inline-block; }
 
   /* Native popover tools menu */
+  #btn-tools { anchor-name: --tools-btn; }
+  #btn-tools[aria-expanded="true"] { background: var(--elev); border-color: var(--accent); color: var(--text); }
+  #btn-tools .chev { display: inline-block; transition: transform 0.12s ease; }
+  #btn-tools[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  #profile-select { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  #live-pill { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu-popover {
-    margin: 0; padding: 6px; min-width: 220px;
+    padding: 6px; min-width: 236px; max-height: min(76vh, 520px); overflow-y: auto;
     background: var(--card); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    border: 1px solid var(--border-strong); border-radius: 8px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    scrollbar-width: thin;
+  }
+  @supports (position-area: block-end) {
+    #tools-menu {
+      position: fixed; inset: auto; margin: 6px 0 0 0;
+      position-anchor: --tools-btn;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+  @supports not (position-area: block-end) {
+    #tools-menu { position: fixed; inset: auto; margin: 0; }
   }
   .menu-popover:popover-open { display: grid; gap: 2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .menu-popover {
+      opacity: 0; transform: translateY(-4px);
+      transition-property: opacity, transform, display, overlay;
+      transition-duration: 0.12s;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+    .menu-popover:popover-open {
+      opacity: 1; transform: translateY(0);
+      transition-duration: 0.1s;
+      @starting-style { opacity: 0; transform: translateY(-4px); }
+    }
+  }
   .menu-heading {
     font: 700 10.5px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--muted); padding: 6px 8px 3px;
   }
-  .menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+  .menu-sep { border: 0; height: 1px; background: var(--border); margin: 4px 2px; }
   .menu-item {
     width: 100%; justify-content: flex-start; text-align: left;
     background: transparent; border: 0; border-radius: 6px; padding: 7px 10px;
     font-weight: 500;
   }
-  .menu-item:hover { background: rgba(56, 189, 248, 0.12); border-color: transparent; }
+  .menu-item:hover { background: rgba(77, 157, 224, 0.14); border-color: transparent; }
   .menu-item.danger-text { color: var(--bad); }
-  .menu-item.danger-text:hover { background: rgba(248, 113, 113, 0.14); }
+  .menu-item.danger-text:hover { background: rgba(224, 90, 90, 0.14); }
 
   .bar {
     background: var(--card); border: 1px solid var(--border); border-radius: 8px;
@@ -933,32 +966,32 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
   /* Shift / Arm banners */
   .shift-banner {
-    background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.5);
+    background: rgba(224, 165, 66, 0.12); border: 1px solid rgba(224, 165, 66, 0.45);
     color: var(--warn); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between;
   }
   .arm-banner {
-    background: rgba(56, 189, 248, 0.12); border: 1px solid var(--accent);
+    background: rgba(77, 157, 224, 0.12); border: 1px solid var(--accent);
     color: var(--text); border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
   }
   .unconfirmed-banner {
-    background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.38);
-    color: #fde68a; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    background: rgba(224, 165, 66, 0.10); border: 1px solid rgba(224, 165, 66, 0.36);
+    color: #f3d28a; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
   }
   .detect-banner {
-    background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.45);
-    color: #a7f3d0; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
+    background: rgba(63, 185, 122, 0.12); border: 1px solid rgba(63, 185, 122, 0.42);
+    color: #9ae6be; border-radius: 8px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 12px; font-weight: 600; display: none; align-items: center; justify-content: space-between; gap: 10px;
   }
   .conflict-panel {
-    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.38);
-    color: #fde68a; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px;
+    background: rgba(224, 165, 66, 0.08); border: 1px solid rgba(224, 165, 66, 0.36);
+    color: #f3d28a; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px;
     font-size: 12px; display: none; flex-direction: column; gap: 6px;
   }
   .conflict-list { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text); }
-  .watchers-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 280px; overflow-y: auto; }
+  .watchers-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 280px; overflow-y: auto; scrollbar-width: thin; }
   .watcher-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
   .watcher-row input, .watcher-row select { margin-bottom: 0 !important; padding: 6px 8px !important; }
 
@@ -1067,18 +1100,47 @@ HTML_PAGE = r"""<!DOCTYPE html>
   dialog:modal {
     overscroll-behavior: contain;
     background: var(--card); color: var(--text);
-    border: 1px solid var(--border-strong); border-radius: 8px; padding: 18px 20px;
-    width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    border: 1px solid var(--border-strong); border-radius: 10px; padding: 18px 20px;
+    width: min(var(--dlg-w, 440px), 92vw); max-width: 92vw;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    scrollbar-width: thin;
   }
-  dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(2, 6, 23, 0.7); }
+  dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(6, 9, 14, 0.72); }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog {
+      opacity: 0; transform: scale(0.97);
+      transition-property: opacity, transform, display, overlay;
+      transition-duration: 0.16s;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+    dialog[open] {
+      opacity: 1; transform: scale(1);
+      @starting-style { opacity: 0; transform: scale(0.97); }
+    }
+    dialog::backdrop {
+      background: rgba(6, 9, 14, 0);
+      transition-property: background-color, display, overlay;
+      transition-duration: 0.16s;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+    dialog[open]::backdrop {
+      background: rgba(6, 9, 14, 0.72);
+      @starting-style { background: rgba(6, 9, 14, 0); }
+    }
+  }
   dialog h1 { margin: 0 0 8px; font-size: 16px; }
   dialog p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
   dialog .dlg-input, dialog .dlg-select {
-    width: 100%; margin-bottom: 14px; padding: 8px 10px;
+    width: 100%; min-width: 0; margin-bottom: 14px; padding: 8px 10px;
     font: 13px/1.4 var(--mono); color: var(--text);
     background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
   }
-  dialog .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .dlg-actions {
+    display: flex; justify-content: flex-end; gap: 8px;
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+  }
 
   .toast {
     position: fixed; bottom: 18px; right: 18px; z-index: 60;
@@ -1135,8 +1197,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <div class="actions">
       <select id="profile-select" class="bar-sel" aria-label="Load profile"><option value="">Load Profile…</option></select>
-      <button id="btn-tools" type="button" popovertarget="tools-menu" aria-haspopup="menu">Tools ▾</button>
-      <div id="tools-menu" popover class="menu-popover" role="menu" aria-label="FlightDeck tools">
+      <button id="btn-tools" type="button" popovertarget="tools-menu" aria-haspopup="menu" aria-expanded="false">Tools <span class="chev" aria-hidden="true">▾</span></button>
+      <div id="tools-menu" popover="auto" class="menu-popover" role="menu" aria-label="FlightDeck tools">
         <div class="menu-heading">Profiles</div>
         <button id="btn-save-profile" type="button" class="menu-item" role="menuitem">Save Profile…</button>
         <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
@@ -1145,7 +1207,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-bundle-export" type="button" class="menu-item" role="menuitem">Export Bundle Pack…</button>
         <button id="btn-bundle-import" type="button" class="menu-item" role="menuitem">Import Bundle Pack…</button>
         <input id="bundle-import-file" type="file" accept=".json,application/json" style="display:none;" />
-        <div class="menu-sep"></div>
+        <hr class="menu-sep" aria-hidden="true" />
         <div class="menu-heading">Bridge &amp; Game</div>
         <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
         <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
@@ -1153,7 +1215,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
-        <div class="menu-sep"></div>
+        <hr class="menu-sep" aria-hidden="true" />
         <div class="menu-heading">Reset &amp; App</div>
         <button id="btn-clear" type="button" class="menu-item danger-text" role="menuitem">Clear All Bindings…</button>
         <button id="btn-reset" type="button" class="menu-item danger-text" role="menuitem">Reset Defaults…</button>
@@ -1363,7 +1425,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<dialog id="modal-dialog" aria-labelledby="modal-title">
+<dialog id="modal-dialog" closedby="any" aria-labelledby="modal-title">
   <h1 id="modal-title">Confirm</h1>
   <p id="modal-message"></p>
   <input id="modal-input" class="dlg-input" type="text" hidden />
@@ -1376,11 +1438,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </form>
 </dialog>
 
-<dialog id="watchers-dialog" aria-labelledby="watchers-title" style="max-width:540px;">
+<dialog id="watchers-dialog" closedby="any" aria-labelledby="watchers-title" style="--dlg-w: 560px;">
   <h1 id="watchers-title">Per-Game Auto Profile Switchers</h1>
   <p>Map a running process name substring to a saved profile. When <strong>Auto Profile Switch</strong> is enabled in Tuning, the bridge loads the matching profile when the game launches.</p>
   <div id="watchers-list" class="watchers-list"></div>
-  <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+  <div style="display:flex;gap:8px;align-items:center;">
     <input id="watcher-new-pat" class="dlg-input" type="text" placeholder="Process substring (e.g. DCS.exe)" style="margin-bottom:0;" />
     <button id="btn-watcher-add" type="button" class="small">Add</button>
   </div>
@@ -1390,7 +1452,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </dialog>
 
-<dialog id="tempo-macros-dialog" aria-labelledby="tempo-macros-title" style="max-width:640px;">
+<dialog id="tempo-macros-dialog" closedby="any" aria-labelledby="tempo-macros-title" style="--dlg-w: 680px;">
   <h1 id="tempo-macros-title">Software Tempo (Short / Long Press) &amp; Multi-Key Macros</h1>
   <p>Configure software-level <strong>Tempo</strong> triggers (short tap vs. hold beyond threshold) and sequential multi-action <strong>Macros</strong> executed by the FlightDeck bridge.</p>
   <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px;">
@@ -1399,18 +1461,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </label>
   <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Tempo Rules (Normal Layer)</div>
   <div id="tempo-rules-list" class="watchers-list" style="max-height:150px;"></div>
-  <div style="display:grid;grid-template-columns:80px 58px 1fr 1fr auto;gap:6px;align-items:center;margin-bottom:12px;">
-    <select id="tempo-new-side" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"><option value="stick">stick</option><option value="throttle">throttle</option><option value="aux">aux</option></select>
-    <input id="tempo-new-btn" class="dlg-input" type="number" min="1" max="128" placeholder="B#" style="margin-bottom:0;padding:5px 6px;" />
-    <select id="tempo-new-short" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"></select>
-    <select id="tempo-new-long" class="dlg-select" style="margin-bottom:0;padding:5px 6px;"></select>
+  <div style="display:grid;grid-template-columns:86px 64px minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin-bottom:12px;">
+    <select id="tempo-new-side" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"><option value="stick">stick</option><option value="throttle">throttle</option><option value="aux">aux</option></select>
+    <input id="tempo-new-btn" class="dlg-input" type="number" min="1" max="128" placeholder="B#" style="margin-bottom:0;padding:5px 6px;min-width:0;" />
+    <select id="tempo-new-short" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"></select>
+    <select id="tempo-new-long" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"></select>
     <button id="btn-tempo-add" type="button" class="small">Add</button>
   </div>
   <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Multi-Key Macros (bindable via "⚡ Macro: name")</div>
   <div id="macros-list" class="watchers-list" style="max-height:140px;"></div>
-  <div style="display:grid;grid-template-columns:130px 1fr auto;gap:6px;align-items:center;margin-bottom:14px;">
-    <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;" />
-    <input id="macro-new-steps" class="dlg-input" type="text" placeholder="X, B, FLARES (comma-separated)" style="margin-bottom:0;padding:5px 8px;" />
+  <div style="display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:6px;align-items:center;">
+    <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
+    <input id="macro-new-steps" class="dlg-input" type="text" placeholder="X, B, FLARES (comma-separated)" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
     <button id="btn-macro-add" type="button" class="small">Add</button>
   </div>
   <div class="dlg-actions">
@@ -1419,33 +1481,33 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </dialog>
 
-<dialog id="kneeboard-dialog" aria-labelledby="kneeboard-title" style="max-width:780px;max-height:85vh;overflow-y:auto;">
+<dialog id="kneeboard-dialog" closedby="any" aria-labelledby="kneeboard-title" style="--dlg-w: 820px; max-height: 85vh; overflow-y: auto;">
   <h1 id="kneeboard-title">Printable Kneeboard Reference Sheet</h1>
   <div id="kneeboard-body" class="kb-sheet"></div>
-  <div class="dlg-actions" style="margin-top:14px;">
+  <div class="dlg-actions">
     <button id="btn-kneeboard-download" type="button">Download HTML</button>
     <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
     <button id="kneeboard-close" type="button">Close</button>
   </div>
 </dialog>
 
-<dialog id="curve-editor-dialog" aria-labelledby="curve-editor-title" style="max-width:560px;">
+<dialog id="curve-editor-dialog" closedby="any" aria-labelledby="curve-editor-title" style="--dlg-w: 580px;">
   <h1 id="curve-editor-title">Multi-Point Custom Curve Editor</h1>
   <p id="curve-editor-axis-lbl">Drag points to shape the axis response curve (X = physical input, Y = virtual output).</p>
   <svg id="curve-editor-svg" width="460" height="240" viewBox="0 0 460 240"
        style="width:100%;height:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;touch-action:none;display:block;margin-bottom:10px;">
-    <line x1="20" y1="220" x2="440" y2="220" stroke="#334155" stroke-width="1"/>
-    <line x1="20" y1="20" x2="20" y2="220" stroke="#334155" stroke-width="1"/>
-    <line x1="125" y1="20" x2="125" y2="220" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="230" y1="20" x2="230" y2="220" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="335" y1="20" x2="335" y2="220" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="440" y1="20" x2="440" y2="220" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="20" y1="170" x2="440" y2="170" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="20" y1="120" x2="440" y2="120" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="20" y1="70" x2="440" y2="70" stroke="#1f2b3e" stroke-width="1"/>
-    <line x1="20" y1="20" x2="440" y2="20" stroke="#1f2b3e" stroke-width="1"/>
+    <line x1="20" y1="220" x2="440" y2="220" stroke="#394152" stroke-width="1"/>
+    <line x1="20" y1="20" x2="20" y2="220" stroke="#394152" stroke-width="1"/>
+    <line x1="125" y1="20" x2="125" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="230" y1="20" x2="230" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="335" y1="20" x2="335" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="440" y1="20" x2="440" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="170" x2="440" y2="170" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="120" x2="440" y2="120" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="70" x2="440" y2="70" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="20" x2="440" y2="20" stroke="#232833" stroke-width="1"/>
     <line x1="20" y1="220" x2="440" y2="20" stroke="#475569" stroke-width="1" stroke-dasharray="4 4"/>
-    <path id="curve-editor-path" d="" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+    <path id="curve-editor-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.5" stroke-linecap="round"/>
     <g id="curve-editor-handles"></g>
   </svg>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
@@ -1455,17 +1517,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="btn-cp-aggr" type="button" class="small">Aggressive</button>
     <button id="btn-cp-clear" type="button" class="small danger-text">Clear Custom Points</button>
   </div>
-  <div id="curve-editor-readout" style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:12px;"></div>
+  <div id="curve-editor-readout" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></div>
   <div class="dlg-actions">
     <button id="curve-editor-cancel" type="button">Cancel</button>
     <button id="curve-editor-apply" type="button" class="primary">Apply Curve</button>
   </div>
 </dialog>
 
-<dialog id="bundle-import-dialog" aria-labelledby="bundle-import-title" style="max-width:480px;">
+<dialog id="bundle-import-dialog" closedby="any" aria-labelledby="bundle-import-title" style="--dlg-w: 480px;">
   <h1 id="bundle-import-title">Import FlightDeck Bundle Pack</h1>
   <p id="bundle-import-summary">Review bundle contents before importing.</p>
-  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;font-size:13px;">
+  <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
     <label style="display:flex;align-items:center;gap:8px;">
       <input type="checkbox" id="bundle-opt-active" checked /> Apply bundle active configuration
     </label>
@@ -3522,9 +3584,95 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+const toolsBtn = document.getElementById("btn-tools");
+const toolsPop = document.getElementById("tools-menu");
+const supportsAnchorPos = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("position-area", "block-end");
+
+function positionToolsPopover() {
+  if (!toolsBtn || !toolsPop || supportsAnchorPos) return;
+  if (!toolsPop.matches(":popover-open")) return;
+  const rect = toolsBtn.getBoundingClientRect();
+  const menuRect = toolsPop.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const gap = 6;
+  let left = rect.right - menuRect.width;
+  left = Math.max(8, Math.min(left, vw - menuRect.width - 8));
+  let top = rect.bottom + gap;
+  if (top + menuRect.height > vh - 8 && rect.top - gap - menuRect.height >= 8) {
+    top = rect.top - gap - menuRect.height;
+  } else {
+    top = Math.max(8, Math.min(top, vh - menuRect.height - 8));
+  }
+  toolsPop.style.left = `${Math.round(left)}px`;
+  toolsPop.style.top = `${Math.round(top)}px`;
+}
+
 function closeToolsPopover() {
-  const pop = document.getElementById("tools-menu");
-  if (pop && pop.matches(":popover-open")) pop.hidePopover();
+  if (toolsPop && toolsPop.matches(":popover-open")) toolsPop.hidePopover();
+}
+
+function getToolsMenuItems() {
+  if (!toolsPop) return [];
+  return [...toolsPop.querySelectorAll(".menu-item")].filter(el => !el.disabled && el.offsetParent !== null);
+}
+
+if (toolsBtn && toolsPop) {
+  toolsPop.addEventListener("toggle", (e) => {
+    const isOpen = e.newState === "open";
+    toolsBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (isOpen) {
+      positionToolsPopover();
+      if (!supportsAnchorPos) {
+        window.addEventListener("resize", positionToolsPopover, { passive: true });
+        window.addEventListener("scroll", positionToolsPopover, { passive: true });
+      }
+    } else if (!supportsAnchorPos) {
+      window.removeEventListener("resize", positionToolsPopover);
+      window.removeEventListener("scroll", positionToolsPopover);
+    }
+  });
+  toolsBtn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!toolsPop.matches(":popover-open")) toolsPop.showPopover();
+      const items = getToolsMenuItems();
+      if (items.length) items[0].focus({ preventScroll: true });
+    }
+  });
+  toolsPop.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      closeToolsPopover();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = getToolsMenuItems();
+    if (!items.length) return;
+    e.preventDefault();
+    const idx = items.indexOf(document.activeElement);
+    let next = 0;
+    if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "ArrowDown") next = idx < 0 ? 0 : (idx + 1) % items.length;
+    else if (e.key === "ArrowUp") next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+    items[next].focus({ preventScroll: true });
+  });
+}
+
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  document.querySelectorAll("dialog").forEach((dlg) => {
+    dlg.addEventListener("click", (event) => {
+      if (event.target !== dlg) return;
+      const rect = dlg.getBoundingClientRect();
+      const inside = (
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width
+      );
+      if (!inside) dlg.close();
+    });
+  });
 }
 
 async function saveCurrentConfig() {
