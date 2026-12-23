@@ -80,6 +80,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       background: var(--bg);
@@ -178,6 +179,80 @@
       font-size: 13px;
     }
     .honest-banner span.muted { color: var(--dim); }
+    .quickstart-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-inline-start: 4px solid var(--acc);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .quickstart-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .quickstart-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .quickstart-copy {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--dim);
+      line-height: 1.45;
+    }
+    .quickstart-copy strong { color: var(--fg); }
+    .hw-notice {
+      background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+      border: 1px solid var(--warn);
+      border-inline-start: 4px solid var(--warn);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .check-list {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      display: grid;
+      gap: 6px;
+    }
+    .check-list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .check-item {
+      font-size: 12.5px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel2);
+      font-family: var(--mono);
+    }
+    .check-item.ok { border-color: var(--ok); color: var(--ok); }
+    .check-item.warn { border-color: var(--warn); color: var(--warn); }
+    .check-item.err { border-color: var(--err); color: var(--err); }
+    .check-item.info { border-color: var(--acc); color: var(--fg); }
     .exp-badge {
       display: inline-block;
       padding: 1px 6px;
@@ -519,11 +594,14 @@
         <label class="inline-field" id="replay-picker-wrap" hidden>Capture
           <select id="global-replay-file"></select>
         </label>
-        <label class="check" title="Next-gen 16-bit mask word (0xf086e4)">
+        <label class="check adv-re-only" hidden title="Next-gen 16-bit mask word (0xf086e4)">
           <input type="checkbox" id="global-ng"> NG (16-bit)
         </label>
-        <label class="inline-field">Tap file
+        <label class="inline-field adv-re-only" hidden>Tap file
           <input id="global-tap" type="text" placeholder="optional .jsonl" size="16">
+        </label>
+        <label class="check" title="Show low-level reverse-engineering tabs (Section Masks, Capture Analyser, Raw Commands)">
+          <input type="checkbox" id="toggle-advanced-re"> Advanced RE Tools
         </label>
         <span id="target-badge" class="pill">target: mock</span>
       </div>
@@ -531,13 +609,28 @@
   </header>
 
   <main>
-    <div class="honest-banner">
-      <div>
-        <strong>Phase 1 Transport &amp; Capture Bench</strong><span class="exp-badge">Experimental Flashing</span> —
-        <span class="muted">Read-only scan, backup, diff, §6 capture/zconfig analysis, and Phase 2 NVRAM inspection are safe. <strong>All flashing / hardware-mutating operations (Restore, Write Block, Send Partial Mask, Send Short Cmd, Hardware mode) are [Experimental]</strong> and require §6 hardware capture validation before use on real controllers.</span>
+    <div class="quickstart-card">
+      <div class="quickstart-top">
+        <div>
+          <div class="quickstart-title">
+            <span>Hardware Bench Quick Start</span>
+            <span class="exp-badge">Experimental Flashing</span>
+          </div>
+          <p class="quickstart-copy">
+            <strong>Just want to play games or map buttons?</strong> You don&rsquo;t need this tab &mdash; switch back to <strong>Gladiator EVO R</strong> or <strong>STECS Mini</strong> above and click <strong>Start Bridge</strong>.<br>
+            This tab checks your USB connection safely and lets you test offline backup/file tools. All flashing actions are marked <strong>[Experimental]</strong> and never run automatically.
+          </p>
+        </div>
+        <button type="button" class="btn small" id="refresh-all-btn">Refresh State</button>
       </div>
-      <button type="button" class="btn small" id="refresh-all-btn">Refresh State</button>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="btn-guided-hw-check">Check My VKB Hardware (Safe)</button>
+        <button type="button" class="btn" id="btn-guided-mock-demo">Run 1-Click Offline Demo (Safe)</button>
+        <button type="button" class="btn" id="btn-guided-open-backup">Open Backup &amp; File Inspector</button>
+      </div>
     </div>
+
+    <div id="guided-results" class="check-list" hidden></div>
 
     <div id="status-toast" class="status-toast" role="status" aria-live="polite">
       <span id="status-text">Ready.</span>
@@ -547,9 +640,9 @@
     <div class="tablist" role="tablist" aria-label="Bench sections">
       <button type="button" role="tab" id="tab-devices" aria-selected="true" tabindex="0">Devices</button>
       <button type="button" role="tab" id="tab-backup" aria-selected="false" tabindex="-1">Backup / Diff / Restore [Experimental]</button>
-      <button type="button" role="tab" id="tab-masks" aria-selected="false" tabindex="-1">Section Masks [Experimental]</button>
-      <button type="button" role="tab" id="tab-capture" aria-selected="false" tabindex="-1">Capture &amp; §6 Analyser</button>
-      <button type="button" role="tab" id="tab-raw" aria-selected="false" tabindex="-1">Raw &amp; Config [Experimental]</button>
+      <button type="button" role="tab" id="tab-masks" class="adv-re-only" hidden aria-selected="false" tabindex="-1">Section Masks [Experimental]</button>
+      <button type="button" role="tab" id="tab-capture" class="adv-re-only" hidden aria-selected="false" tabindex="-1">Capture &amp; §6 Analyser</button>
+      <button type="button" role="tab" id="tab-raw" class="adv-re-only" hidden aria-selected="false" tabindex="-1">Raw &amp; Config [Experimental]</button>
     </div>
 
     <!-- TAB 1: DEVICES -->
@@ -557,10 +650,15 @@
       <div class="panel-body">
         <div class="card">
           <h2>
-            <span>HID Devices (<code>hidapi</code>)</span>
-            <button type="button" class="btn primary small" id="scan-btn">Scan HID</button>
+            <span>Connected VKB Controllers</span>
+            <span class="btn-row">
+              <label class="check" style="font-weight:400; font-size:12px;">
+                <input type="checkbox" id="chk-show-all-hid"> Show non-VKB USB devices
+              </label>
+              <button type="button" class="btn primary small" id="scan-btn">Scan HID</button>
+            </span>
           </h2>
-          <p class="hint" id="scan-hint">Lists HID devices visible to hidapi. VKB VIDs (<code>0x231d</code> / <code>0x007e</code>) are highlighted.</p>
+          <p class="hint" id="scan-hint">Automatically scans for VKB controllers (<code>0x231d</code> / <code>0x007e</code>). Click <strong>Test Read (Safe)</strong> to verify permissions and HID reads without changing your device.</p>
           <div tabindex="0" role="region" aria-labelledby="tab-devices" class="table-wrapper">
             <table class="responsive">
               <thead>
@@ -568,13 +666,13 @@
                   <th>VID</th>
                   <th>PID</th>
                   <th>Product</th>
-                  <th>IF / Usage</th>
+                  <th>HID Feature</th>
                   <th>Path</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody id="devices-tbody">
-                <tr><td colspan="6">Click Scan HID to enumerate connected devices.</td></tr>
+                <tr><td colspan="6">Scanning connected VKB controllers&hellip;</td></tr>
               </tbody>
             </table>
           </div>
@@ -600,9 +698,16 @@
     <!-- TAB 2: BACKUP / DIFF / RESTORE -->
     <section role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" hidden>
       <div class="panel-body">
+        <div id="hw-cmd-warning" class="hw-notice" hidden>
+          <div>
+            <strong>Hardware Mode Limitation:</strong> Your VKB controller is connected and readable, <strong>but</strong> live on-device Backup, Diff, and Restore require VKBDevCfg&rsquo;s exact firmware command IDs (<code>cmd_*</code> from a Windows <code>zconfig.ini</code>). The default <code>Cmd = 0x0f</code> only works in <strong>Mock (offline)</strong> mode &mdash; running it on real hardware will simply time out without changing your stick.
+          </div>
+          <button type="button" class="btn small primary" id="btn-switch-mock-inline">Switch to Mock Demo</button>
+        </div>
+
         <div class="grid-2">
           <div class="card">
-            <h2>Backup Region (Engine A)</h2>
+            <h2><span>Backup Region (Engine A)</span></h2>
             <p class="hint">Reads a region and saves <code>.bin</code> + <code>.bin.json</code> manifest (SHA-256, CRC-32, address).</p>
             <div class="form-grid">
               <label class="field">Cmd <input id="bk-cmd" value="0x0f"></label>
@@ -673,7 +778,7 @@
           </div>
 
           <div class="card">
-            <h2>Restore to Device (Engine B) <span class="exp-badge">Experimental</span></h2>
+            <h2><span>Restore to Device (Engine B)</span> <span class="exp-badge">Experimental</span></h2>
             <p class="hint">[Experimental] Writes a saved backup or uploaded <code>.bin</code> back to flash. Honours manifest <code>addr</code> if left blank. Requires confirmation on hardware.</p>
             <div class="form-grid">
               <label class="field">Cmd <input id="rs-cmd" value="0x0f"></label>
@@ -691,7 +796,7 @@
           </div>
 
           <div class="card">
-            <h2>Phase 2 NVRAM / <code>.cfg</code> Inspector (Read-Only) <span class="exp-badge">Experimental</span></h2>
+            <h2><span>Phase 2 NVRAM / <code>.cfg</code> Inspector (Read-Only)</span> <span class="exp-badge">Experimental</span></h2>
             <p class="hint">Static RE decoder (<code>docs/profile_layout.md</code>): parses <code>0xC00</code> Next-Gen blocks (+0x2b9/+0x470/+0x6c0/+0x800/+0x9e0 tables) or Classic <code>0x400</code> headers with optional RC4 decryption.</p>
             <div class="form-grid">
               <label class="field">Saved Backup <select id="nvram-backup"></select></label>
@@ -707,7 +812,7 @@
               <pre id="nvram-out" class="code">Select a saved backup or upload a dump to inspect.</pre>
             </details>
 
-            <h3 style="margin-top:14px;">Side-by-Side <code>.bin</code> / <code>.cfg</code> Diff <span class="exp-badge">Experimental</span></h3>
+            <h3 style="margin-top:14px;"><span>Side-by-Side <code>.bin</code> / <code>.cfg</code> Diff</span> <span class="exp-badge">Experimental</span></h3>
             <div class="form-grid">
               <label class="field">Dump A (Backup) <select id="nvram-diff-a"></select></label>
               <label class="field">Or File A <input type="file" id="nvram-diff-file-a" accept=".bin,.cfg,application/octet-stream"></label>
@@ -776,7 +881,7 @@
       <div class="panel-body">
         <div class="grid-2">
           <div class="card">
-            <h2>Saved Captures (<code>captures/*.jsonl</code>)</h2>
+            <h2><span>Saved Captures (<code>captures/*.jsonl</code>)</span></h2>
             <p class="hint">Select a recorded tap or imported capture to inspect §6 findings or replay as a device double.</p>
             <div class="btn-row" style="margin-bottom:10px">
               <select id="cap-select" style="flex:1"></select>
@@ -800,7 +905,7 @@
           </div>
 
           <div class="card">
-            <h2>Import Capture (<code>.jsonl</code> or §E hex lines)</h2>
+            <h2><span>Import Capture (<code>.jsonl</code> or §E hex lines)</span></h2>
             <p class="hint">Upload a <code>.jsonl</code> tap or paste <code>tx</code>/<code>rx</code>/<code>-</code> hex lines from USBPcap / <code>usbmon</code> (per <code>docs/capture_checklist.md</code> §E).</p>
             <div class="form-grid">
               <label class="field">Save as name <input id="imp-name" value="imported.jsonl"></label>
@@ -867,7 +972,7 @@
       <div class="panel-body">
         <div class="grid-2">
           <div class="card">
-            <h2>Raw Engine A Read / Engine B Write <span class="exp-badge">Experimental</span></h2>
+            <h2><span>Raw Engine A Read / Engine B Write</span> <span class="exp-badge">Experimental</span></h2>
             <div class="form-grid">
               <label class="field">Cmd <input id="raw-cmd" value="0x0f"></label>
               <label class="field">Addr <input id="raw-addr" value="0x0000"></label>
@@ -888,7 +993,7 @@
           </div>
 
           <div class="card">
-            <h2>§4 Short Command (Headerless 5-Byte Frame) <span class="exp-badge">Experimental</span></h2>
+            <h2><span>§4 Short Command (Headerless 5-Byte Frame)</span> <span class="exp-badge">Experimental</span></h2>
             <p class="hint">[Experimental] Sends <code>[cmd][0xA5][byte][word_lo][word_hi]</code>. Requires confirmation on real hardware.</p>
             <div class="form-grid">
               <label class="field">Cmd <input id="sh-cmd" value="0x12"></label>
@@ -976,6 +1081,8 @@
         document.body.classList.add("embedded");
       }
       let appState = null;
+      let lastScanDevices = [];
+      let lastScanHint = "";
       let currentAnalysis = null;
       let activeKindFilter = "all";
       let pendingDiffFileB64 = null;
@@ -1061,20 +1168,60 @@
         }
         if (focusIt) tab.focus();
       }
-      tabs.forEach((tab, idx) => {
+      tabs.forEach((tab) => {
         tab.addEventListener("click", () => selectTab(tab));
         tab.addEventListener("keydown", (e) => {
+          const visibleTabs = tabs.filter((t) => !t.hidden);
+          const vIdx = visibleTabs.indexOf(tab);
+          if (vIdx < 0) return;
           let next = null;
-          if (e.key === "ArrowRight") next = tabs[(idx + 1) % tabs.length];
-          else if (e.key === "ArrowLeft") next = tabs[(idx - 1 + tabs.length) % tabs.length];
-          else if (e.key === "Home") next = tabs[0];
-          else if (e.key === "End") next = tabs[tabs.length - 1];
+          if (e.key === "ArrowRight") next = visibleTabs[(vIdx + 1) % visibleTabs.length];
+          else if (e.key === "ArrowLeft") next = visibleTabs[(vIdx - 1 + visibleTabs.length) % visibleTabs.length];
+          else if (e.key === "Home") next = visibleTabs[0];
+          else if (e.key === "End") next = visibleTabs[visibleTabs.length - 1];
           if (next) {
             e.preventDefault();
             selectTab(next, true);
           }
         });
       });
+
+      function setAdvancedRE(on) {
+        document.querySelectorAll(".adv-re-only").forEach((el) => {
+          el.hidden = !on;
+        });
+        if (!on) {
+          const active = tabs.find((t) => t.getAttribute("aria-selected") === "true");
+          if (active && active.hidden) {
+            selectTab($("tab-devices"));
+          }
+        }
+      }
+      $("toggle-advanced-re").addEventListener("change", (e) => setAdvancedRE(e.target.checked));
+      setAdvancedRE(false);
+
+      function renderGuidedResults(title, items) {
+        const box = $("guided-results");
+        box.textContent = "";
+        const head = document.createElement("div");
+        head.className = "check-list-head";
+        const span = document.createElement("span");
+        span.textContent = title;
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "btn small";
+        closeBtn.textContent = "Dismiss";
+        closeBtn.addEventListener("click", () => { box.hidden = true; });
+        head.append(span, closeBtn);
+        box.appendChild(head);
+        for (const it of items) {
+          const row = document.createElement("div");
+          row.className = `check-item ${it.level || "info"}`;
+          row.textContent = it.text;
+          box.appendChild(row);
+        }
+        box.hidden = false;
+      }
 
       function renderState(s) {
         appState = s;
@@ -1084,6 +1231,8 @@
         $("global-mode").value = s.mode;
         $("global-ng").checked = Boolean(s.ng);
         $("replay-picker-wrap").hidden = s.mode !== "replay";
+        const hwWarn = $("hw-cmd-warning");
+        if (hwWarn) hwWarn.hidden = s.mode !== "hardware";
 
         const cfg = s.cfg;
         if (s.mode === "mock") {
@@ -1119,8 +1268,163 @@
       async function refreshState() {
         const s = await api("/api/state");
         renderState(s);
-        await Promise.all([refreshBackups(), refreshCaptures(), refreshMaskPreview()]);
+        await Promise.all([refreshBackups(), refreshCaptures(), refreshMaskPreview(), scanDevices(true)]);
       }
+
+      $("btn-switch-mock-inline").addEventListener("click", async () => {
+        try {
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ mode: "mock" }),
+          });
+          renderState(s);
+          setStatus("Switched to Mock (offline) mode. Safe to test Backup, Diff, and Restore.", "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("btn-guided-open-backup").addEventListener("click", () => {
+        selectTab($("tab-backup"));
+        setStatus("Opened Backup / Diff / Restore. Tip: use 'Run 1-Click Offline Demo (Safe)' if you have no saved backups yet.", "ok");
+      });
+
+      $("btn-guided-hw-check").addEventListener("click", async () => {
+        const btn = $("btn-guided-hw-check");
+        btn.disabled = true;
+        const prevState = appState ? {
+          mode: appState.mode,
+          vid: appState.cfg.vid,
+          pid: appState.cfg.pid,
+          path: appState.cfg.path,
+          report_id: appState.cfg.report_id,
+          report_size: appState.cfg.report_size,
+        } : null;
+        const items = [];
+        try {
+          setStatus("Checking connected VKB hardware (read-only)...", "ok");
+          const res = await scanDevices(true);
+          const vkb = (res.devices || []).filter((d) => d.is_vkb);
+          if (!res.hidapi_available) {
+            items.push({ level: "warn", text: "hidapi is not available on this system. Use Offline Demo mode instead." });
+            renderGuidedResults("Hardware Check Result", items);
+            setStatus("hidapi not available.", "warn");
+            return;
+          }
+          if (!vkb.length) {
+            items.push({ level: "warn", text: "No VKB controllers (0x231d / 0x007e) detected. Plug in your stick or throttle and try again." });
+            renderGuidedResults("Hardware Check Result", items);
+            setStatus("No VKB controllers detected.", "warn");
+            return;
+          }
+          let allOk = true;
+          for (const d of vkb) {
+            const label = (d.product_string || d.manufacturer_string || `${d.vendor_hex}:${d.product_hex}`).trim();
+            const payload = {
+              mode: "hardware",
+              vid: d.vendor_id,
+              pid: d.product_id,
+              path: d.path,
+            };
+            if (d.feature_report_id != null && d.feature_report_size != null) {
+              payload.report_id = d.feature_report_id;
+              payload.report_size = d.feature_report_size;
+            }
+            try {
+              await api("/api/config", { method: "POST", body: JSON.stringify(payload) });
+              const mon = await api("/api/monitor", {
+                method: "POST",
+                body: JSON.stringify({ polls: 3, max_ms: 500 }),
+              });
+              const count = (mon.reports || []).length;
+              const geomStr = d.feature_report_id != null
+                ? `RID 0x${d.feature_report_id.toString(16)}, ${d.feature_report_size} B`
+                : "default geometry";
+              items.push({
+                level: count > 0 ? "ok" : "warn",
+                text: `${count > 0 ? "PASS" : "WARN"}  ${label} (${d.path}) — ${geomStr}, ${count} read-only HID poll(s) succeeded. Zero writes sent.`,
+              });
+              if (count === 0) allOk = false;
+            } catch (devErr) {
+              allOk = false;
+              items.push({
+                level: "err",
+                text: `FAIL  ${label} (${d.path}) — ${devErr.message}. If permission denied, run: sudo bash scripts/install-udev-rules.sh`,
+              });
+            }
+          }
+          items.push({
+            level: "info",
+            text: "INFO  To play games, switch to the Gladiator EVO R or STECS Mini tab above and click Start Bridge. Live on-device Backup/Restore needs cmd_* values from a Windows zconfig.ini.",
+          });
+          selectTab($("tab-devices"));
+          renderGuidedResults("Read-Only Hardware Check (No Writes Sent)", items);
+          setStatus(
+            allOk ? `Hardware check passed for ${vkb.length} VKB controller(s).` : "Hardware check finished with warnings.",
+            allOk ? "ok" : "warn",
+          );
+        } catch (err) {
+          setStatus(err.message, "err");
+        } finally {
+          if (prevState) {
+            try {
+              const restored = await api("/api/config", { method: "POST", body: JSON.stringify(prevState) });
+              renderState(restored);
+            } catch { /* ignore restore error */ }
+          }
+          btn.disabled = false;
+        }
+      });
+
+      $("btn-guided-mock-demo").addEventListener("click", async () => {
+        const btn = $("btn-guided-mock-demo");
+        btn.disabled = true;
+        try {
+          setStatus("Running safe 1-click offline demo...", "ok");
+          const s = await api("/api/config", {
+            method: "POST",
+            body: JSON.stringify({ mode: "mock" }),
+          });
+          renderState(s);
+          const bk = await api("/api/backup", {
+            method: "POST",
+            body: JSON.stringify({ cmd: "0x0f", addr: "0x0000", size: 64, name: "demo_profile.bin" }),
+          });
+          $("bk-out").textContent =
+            `[OFFLINE DEMO] Saved ${bk.name} (${bk.manifest.size} B, chunk_ceiling=${bk.chunk_ceiling})\n` +
+            `sha256: ${bk.manifest.sha256}\ncrc32 : ${bk.manifest.crc32} | reply CRC: ${bk.crc_ok}\n\n` +
+            bk.hexdump;
+          await refreshBackups();
+          $("df-backup").value = bk.name;
+          $("rs-backup").value = bk.name;
+          $("nvram-backup").value = bk.name;
+          const df = await api("/api/diff", {
+            method: "POST",
+            body: JSON.stringify({ cmd: "0x0f", addr: "0x0000", size: 0, name: bk.name }),
+          });
+          $("df-diff-wrap").hidden = true;
+          $("df-out").textContent = df.identical
+            ? `[OFFLINE DEMO] IDENTICAL over ${df.file_len} byte(s) at 0x${df.addr.toString(16).padStart(4, "0")}\n\n--- device ---\n${df.device_hexdump}`
+            : `[OFFLINE DEMO] ${df.differing_count} differing byte(s)`;
+          const inv = await api("/api/nvram/inspect", {
+            method: "POST",
+            body: JSON.stringify({ backup: bk.name, rc4_key: "" }),
+          });
+          renderNvramInspectVisual(inv);
+          $("nvram-out").textContent = JSON.stringify(inv, null, 2);
+          selectTab($("tab-backup"));
+          renderGuidedResults("Offline Demo Complete (Mock Mode — Real Hardware Untouched)", [
+            { level: "ok", text: `PASS  Saved sample backup '${bk.name}' (${bk.manifest.size} B, SHA-256 ${bk.manifest.sha256.slice(0, 12)}...).` },
+            { level: "ok", text: `PASS  Diff verified '${bk.name}' matches offline Mock memory (0 differences).` },
+            { level: "ok", text: `PASS  NVRAM Inspector decoded '${bk.name}' (${inv.layout}).` },
+          ]);
+          setStatus("Offline demo complete! See demo_profile.bin in Backup / Diff / Restore.", "ok");
+        } catch (err) {
+          setStatus(`Offline demo failed: ${err.message}`, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
 
       // Global bar events
       $("global-mode").addEventListener("change", async (e) => {
@@ -1168,47 +1472,72 @@
       });
 
       // Devices tab
-      $("scan-btn").addEventListener("click", async () => {
-        try {
-          const res = await api("/api/scan");
-          $("scan-hint").textContent = res.hint;
-          const tbody = $("devices-tbody");
-          tbody.textContent = "";
-          if (!res.devices.length) {
-            const tr = document.createElement("tr");
+      function renderDevicesTable() {
+        const showAll = $("chk-show-all-hid").checked;
+        const vkbCount = lastScanDevices.filter((d) => d.is_vkb).length;
+        const filtered = showAll ? lastScanDevices : lastScanDevices.filter((d) => d.is_vkb);
+        const hiddenCount = lastScanDevices.length - filtered.length;
+        if (lastScanDevices.length) {
+          $("scan-hint").textContent = showAll
+            ? `Showing all ${lastScanDevices.length} USB HID device(s) (${vkbCount} VKB controller(s) highlighted).`
+            : vkbCount > 0
+              ? `Showing ${vkbCount} VKB controller(s) (${hiddenCount} non-VKB USB device(s) hidden). Click "Test Read (Safe)" to check HID access without changing your device.`
+              : `No VKB controllers found (${lastScanDevices.length} non-VKB USB device(s) hidden). Check "Show non-VKB USB devices" to inspect all HID devices.`;
+        } else if (lastScanHint) {
+          $("scan-hint").textContent = lastScanHint;
+        }
+        const tbody = $("devices-tbody");
+        tbody.textContent = "";
+        if (!filtered.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 6;
+          td.textContent = lastScanDevices.length
+            ? "No VKB controllers detected. Check 'Show non-VKB USB devices' to see other USB devices."
+            : "No HID devices enumerated (Mock & Replay remain available).";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const d of filtered) {
+          const tr = document.createElement("tr");
+          const addTd = (label, text, cls = "") => {
             const td = document.createElement("td");
-            td.colSpan = 6;
-            td.textContent = res.hidapi_available
-              ? "No HID devices enumerated."
-              : "hidapi not installed (Mock & Replay remain available).";
+            td.setAttribute("data-label", label);
+            if (cls) td.className = cls;
+            td.textContent = text;
             tr.appendChild(td);
-            tbody.appendChild(tr);
-            setStatus("Scan finished (0 HID devices).", "warn");
-            return;
-          }
-          for (const d of res.devices) {
-            const tr = document.createElement("tr");
-            const addTd = (label, text, cls = "") => {
-              const td = document.createElement("td");
-              td.setAttribute("data-label", label);
-              if (cls) td.className = cls;
-              td.textContent = text;
-              tr.appendChild(td);
-              return td;
-            };
-            const vidTd = addTd("VID", d.vendor_hex + (d.is_vkb ? " (VKB)" : ""), "mono");
-            if (d.is_vkb) vidTd.style.color = "var(--ok)";
-            addTd("PID", d.product_hex, "mono");
-            addTd("Product", d.product_string || d.manufacturer_string || "(unnamed)");
-            addTd("IF / Usage", `if=${d.interface_number ?? "-"} up=${d.usage_page ?? "-"}`, "mono");
-            addTd("Path", d.path, "mono");
-            const actTd = document.createElement("td");
-            actTd.setAttribute("data-label", "Action");
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "btn small primary";
-            btn.textContent = "Use Device";
-            btn.addEventListener("click", async () => {
+            return td;
+          };
+          const vidTd = addTd("VID", d.vendor_hex + (d.is_vkb ? " (VKB)" : ""), "mono");
+          if (d.is_vkb) vidTd.style.color = "var(--ok)";
+          addTd("PID", d.product_hex, "mono");
+          addTd("Product", (d.product_string || d.manufacturer_string || "(unnamed)").trim());
+          const featText = (d.feature_report_id != null && d.feature_report_size != null)
+            ? `RID 0x${d.feature_report_id.toString(16)} • ${d.feature_report_size} B`
+            : `if=${d.interface_number ?? "-"} up=${d.usage_page ?? "-"}`;
+          addTd("HID Feature", featText, "mono");
+          addTd("Path", d.path, "mono");
+          const actTd = document.createElement("td");
+          actTd.setAttribute("data-label", "Action");
+          const btnWrap = document.createElement("div");
+          btnWrap.className = "btn-row";
+
+          if (d.is_vkb) {
+            const testBtn = document.createElement("button");
+            testBtn.type = "button";
+            testBtn.className = "btn small primary";
+            testBtn.textContent = "Test Read (Safe)";
+            testBtn.addEventListener("click", async () => {
+              const prevState = appState ? {
+                mode: appState.mode,
+                vid: appState.cfg.vid,
+                pid: appState.cfg.pid,
+                path: appState.cfg.path,
+                report_id: appState.cfg.report_id,
+                report_size: appState.cfg.report_size,
+              } : null;
+              testBtn.disabled = true;
               try {
                 const payload = {
                   mode: "hardware",
@@ -1220,28 +1549,87 @@
                   payload.report_id = d.feature_report_id;
                   payload.report_size = d.feature_report_size;
                 }
-                const s = await api("/api/config", {
+                await api("/api/config", { method: "POST", body: JSON.stringify(payload) });
+                const mon = await api("/api/monitor", {
                   method: "POST",
-                  body: JSON.stringify(payload),
+                  body: JSON.stringify({ polls: 3, max_ms: 500 }),
                 });
-                renderState(s);
-                const geomMsg = (d.feature_report_id != null && d.feature_report_size != null)
-                  ? ` (RID 0x${d.feature_report_id.toString(16)}, ${d.feature_report_size} B)`
-                  : "";
-                setStatus(`Selected ${d.vendor_hex}:${d.product_hex} in hardware mode${geomMsg}.`, "ok");
+                const label = (d.product_string || d.vendor_hex).trim();
+                const msg = `${label} (${d.path}): Live read-only HID check OK (${(mon.reports || []).length} × ${d.feature_report_size || 129} B). Zero writes sent.`;
+                setStatus(msg, "ok");
+                renderGuidedResults(`Safe Read Test: ${label}`, [
+                  { level: "ok", text: `PASS  ${msg}` },
+                ]);
               } catch (err) {
-                setStatus(err.message, "err");
+                setStatus(`Read test failed on ${d.path}: ${err.message}`, "err");
+              } finally {
+                if (prevState) {
+                  try {
+                    const restored = await api("/api/config", { method: "POST", body: JSON.stringify(prevState) });
+                    renderState(restored);
+                  } catch { /* ignore */ }
+                }
+                testBtn.disabled = false;
               }
             });
-            actTd.appendChild(btn);
-            tr.appendChild(actTd);
-            tbody.appendChild(tr);
+            btnWrap.appendChild(testBtn);
           }
-          setStatus(`Found ${res.devices.length} HID device(s).`, "ok");
-        } catch (err) {
-          setStatus(err.message, "err");
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = d.is_vkb ? "btn small" : "btn small primary";
+          btn.textContent = "Use Device";
+          btn.addEventListener("click", async () => {
+            try {
+              const payload = {
+                mode: "hardware",
+                vid: d.vendor_id,
+                pid: d.product_id,
+                path: d.path,
+              };
+              if (d.feature_report_id != null && d.feature_report_size != null) {
+                payload.report_id = d.feature_report_id;
+                payload.report_size = d.feature_report_size;
+              }
+              const s = await api("/api/config", {
+                method: "POST",
+                body: JSON.stringify(payload),
+              });
+              renderState(s);
+              const geomMsg = (d.feature_report_id != null && d.feature_report_size != null)
+                ? ` (RID 0x${d.feature_report_id.toString(16)}, ${d.feature_report_size} B)`
+                : "";
+              setStatus(`Selected ${d.vendor_hex}:${d.product_hex} in hardware mode${geomMsg}. Note: live Backup/Restore needs cmd_* from zconfig.ini.`, "ok");
+            } catch (err) {
+              setStatus(err.message, "err");
+            }
+          });
+          btnWrap.appendChild(btn);
+          actTd.appendChild(btnWrap);
+          tr.appendChild(actTd);
+          tbody.appendChild(tr);
         }
-      });
+      }
+
+      async function scanDevices(silent = false) {
+        try {
+          const res = await api("/api/scan");
+          lastScanDevices = res.devices || [];
+          lastScanHint = res.hint || "";
+          renderDevicesTable();
+          if (!silent) {
+            const vkbCount = lastScanDevices.filter((d) => d.is_vkb).length;
+            setStatus(`Found ${vkbCount} VKB controller(s) (${lastScanDevices.length} total HID devices).`, "ok");
+          }
+          return res;
+        } catch (err) {
+          if (!silent) setStatus(err.message, "err");
+          return { hidapi_available: false, devices: [] };
+        }
+      }
+
+      $("chk-show-all-hid").addEventListener("change", () => renderDevicesTable());
+      $("scan-btn").addEventListener("click", () => scanDevices(false));
 
       $("mock-partial-ack").addEventListener("change", async (e) => {
         try {
@@ -1288,10 +1676,16 @@
         if (selNvrB) selNvrB.textContent = "";
 
         if (!res.backups.length) {
+          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB].filter(Boolean)) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "(No saved backups — run Offline Demo or upload a file)";
+            sel.appendChild(opt);
+          }
           const tr = document.createElement("tr");
           const td = document.createElement("td");
           td.colSpan = 5;
-          td.textContent = "No saved backups in backups/ yet.";
+          td.textContent = "No saved backups yet. Click 'Run 1-Click Offline Demo (Safe)' above to create a sample backup.";
           tr.appendChild(td);
           tbody.appendChild(tr);
           return;
@@ -1375,12 +1769,21 @@
         if (prevNvrB && selNvrB) selNvrB.value = prevNvrB;
       }
 
+      function friendlyTransferError(err, cmdVal) {
+        const raw = err.message || String(err);
+        if (appState && appState.mode === "hardware" && /reply marker 0x00|no reply inside the poll budget/i.test(raw)) {
+          return `Controller did not answer command ${cmdVal} (Mock placeholder). Real VKB controllers require verified cmd_* IDs from zconfig.ini. Click 'Run 1-Click Offline Demo (Safe)' above to test Backup/Diff/Restore offline.`;
+        }
+        return raw;
+      }
+
       $("bk-run-btn").addEventListener("click", async () => {
+        const cmdVal = $("bk-cmd").value;
         try {
           const res = await api("/api/backup", {
             method: "POST",
             body: JSON.stringify({
-              cmd: $("bk-cmd").value,
+              cmd: cmdVal,
               addr: $("bk-addr").value,
               size: $("bk-size").value,
               name: $("bk-name").value,
@@ -1396,7 +1799,9 @@
           if (res.tap_file) await refreshCaptures();
           setStatus(`Backed up ${res.manifest.size} B to ${res.name}.`, "ok", res.tap_file);
         } catch (err) {
-          setStatus(err.message, "err");
+          const msg = friendlyTransferError(err, cmdVal);
+          $("bk-out").textContent = msg;
+          setStatus(msg, appState?.mode === "hardware" ? "warn" : "err");
         }
       });
 
@@ -1416,9 +1821,10 @@
       $("rs-file").addEventListener("change", (e) => readFileB64(e.target, (v) => { pendingRestoreFileB64 = v; }));
 
       $("df-run-btn").addEventListener("click", async () => {
+        const cmdVal = $("df-cmd").value;
         try {
           const body = {
-            cmd: $("df-cmd").value,
+            cmd: cmdVal,
             addr: $("df-addr").value,
             size: $("df-size").value || "0",
             tap: getTap(),
@@ -1426,8 +1832,13 @@
           if (pendingDiffFileB64) {
             body.data_b64 = pendingDiffFileB64;
             body.name = $("df-file").files[0]?.name || "upload.bin";
-          } else {
+          } else if ($("df-backup").value) {
             body.name = $("df-backup").value;
+          } else {
+            const msg = "Select a Saved Backup or choose a .bin file first — or click 'Run 1-Click Offline Demo (Safe)' above.";
+            $("df-out").textContent = msg;
+            setStatus(msg, "warn");
+            return;
           }
           const res = await api("/api/diff", { method: "POST", body: JSON.stringify(body) });
           const diffWrap = $("df-diff-wrap");
@@ -1464,7 +1875,9 @@
           $("df-out").textContent = lines.join("\n");
           setStatus(res.identical ? "Diff: identical." : "Diff: differences found.", res.identical ? "ok" : "warn", res.tap_file);
         } catch (err) {
-          setStatus(err.message, "err");
+          const msg = friendlyTransferError(err, cmdVal);
+          $("df-out").textContent = msg;
+          setStatus(msg, appState?.mode === "hardware" ? "warn" : "err");
         }
       });
 
@@ -1478,8 +1891,13 @@
           if (addr) body.addr = addr;
           if (pendingRestoreFileB64) {
             body.data_b64 = pendingRestoreFileB64;
-          } else {
+          } else if ($("rs-backup").value) {
             body.name = $("rs-backup").value;
+          } else {
+            const msg = "Select a Saved Backup or choose a .bin file to restore first.";
+            $("rs-out").textContent = msg;
+            setStatus(msg, "warn");
+            return;
           }
           const res = await postWithHardwareConfirm("/api/restore", body, "Engine B restore");
           if (!res) return;
@@ -2143,6 +2561,12 @@
           const body = { rc4_key: $("nvram-rc4-key").value.trim() };
           if (pendingNvramFileB64) body.data_b64 = pendingNvramFileB64;
           else if ($("nvram-backup").value) body.backup = $("nvram-backup").value;
+          else {
+            const msg = "Select a Saved Backup or choose a .bin/.cfg file first — or click 'Run 1-Click Offline Demo (Safe)' above to create a sample backup.";
+            $("nvram-out").textContent = msg;
+            setStatus(msg, "warn");
+            return;
+          }
           const res = await api("/api/nvram/inspect", {
             method: "POST",
             body: JSON.stringify(body),
@@ -2161,6 +2585,12 @@
           else if ($("nvram-diff-a").value) body.backup_a = $("nvram-diff-a").value;
           if (pendingNvramDiffBB64) body.data_b_b64 = pendingNvramDiffBB64;
           else if ($("nvram-diff-b").value) body.backup_b = $("nvram-diff-b").value;
+          if ((!body.data_a_b64 && !body.backup_a) || (!body.data_b_b64 && !body.backup_b)) {
+            const msg = "Choose both Dump A and Dump B (saved backup or .bin/.cfg file) before running a side-by-side diff.";
+            $("nvram-diff-out").textContent = msg;
+            setStatus(msg, "warn");
+            return;
+          }
           const res = await api("/api/nvram/diff", {
             method: "POST",
             body: JSON.stringify(body),

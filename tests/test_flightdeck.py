@@ -277,6 +277,11 @@ class UnifiedFlightDeckTests(unittest.TestCase):
             "Send Short Cmd [Experimental]",
             "Inspect NVRAM [Experimental]",
             'id="btn-nvram-inspect"',
+            'id="btn-guided-hw-check"',
+            'id="btn-guided-mock-demo"',
+            'id="toggle-advanced-re"',
+            'id="chk-show-all-hid"',
+            'id="hw-cmd-warning"',
         ):
             self.assertIn(label, hw_html)
 
