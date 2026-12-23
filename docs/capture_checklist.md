@@ -42,14 +42,17 @@ partial path on all-ones, `0x410b1c`).
       Without it, everything except `scan` still runs via `--mock`.
 - [ ] `python3 -m port scan` → note the real VID/PID (VKB is normally
       `0x007e:0x05a4`) and the `/dev/hidrawN` path.
-- [ ] a `udev` rule so the port does not need root, e.g. in
-      `/etc/udev/rules.d/99-vkb.rules`:
+- [ ] a `udev` rule so the port does not need root, installed via
+      `sudo bash scripts/install-udev-rules.sh` to
+      `/etc/udev/rules.d/70-vkb-flightdeck.rules` (must sort before
+      `73-seat-late.rules` so `TAG+="uaccess"` grants the user ACL):
 
       ```
-      SUBSYSTEM=="hidraw", ATTRS{idVendor}=="007e", ATTRS{idProduct}=="05a4", MODE="0660", GROUP="plugdev"
+      SUBSYSTEM=="hidraw", ATTRS{idVendor}=="231d", MODE="0660", TAG+="uaccess"
+      SUBSYSTEM=="hidraw", ATTRS{idVendor}=="007e", MODE="0660", TAG+="uaccess"
       ```
 
-      then `udevadm control --reload && udevadm trigger` and replug.
+      then `udevadm control --reload-rules && udevadm trigger --subsystem-match=hidraw --action=change` (or replug).
 
 - [ ] report size comes from the descriptor, not from us (§8): compare
       `python3 -m port --vid 0x007e --pid 0x05a4 --print-config` against what the

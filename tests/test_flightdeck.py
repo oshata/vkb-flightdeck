@@ -231,7 +231,8 @@ class UnifiedFlightDeckTests(unittest.TestCase):
 
         status, udev = self._req("/api/hw/udev-rules")
         self.assertEqual(status, 200)
-        self.assertEqual(udev["filename"], "99-vkb-flightdeck.rules")
+        self.assertEqual(udev["filename"], "70-vkb-flightdeck.rules")
+        self.assertLess(udev["filename"], "73-seat-late.rules")
         self.assertIn('SUBSYSTEM=="hidraw"', udev["rules"])
         self.assertIn("231d", udev["rules"])
 

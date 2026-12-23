@@ -1304,7 +1304,7 @@ def handle_api_get(handler: BaseHTTPRequestHandler, state: WebState, *,
     elif sub == "/captures":
         _dispatch(handler, state.list_captures)
     elif sub == "/udev-rules":
-        _dispatch(handler, lambda: {"rules": udev_rules_text(), "filename": "99-vkb-flightdeck.rules"})
+        _dispatch(handler, lambda: {"rules": udev_rules_text(), "filename": "70-vkb-flightdeck.rules"})
     else:
         send_json(handler, HTTPStatus.NOT_FOUND, {
             "error": "not_found", "message": f"unknown route {path}"})
