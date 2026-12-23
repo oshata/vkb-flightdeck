@@ -842,7 +842,7 @@
           </h2>
           <p class="hint">Captions match <code>TFORM17.dfm.txt</code> verbatim; bit indices and the 8/16 split at bit 8 follow <code>0xf086e3</code> / <code>0xf086e4</code>.</p>
           <div class="form-grid">
-            <label class="field">Mask Hex (or <code>none</code>)
+            <label class="field"><span>Mask Hex (or <code>none</code>)</span>
               <input id="mk-hex" value="3F" placeholder="FF / FFFF / none">
             </label>
             <label class="field">Short Cmd Override (§6 #5)
@@ -2043,6 +2043,18 @@
         const prevG = gsel.value;
         sel.textContent = "";
         gsel.textContent = "";
+        if (!res.captures.length) {
+          const emptyOpt = document.createElement("option");
+          emptyOpt.value = "";
+          emptyOpt.textContent = "(No saved captures yet)";
+          sel.appendChild(emptyOpt);
+          if (!appState?.replay_file) {
+            const emptyG = document.createElement("option");
+            emptyG.value = "";
+            emptyG.textContent = "(No saved captures yet)";
+            gsel.appendChild(emptyG);
+          }
+        }
         for (const c of res.captures) {
           for (const target of [sel, gsel]) {
             const opt = document.createElement("option");

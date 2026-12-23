@@ -262,6 +262,10 @@ class UnifiedFlightDeckTests(unittest.TestCase):
             })
 
     def test_nvram_endpoint_and_experimental_labels(self):
+        status, meta = self._req("/api/meta")
+        self.assertEqual(status, 200)
+        self.assertRegex(meta.get("build_id", ""), r"^[0-9a-f]{16}$")
+
         status, html_bytes = self._req("/")
         self.assertEqual(status, 200)
         self.assertIn("Hardware Bench [Experimental]", html_bytes.decode("utf-8"))

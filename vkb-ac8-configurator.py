@@ -7,6 +7,7 @@ curve preview, missing-command checklist, profile management, and live telemetry
 """
 
 import argparse
+import hashlib
 import json
 import os
 import selectors
@@ -34,6 +35,20 @@ BTN_BASE = ecodes.BTN_JOYSTICK
 BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if BIN_DIR not in sys.path:
     sys.path.insert(0, BIN_DIR)
+
+
+def _compute_build_id():
+    h = hashlib.sha256()
+    for p in (__file__, os.path.join(BIN_DIR, "port", "web_ui.html")):
+        try:
+            with open(p, "rb") as fh:
+                h.update(fh.read())
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
+
+
+APP_BUILD_ID = _compute_build_id()
 
 
 def _data_dir():
@@ -4156,9 +4171,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/meta":
             appimage = os.environ.get("APPIMAGE")
             if appimage:
-                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True})
+                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True, "build_id": APP_BUILD_ID})
             else:
-                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False})
+                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False, "build_id": APP_BUILD_ID})
         elif path == "/api/config":
             self._json(200, load_config())
         elif path == "/api/profiles":
@@ -4292,15 +4307,17 @@ def open_app_window(url):
     webbrowser.open(url)
 
 
-def _is_already_running(host, port):
+def _running_instance_meta(host, port):
     if not port:
-        return False
+        return None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"http://{host}:{port}/api/meta", timeout=0.5) as resp:
-            return resp.status == 200
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8"))
     except Exception:
-        return False
+        return None
+    return None
 
 
 def main(argv=None):
@@ -4314,12 +4331,26 @@ def main(argv=None):
                     help="initial mode for the Hardware Bench tab (default mock)")
     args = ap.parse_args(argv)
 
-    if args.port != 0 and _is_already_running(args.host, args.port):
-        url = f"http://{args.host}:{args.port}/"
-        print(f"VKB FlightDeck already running at {url}")
-        if not args.no_open:
-            open_app_window(url)
-        return 0
+    if args.port != 0:
+        existing = _running_instance_meta(args.host, args.port)
+        if existing is not None:
+            url = f"http://{args.host}:{args.port}/"
+            if existing.get("build_id") == APP_BUILD_ID:
+                print(f"VKB FlightDeck already running at {url}")
+                if not args.no_open:
+                    open_app_window(url)
+                return 0
+            print(f"Replacing older VKB FlightDeck instance at {url} ...")
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                req = urllib.request.Request(f"http://{args.host}:{args.port}/api/quit", method="POST", data=b"")
+                opener.open(req, timeout=1.0).read()
+            except Exception:
+                pass
+            for _ in range(25):
+                time.sleep(0.1)
+                if _running_instance_meta(args.host, args.port) is None:
+                    break
 
     threading.Thread(target=telemetry_listener, daemon=True).start()
     threading.Thread(target=input_listener, daemon=True).start()
