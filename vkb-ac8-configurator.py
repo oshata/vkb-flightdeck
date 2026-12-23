@@ -131,6 +131,9 @@ DEFAULT_SETTINGS = {
     "invert_rudder": False,
     "auto_switch": False,
     "tempo_ms": 300,
+    "roller_steps": 24,
+    "roller_up_action": "WHEEL_UP",
+    "roller_down_action": "WHEEL_DOWN",
 }
 
 DEFAULT_SLOTS = {
@@ -1337,6 +1340,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
         <button id="btn-detents" type="button" class="menu-item" role="menuitem">Throttle Detents…</button>
         <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
+        <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
@@ -1397,7 +1401,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="panel-card">
       <div class="panel-title">
         <span>Output &amp; Game Profile</span>
-        <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-tuning-encoders" type="button" class="small" title="Quick presets for STECS Thumb Roller, Side Encoder, and Ring Finger Encoder">Roller &amp; Encoders…</button>
+          <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
+        </div>
       </div>
       <div class="inline-selects">
         <label style="font-size:12px;font-weight:600;color:var(--muted);">Game
@@ -1721,6 +1728,65 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </dialog>
 
+<dialog id="roller-encoders-dialog" closedby="any" aria-labelledby="roller-encoders-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="roller-encoders-title">STECS Thumb Roller &amp; Encoders</h1>
+  <p>Configure the STECS Mini <strong>Thumb Roller</strong> (<code>ABS_Z</code>), <strong>Side Encoder</strong> (<code>B15</code>/<code>B14</code>), and <strong>Ring Finger Encoder</strong> (<code>B12</code>/<code>B13</code>), or load a 1-click sim preset.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+    <button id="btn-enc-preset-fighter" type="button" class="small">Fighter Sim (DCS / MSFS)</button>
+    <button id="btn-enc-preset-space" type="button" class="small">Space Sim (SC / Elite)</button>
+    <button id="btn-enc-preset-arcade" type="button" class="small">Arcade Combat (AC / PW)</button>
+  </div>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Thumb Roller (ABS_Z)</div>
+      <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Roller Mode
+          <select id="enc-roller-role" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;grid-template-columns:120px 1fr 72px;gap:8px;align-items:center;font-size:12px;color:var(--muted);">
+          <span>Step Sensitivity</span>
+          <input id="enc-roller-steps" type="range" min="8" max="48" step="2" />
+          <span id="enc-roller-steps-lbl" style="font-family:var(--mono);color:var(--text);text-align:right;">24 steps</span>
+        </label>
+        <div id="enc-roller-custom-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Custom Step Up
+            <select id="enc-roller-up" class="dlg-select" style="margin-bottom:0;"></select>
+          </label>
+          <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Custom Step Down
+            <select id="enc-roller-down" class="dlg-select" style="margin-bottom:0;"></select>
+          </label>
+        </div>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Side Encoder (B15 Up / B14 Down)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Side Up (B15)
+          <select id="enc-side-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Side Down (B14)
+          <select id="enc-side-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Ring Finger Encoder (B12 Up / B13 Down)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Ring Up (B12)
+          <select id="enc-ring-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Ring Down (B13)
+          <select id="enc-ring-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="roller-encoders-cancel" type="button">Cancel</button>
+    <button id="roller-encoders-save" type="button" class="primary">Apply Roller &amp; Encoders</button>
+  </div>
+</dialog>
+
 <div id="kneeboard-print-area" style="display:none;"></div>
 
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
@@ -1748,28 +1814,47 @@ const XBOX_HINTS = {
 };
 
 const KB_ACTIONS = [
+  ["WHEEL_UP", "Mouse Wheel Up (Zoom / Speed Limiter)"],
+  ["WHEEL_DOWN", "Mouse Wheel Down (Zoom / Speed Limiter)"],
   ["KB_ENTER", "Key: Enter (Menu OK)"],
   ["KB_ESC", "Key: Esc (Menu Back)"],
-  ["KB_SPACE", "Key: Space"],
+  ["KB_SPACE", "Key: Space (Strafe Up)"],
   ["KB_UP", "Key: Arrow Up"],
   ["KB_DOWN", "Key: Arrow Down"],
   ["KB_LEFT", "Key: Arrow Left"],
   ["KB_RIGHT", "Key: Arrow Right"],
-  ["KB_TAB", "Key: Tab"],
+  ["KB_TAB", "Key: Tab (Target Cycle)"],
   ["KB_F12", "Key: F12 (Screenshot)"],
-  ["KB_M", "Key: M"],
-  ["KB_F", "Key: F"],
-  ["KB_C", "Key: C"],
+  ["KB_M", "Key: M (Map)"],
+  ["KB_F", "Key: F (Flaps)"],
+  ["KB_C", "Key: C (Countermeasures / Cam)"],
+  ["KB_G", "Key: G (Landing Gear)"],
+  ["KB_T", "Key: T (Target)"],
+  ["KB_Z", "Key: Z"],
+  ["KB_X", "Key: X"],
   ["KB_A", "Key: A (Strafe L)"],
   ["KB_D", "Key: D (Strafe R)"],
   ["KB_W", "Key: W (Strafe Fwd)"],
   ["KB_S", "Key: S (Strafe Back)"],
-  ["KB_SPACE", "Key: Space (Strafe Up)"],
   ["KB_LCTRL", "Key: LCtrl (Strafe Dn)"],
   ["KB_Q", "Key: Q (Roll L)"],
   ["KB_E", "Key: E (Roll R)"],
   ["KB_R", "Key: R"],
   ["KB_LSHIFT", "Key: LShift (Boost)"],
+  ["KB_PLUS", "Key: = / + (Zoom In)"],
+  ["KB_MINUS", "Key: - (Zoom Out)"],
+  ["KB_KP_PLUS", "Key: Numpad + (FOV Zoom In)"],
+  ["KB_KP_MINUS", "Key: Numpad - (FOV Zoom Out)"],
+  ["KB_LBRACE", "Key: [ (Radar / Flaps Dec)"],
+  ["KB_RBRACE", "Key: ] (Radar / Flaps Inc)"],
+  ["KB_PGUP", "Key: Page Up (Trim / Next)"],
+  ["KB_PGDN", "Key: Page Down (Trim / Prev)"],
+  ["KB_COMMA", "Key: , (Prev)"],
+  ["KB_DOT", "Key: . (Next)"],
+  ["KB_1", "Key: 1"],
+  ["KB_2", "Key: 2"],
+  ["KB_3", "Key: 3"],
+  ["KB_4", "Key: 4"],
 ];
 
 const GAMES = {
@@ -2173,6 +2258,11 @@ function getAxisOptions() {
       ["STRAFE_X", "Strafe Left / Right (6DoF A/D)", false],
       ["STRAFE_Y", "Strafe Up / Down (6DoF Space/Ctrl)", false],
       ["STRAFE_Z", "Strafe Fwd / Back (6DoF W/S)", false],
+      ["STEP_WHEEL", "Thumb Roller → Mouse Wheel Up/Down", false],
+      ["STEP_ZOOM", "Thumb Roller → Zoom (Numpad +/-)", false],
+      ["STEP_RADAR", "Thumb Roller → Radar / Flaps ([ / ])", false],
+      ["STEP_TRIM", "Thumb Roller → Trim / Page (PgUp / PgDn)", false],
+      ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
       ["RX", "Camera X (Xbox-only)", true],
       ["RY", "Camera Y (Xbox-only)", true],
     ];
@@ -2187,6 +2277,11 @@ function getAxisOptions() {
     ["STRAFE_X", "Strafe Left / Right (6DoF A/D)", false],
     ["STRAFE_Y", "Strafe Up / Down (6DoF Space/Ctrl)", false],
     ["STRAFE_Z", "Strafe Fwd / Back (6DoF W/S)", false],
+    ["STEP_WHEEL", "Thumb Roller → Mouse Wheel Up/Down", false],
+    ["STEP_ZOOM", "Thumb Roller → Zoom (Numpad +/-)", false],
+    ["STEP_RADAR", "Thumb Roller → Radar / Flaps ([ / ])", false],
+    ["STEP_TRIM", "Thumb Roller → Trim / Page (PgUp / PgDn)", false],
+    ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
     ["RX", "Camera X (Xbox RX)", false],
     ["RY", "Camera Y (Xbox RY)", false],
   ];
@@ -4476,6 +4571,102 @@ document.getElementById("mode-dial-save").addEventListener("click", () => {
   document.getElementById("mode-dial-dialog").close();
   renderAll();
   showToast("Applied Mode Dial — Save & Apply to activate on bridge.");
+});
+
+// ---------------------------------------------------------------------------
+// STECS Thumb Roller & Encoders Preset / Customizer Dialog
+// ---------------------------------------------------------------------------
+function updateRollerCustomRow() {
+  const role = document.getElementById("enc-roller-role").value;
+  const isCustom = role === "STEP_CUSTOM";
+  document.getElementById("enc-roller-up").disabled = !isCustom;
+  document.getElementById("enc-roller-down").disabled = !isCustom;
+  document.getElementById("enc-roller-custom-row").style.opacity = isCustom ? "1" : "0.5";
+  const isStep = role.startsWith("STEP_");
+  document.getElementById("enc-roller-steps").disabled = !isStep;
+}
+
+function populateRollerRoleSelect(current) {
+  const sel = document.getElementById("enc-roller-role");
+  sel.textContent = "";
+  for (const [val, lbl, dis] of getAxisOptions()) {
+    const o = document.createElement("option");
+    o.value = val; o.textContent = lbl; o.disabled = !!dis;
+    sel.appendChild(o);
+  }
+  sel.value = [...sel.options].some(o => o.value === current) ? current : "NONE";
+}
+
+function applyEncoderPresetToDialog(preset) {
+  document.getElementById("enc-roller-role").value = preset.roller;
+  document.getElementById("enc-roller-steps").value = String(preset.steps || 24);
+  document.getElementById("enc-roller-steps-lbl").textContent = `${preset.steps || 24} steps`;
+  document.getElementById("enc-roller-up").value = preset.rollerUp || "WHEEL_UP";
+  document.getElementById("enc-roller-down").value = preset.rollerDown || "WHEEL_DOWN";
+  document.getElementById("enc-side-up").value = preset.sideUp;
+  document.getElementById("enc-side-down").value = preset.sideDown;
+  document.getElementById("enc-ring-up").value = preset.ringUp;
+  document.getElementById("enc-ring-down").value = preset.ringDown;
+  updateRollerCustomRow();
+}
+
+function openRollerEncodersModal() {
+  closeToolsPopover();
+  const s = cfg.settings || {};
+  const tAxes = (cfg.throttle && cfg.throttle.axes) || {};
+  const tBtns = (cfg.throttle && cfg.throttle.buttons) || {};
+  populateRollerRoleSelect(tAxes.ABS_Z || "NONE");
+  const steps = s.roller_steps || 24;
+  document.getElementById("enc-roller-steps").value = String(steps);
+  document.getElementById("enc-roller-steps-lbl").textContent = `${steps} steps`;
+  populateActionSelect(document.getElementById("enc-roller-up"), s.roller_up_action || "WHEEL_UP");
+  populateActionSelect(document.getElementById("enc-roller-down"), s.roller_down_action || "WHEEL_DOWN");
+  populateActionSelect(document.getElementById("enc-side-up"), tBtns["15"] || "NONE");
+  populateActionSelect(document.getElementById("enc-side-down"), tBtns["14"] || "NONE");
+  populateActionSelect(document.getElementById("enc-ring-up"), tBtns["12"] || "NONE");
+  populateActionSelect(document.getElementById("enc-ring-down"), tBtns["13"] || "NONE");
+  updateRollerCustomRow();
+  document.getElementById("roller-encoders-dialog").showModal();
+}
+
+document.getElementById("btn-roller-encoders").addEventListener("click", openRollerEncodersModal);
+document.getElementById("btn-tuning-encoders").addEventListener("click", openRollerEncodersModal);
+document.getElementById("enc-roller-role").addEventListener("change", updateRollerCustomRow);
+document.getElementById("enc-roller-steps").addEventListener("input", e => {
+  document.getElementById("enc-roller-steps-lbl").textContent = `${e.target.value} steps`;
+});
+document.getElementById("btn-enc-preset-fighter").addEventListener("click", () => {
+  applyEncoderPresetToDialog({ roller: "STEP_ZOOM", steps: 24, sideUp: "KB_RBRACE", sideDown: "KB_LBRACE", ringUp: "KB_PGUP", ringDown: "KB_PGDN" });
+});
+document.getElementById("btn-enc-preset-space").addEventListener("click", () => {
+  applyEncoderPresetToDialog({ roller: "STEP_WHEEL", steps: 24, sideUp: "KB_RBRACE", sideDown: "KB_LBRACE", ringUp: "KB_T", ringDown: "KB_TAB" });
+});
+document.getElementById("btn-enc-preset-arcade").addEventListener("click", () => {
+  applyEncoderPresetToDialog({ roller: "RY", steps: 24, sideUp: "Y", sideDown: "X", ringUp: "FLARES", ringDown: "HIGH_G" });
+});
+document.getElementById("roller-encoders-cancel").addEventListener("click", () => {
+  document.getElementById("roller-encoders-dialog").close();
+});
+document.getElementById("roller-encoders-save").addEventListener("click", () => {
+  cfg.settings ||= {};
+  cfg.throttle ||= { buttons: {}, axes: {}, hat: "DPAD" };
+  cfg.throttle.axes ||= {};
+  cfg.throttle.buttons ||= {};
+  const role = document.getElementById("enc-roller-role").value;
+  if (role && role !== "NONE") cfg.throttle.axes.ABS_Z = role;
+  else delete cfg.throttle.axes.ABS_Z;
+  cfg.settings.roller_steps = Math.max(8, Math.min(64, parseInt(document.getElementById("enc-roller-steps").value || "24", 10)));
+  cfg.settings.roller_up_action = document.getElementById("enc-roller-up").value;
+  cfg.settings.roller_down_action = document.getElementById("enc-roller-down").value;
+  const setBtn = (k, v) => { if (v && v !== "NONE") cfg.throttle.buttons[k] = v; else delete cfg.throttle.buttons[k]; };
+  setBtn("15", document.getElementById("enc-side-up").value);
+  setBtn("14", document.getElementById("enc-side-down").value);
+  setBtn("12", document.getElementById("enc-ring-up").value);
+  setBtn("13", document.getElementById("enc-ring-down").value);
+  setDirty(true);
+  document.getElementById("roller-encoders-dialog").close();
+  renderAll();
+  showToast("Applied Roller & Encoders — Save & Apply to activate on bridge.");
 });
 
 function buildKneeboardDOM(target) {

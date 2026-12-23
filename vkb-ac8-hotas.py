@@ -110,6 +110,9 @@ DEFAULT_SETTINGS = {
     "invert_throttle": False,
     "invert_rudder": False,
     "tempo_ms": 300,
+    "roller_steps": 24,
+    "roller_up_action": "WHEEL_UP",
+    "roller_down_action": "WHEEL_DOWN",
 }
 
 DEFAULT_WATCHERS = {
@@ -255,6 +258,31 @@ KB_ACTION_TO_KEY = {
     "KB_R": ecodes.KEY_R,
     "KB_LCTRL": ecodes.KEY_LEFTCTRL,
     "KB_LSHIFT": ecodes.KEY_LEFTSHIFT,
+    "KB_PLUS": ecodes.KEY_EQUAL,
+    "KB_MINUS": ecodes.KEY_MINUS,
+    "KB_KP_PLUS": ecodes.KEY_KPPLUS,
+    "KB_KP_MINUS": ecodes.KEY_KPMINUS,
+    "KB_LBRACE": ecodes.KEY_LEFTBRACE,
+    "KB_RBRACE": ecodes.KEY_RIGHTBRACE,
+    "KB_PGUP": ecodes.KEY_PAGEUP,
+    "KB_PGDN": ecodes.KEY_PAGEDOWN,
+    "KB_COMMA": ecodes.KEY_COMMA,
+    "KB_DOT": ecodes.KEY_DOT,
+    "KB_G": ecodes.KEY_G,
+    "KB_T": ecodes.KEY_T,
+    "KB_Z": ecodes.KEY_Z,
+    "KB_X": ecodes.KEY_X,
+    "KB_1": ecodes.KEY_1,
+    "KB_2": ecodes.KEY_2,
+    "KB_3": ecodes.KEY_3,
+    "KB_4": ecodes.KEY_4,
+}
+
+STEP_AXIS_ROLES = {
+    "STEP_WHEEL": ("WHEEL_UP", "WHEEL_DOWN"),
+    "STEP_ZOOM": ("KB_KP_PLUS", "KB_KP_MINUS"),
+    "STEP_RADAR": ("KB_RBRACE", "KB_LBRACE"),
+    "STEP_TRIM": ("KB_PGUP", "KB_PGDN"),
 }
 
 TM_ACTION_TO_BTN = {
@@ -556,6 +584,23 @@ def evaluate_throttle_detents(norm: float, detents_cfg: dict | None):
     return max(0.0, min(1.0, shaped)), active_zones, idle_cutoff
 
 
+def compute_axis_step_delta(val: int, lo: int, hi: int, steps: int = 24, prev_bucket=None):
+    """Quantize an analog axis into discrete step buckets and return (bucket, clamped_delta)."""
+    if hi <= lo:
+        return (0 if prev_bucket is None else prev_bucket), 0
+    s = max(8, min(64, int(steps)))
+    norm = max(0.0, min(1.0, (val - lo) / float(hi - lo)))
+    bucket = int(round(norm * s))
+    if prev_bucket is None:
+        return bucket, 0
+    delta = bucket - prev_bucket
+    if delta > 4:
+        delta = 4
+    elif delta < -4:
+        delta = -4
+    return bucket, delta
+
+
 def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0, center_v=None, saturation: float = 1.0, points=None) -> int:
     if max_v <= min_v:
         return 0
@@ -662,13 +707,19 @@ class AC8HotasBridge:
         }
 
         self.kb_cap = {ecodes.EV_KEY: list(KB_ACTION_TO_KEY.values())}
+        self.mouse_cap = {
+            ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
+            ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT],
+        }
 
         self.stick = None
         self.throttle = None
         self.aux = None
         self.ui = None
         self.kb = None
+        self.mouse = None
         self.tm = None
+        self._axis_step_pos = {}
         self.output_mode = "xbox"
         self.paused = os.path.exists(PAUSE_PATH)
 
@@ -745,8 +796,14 @@ class AC8HotasBridge:
             except OSError:
                 self.kb = None
 
+        if self.mouse is None:
+            try:
+                self.mouse = UInput(self.mouse_cap, name="VKB FlightDeck Virtual Wheel")
+            except OSError:
+                self.mouse = None
+
     def _close_ui(self):
-        for dev_attr in ("ui", "kb", "tm"):
+        for dev_attr in ("ui", "kb", "mouse", "tm"):
             obj = getattr(self, dev_attr)
             if obj is not None:
                 try:
@@ -807,6 +864,8 @@ class AC8HotasBridge:
             self.config = load_or_create_config()
             self.config_mtime = os.path.getmtime(CONFIG_PATH)
             self.throttle_axes.clear()
+            if hasattr(self, "_axis_step_pos"):
+                self._axis_step_pos.clear()
             self._release_all()
             new_mode = self.config.get("settings", {}).get("output_mode", "xbox")
             if new_mode != old_mode and not self.paused:
@@ -1306,6 +1365,10 @@ class AC8HotasBridge:
         if action == "SHIFT":
             self.shift_held = bool(value)
             return
+        if action in ("WHEEL_UP", "WHEEL_DOWN"):
+            if value:
+                self._emit_wheel(1 if action == "WHEEL_UP" else -1)
+            return
         if action in KB_ACTION_TO_KEY:
             if self.kb is not None:
                 self.kb.write(ecodes.EV_KEY, KB_ACTION_TO_KEY[action], 1 if value else 0)
@@ -1367,6 +1430,50 @@ class AC8HotasBridge:
             self._write_abs(ecodes.ABS_HAT0X, 1 if value else 0)
         elif action in ACTION_TO_KEY:
             self._write_key(ACTION_TO_KEY[action], 1 if value else 0)
+
+    def _emit_wheel(self, direction: int):
+        mouse = getattr(self, "mouse", None)
+        if mouse is None:
+            return
+        mouse.write(ecodes.EV_REL, ecodes.REL_WHEEL, 1 if direction > 0 else -1)
+        mouse.syn()
+
+    def _handle_step_axis(self, side: str, axis_name: str, target: str, val: int, now: float | None = None):
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 1023))
+        steps = max(8, min(64, int(settings.get("roller_steps", 24))))
+        if not hasattr(self, "_axis_step_pos"):
+            self._axis_step_pos = {}
+        key = (side, axis_name)
+        bucket, delta = compute_axis_step_delta(val, lo, hi, steps, self._axis_step_pos.get(key))
+        self._axis_step_pos[key] = bucket
+        if delta == 0:
+            return
+        if target in STEP_AXIS_ROLES:
+            up_act, down_act = STEP_AXIS_ROLES[target]
+        else:
+            up_act = str(settings.get("roller_up_action", "WHEEL_UP"))
+            down_act = str(settings.get("roller_down_action", "WHEEL_DOWN"))
+        act = up_act if delta > 0 else down_act
+        if not act or act == "NONE":
+            return
+        t = time.monotonic() if now is None else now
+        if act in ("WHEEL_UP", "WHEEL_DOWN"):
+            direction = 1 if act == "WHEEL_UP" else -1
+            for _ in range(abs(delta)):
+                self._emit_wheel(direction)
+            return
+        if act.startswith("MACRO:"):
+            self.apply_action(act, 1, now=t)
+            return
+        if not hasattr(self, "_macro_queue"):
+            self._macro_queue = []
+        self.apply_action(act, 1, now=t)
+        self._macro_queue.append((t + 0.04, act, 0))
+        for i in range(1, abs(delta)):
+            ts = t + i * 0.075
+            self._macro_queue.append((ts, act, 1))
+            self._macro_queue.append((ts + 0.04, act, 0))
 
     def _record_raw_event(self, side: str, ev: evdev.InputEvent):
         if ev.type == ecodes.EV_KEY and ev.value in (0, 1):
@@ -1540,6 +1647,8 @@ class AC8HotasBridge:
                     self.throttle_x = ev.value
                     self.throttle_y = ev.value
                 self.update_throttle_triggers()
+            elif target in STEP_AXIS_ROLES or target == "STEP_CUSTOM":
+                self._handle_step_axis(side, axis_name, target, ev.value, now=now)
             if self.ui is not None:
                 self.ui.syn()
 

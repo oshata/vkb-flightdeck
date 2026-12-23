@@ -465,11 +465,16 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for needle in (
             'id="detents-dialog"',
             'id="mode-dial-dialog"',
+            'id="roller-encoders-dialog"',
             'id="btn-detents"',
             'id="btn-mode-dial"',
+            'id="btn-roller-encoders"',
+            'id="btn-tuning-encoders"',
             'id="detents-live-needle"',
             'id="btn-bar-detents"',
             'id="btn-bar-mode-dial"',
+            "STEP_WHEEL",
+            "WHEEL_UP",
         ):
             self.assertIn(needle, root_html)
 
@@ -1292,6 +1297,64 @@ class HotasBridgeModeTests(unittest.TestCase):
             finally:
                 self.hotas_mod.CONFIG_DIR = orig_cdir
                 self.hotas_mod.CONFIG_PATH = orig_cpath
+
+    def test_roller_step_axis_and_wheel_actions(self):
+        from evdev import ecodes
+        step_fn = self.hotas_mod.compute_axis_step_delta
+        self.assertEqual(step_fn(512, 0, 1023, 24, None), (12, 0))
+        self.assertEqual(step_fn(600, 0, 1023, 24, 12), (14, 2))
+        self.assertEqual(step_fn(1023, 0, 1023, 24, 12), (24, 4))  # clamped to +4
+        self.assertEqual(step_fn(0, 0, 1023, 24, 20), (0, -4))     # clamped to -4
+
+        class _FakeDev:
+            def __init__(self):
+                self.events = []
+            def write(self, t, c, v):
+                self.events.append((t, c, v))
+            def syn(self):
+                self.events.append(("SYN", 0, 0))
+
+        b = self._make_bridge(tm_mode=False)
+        b.mouse = _FakeDev()
+        b.kb = _FakeDev()
+        b._axis_step_pos = {}
+        b._macro_queue = []
+        b.config["settings"]["roller_steps"] = 20
+
+        # Direct WHEEL_UP / WHEEL_DOWN actions
+        b.apply_action("WHEEL_UP", 1)
+        b.apply_action("WHEEL_DOWN", 1)
+        b.apply_action("WHEEL_UP", 0)
+        wheel_vals = [v for (t, c, v) in b.mouse.events if t == ecodes.EV_REL and c == ecodes.REL_WHEEL]
+        self.assertEqual(wheel_vals, [1, -1])
+
+        # STEP_WHEEL: first event seeds, second emits +2 wheel ticks
+        b.mouse.events.clear()
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_WHEEL", 512, now=1.0)
+        self.assertEqual(b.mouse.events, [])
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_WHEEL", 615, now=1.1)
+        wheel_vals2 = [v for (t, c, v) in b.mouse.events if t == ecodes.EV_REL and c == ecodes.REL_WHEEL]
+        self.assertEqual(wheel_vals2, [1, 1])
+
+        # STEP_ZOOM: pulses KEY_KPMINUS when moving down
+        b._axis_step_pos.clear()
+        b._macro_queue.clear()
+        b.kb.events.clear()
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_ZOOM", 512, now=2.0)
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_ZOOM", 460, now=2.1)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_KPMINUS, 1), b.kb.events)
+        b.tick_timers(now=2.2)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_KPMINUS, 0), b.kb.events)
+
+        # STEP_CUSTOM: uses settings roller_up_action / roller_down_action
+        b.config["settings"]["roller_up_action"] = "KB_RBRACE"
+        b.config["settings"]["roller_down_action"] = "KB_LBRACE"
+        b._axis_step_pos.clear()
+        b._macro_queue.clear()
+        b.kb.events.clear()
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_CUSTOM", 512, now=3.0)
+        b._handle_step_axis("throttle", "ABS_Z", "STEP_CUSTOM", 565, now=3.1)
+        self.assertIn((ecodes.EV_KEY, ecodes.KEY_RIGHTBRACE, 1), b.kb.events)
 
 
 if __name__ == "__main__":
