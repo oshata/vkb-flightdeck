@@ -1210,17 +1210,25 @@
             btn.textContent = "Use Device";
             btn.addEventListener("click", async () => {
               try {
+                const payload = {
+                  mode: "hardware",
+                  vid: d.vendor_id,
+                  pid: d.product_id,
+                  path: d.path,
+                };
+                if (d.feature_report_id != null && d.feature_report_size != null) {
+                  payload.report_id = d.feature_report_id;
+                  payload.report_size = d.feature_report_size;
+                }
                 const s = await api("/api/config", {
                   method: "POST",
-                  body: JSON.stringify({
-                    mode: "hardware",
-                    vid: d.vendor_id,
-                    pid: d.product_id,
-                    path: d.path,
-                  }),
+                  body: JSON.stringify(payload),
                 });
                 renderState(s);
-                setStatus(`Selected ${d.vendor_hex}:${d.product_hex} in hardware mode.`, "ok");
+                const geomMsg = (d.feature_report_id != null && d.feature_report_size != null)
+                  ? ` (RID 0x${d.feature_report_id.toString(16)}, ${d.feature_report_size} B)`
+                  : "";
+                setStatus(`Selected ${d.vendor_hex}:${d.product_hex} in hardware mode${geomMsg}.`, "ok");
               } catch (err) {
                 setStatus(err.message, "err");
               }

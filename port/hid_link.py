@@ -16,8 +16,87 @@ application hands to HidD_SetFeature/HidD_GetFeature as its first payload byte.
 """
 from __future__ import annotations
 
+import re
 import time
 from .config import Config
+
+
+_HIDRAW_DEV_RE = re.compile(r"^/dev/(hidraw\d+)$")
+
+
+def parse_hid_feature_reports(desc: bytes) -> list[tuple[int, int]]:
+    """Return [(report_id, total_bytes_incl_id), ...] for Feature items in a HID descriptor."""
+    i = 0
+    n = len(desc)
+    report_size_bits = 0
+    report_count = 0
+    report_id = 0
+    stack: list[tuple[int, int, int]] = []
+    feature_bits: dict[int, int] = {}
+
+    while i < n:
+        b = desc[i]
+        if b == 0xFE:  # long item
+            if i + 1 >= n:
+                break
+            data_len = desc[i + 1]
+            i += 3 + data_len
+            continue
+        size_code = b & 0x03
+        data_len = 4 if size_code == 3 else size_code
+        item_type = (b >> 2) & 0x03  # 0=Main, 1=Global, 2=Local
+        tag = (b >> 4) & 0x0F
+        if i + 1 + data_len > n:
+            break
+        val = int.from_bytes(desc[i + 1:i + 1 + data_len], "little") if data_len else 0
+        if item_type == 1:  # Global
+            if tag == 7:    # Report Size
+                report_size_bits = val
+            elif tag == 8:  # Report ID
+                report_id = val
+            elif tag == 9:  # Report Count
+                report_count = val
+            elif tag == 10:  # Push
+                stack.append((report_size_bits, report_id, report_count))
+            elif tag == 11 and stack:  # Pop
+                report_size_bits, report_id, report_count = stack.pop()
+        elif item_type == 0:  # Main
+            if tag == 11:   # Feature (0xB0)
+                feature_bits[report_id] = (
+                    feature_bits.get(report_id, 0) + report_size_bits * report_count
+                )
+        i += 1 + data_len
+
+    out: list[tuple[int, int]] = []
+    for rid, bits in feature_bits.items():
+        if bits <= 0:
+            continue
+        payload_bytes = (bits + 7) // 8
+        total_bytes = payload_bytes + (1 if rid != 0 else 0)
+        out.append((rid, total_bytes))
+    return out
+
+
+def probe_hidraw_feature_geometry(path: str | bytes | None) -> tuple[int, int] | None:
+    """Inspect a Linux /dev/hidraw<N> report descriptor for its Feature (RID, total_bytes)."""
+    if not path:
+        return None
+    p = path.decode("utf-8", "replace") if isinstance(path, bytes) else str(path)
+    m = _HIDRAW_DEV_RE.match(p.strip())
+    if not m:
+        return None
+    sysfs_path = f"/sys/class/hidraw/{m.group(1)}/device/report_descriptor"
+    try:
+        with open(sysfs_path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None
+    reports = parse_hid_feature_reports(raw)
+    if not reports:
+        return None
+    nonzero = [r for r in reports if r[0] != 0]
+    candidates = nonzero if nonzero else reports
+    return max(candidates, key=lambda item: (item[1], item[0]))
 
 
 class DeviceNotFound(RuntimeError):
@@ -69,6 +148,12 @@ class HidLink:
 
     def refresh_report_size(self) -> None:
         """ReportSize comes from the report descriptor, never hardcoded (§8)."""
+        geom = probe_hidraw_feature_geometry(self.cfg.path)
+        if geom is not None and self.cfg.report_id == 0 and self.cfg.report_size == 64:
+            rid, total_bytes = geom
+            self.cfg.report_id = rid
+            self.cfg.report_size = total_bytes
+            self.report_size = total_bytes
         if self.dev is None:
             return
         try:
@@ -122,7 +207,7 @@ class HidLink:
         """10 x 10 ms first-reply poll (§3 step 3)."""
         for _ in range(polls):
             buf = self.get_feature(length)
-            if buf:
+            if buf and any(buf[1:]):
                 return buf
             time.sleep(poll_ms / 1000.0)
         return None
@@ -132,7 +217,7 @@ class HidLink:
         deadline = time.monotonic() + timeout_ms / 1000.0
         while time.monotonic() < deadline:
             buf = self.get_feature(length)
-            if buf:
+            if buf and any(buf[1:]):
                 return buf
             time.sleep(poll_ms / 1000.0)
         return None

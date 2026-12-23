@@ -38,7 +38,7 @@ from .cli import (CALIBRATION_LABELS, _describe_outcome, _digests, _fmt_mask,
                   _hexdump, _ini_lines, _manifest_for, _offsets)
 from .config import Config, parse_block_mask
 from .frame import MARKER_REPLY, FrameError
-from .hid_link import DeviceNotFound, HidLink
+from .hid_link import DeviceNotFound, HidLink, probe_hidraw_feature_geometry
 from .mock import MockLink
 from .nvram import diff_nvram, inspect_nvram
 from .replay import ReplayError, ReplayLink
@@ -336,6 +336,11 @@ class WebState:
                     raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_path",
                                    "path must be a string or null")
                 self.cfg.path = p or None
+                if (self.cfg.path and "report_id" not in cfg_in
+                        and "report_size" not in cfg_in):
+                    geom = probe_hidraw_feature_geometry(self.cfg.path)
+                    if geom is not None:
+                        self.cfg.report_id, self.cfg.report_size = geom
 
             if "report_id_mode" in cfg_in:
                 rim = cfg_in["report_id_mode"]
@@ -389,6 +394,7 @@ class WebState:
             path = d.get("path") or b""
             if isinstance(path, bytes):
                 path = path.decode("utf-8", "replace")
+            geom = probe_hidraw_feature_geometry(path)
             devices.append({
                 "vendor_id": vid,
                 "vendor_hex": f"{vid:#06x}",
@@ -402,6 +408,8 @@ class WebState:
                 "usage": d.get("usage"),
                 "path": path,
                 "is_vkb": vid in VKB_VIDS,
+                "feature_report_id": geom[0] if geom else None,
+                "feature_report_size": geom[1] if geom else None,
             })
         devices.sort(key=lambda item: (not item["is_vkb"], item["vendor_id"],
                                        item["product_id"]))

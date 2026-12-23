@@ -894,6 +894,75 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertEqual(got[:2], b"\x59\xaa")
         self.assertEqual(len(got), 129)
 
+    def test_parse_hid_feature_reports_and_idle_poll_skip(self):
+        from unittest import mock
+        from port.config import Config
+        from port.hid_link import HidLink, parse_hid_feature_reports
+        from port.web import WebState
+
+        # Synthetic descriptor: RID 0x59, 8-bit x 128 Feature report (+ Push/Pop)
+        desc_rid = bytes([
+            0x06, 0x00, 0xFF,  # Usage Page (Vendor)
+            0x85, 0x59,        # Report ID (0x59 / 89)
+            0x75, 0x08,        # Report Size (8)
+            0x95, 0x80,        # Report Count (128)
+            0xA4,              # Push
+            0x75, 0x01,        # Report Size (1)
+            0x95, 0x08,        # Report Count (8)
+            0xB4,              # Pop
+            0xB1, 0x02,        # Feature (Data, Var, Abs)
+        ])
+        self.assertEqual(parse_hid_feature_reports(desc_rid), [(89, 129)])
+
+        # Synthetic descriptor with no Report ID (RID 0): 64-byte payload, no ID prefix
+        desc_norid = bytes([
+            0x75, 0x08,        # Report Size (8)
+            0x95, 0x40,        # Report Count (64)
+            0xB1, 0x02,        # Feature (Data, Var, Abs)
+        ])
+        self.assertEqual(parse_hid_feature_reports(desc_norid), [(0, 64)])
+
+        # poll_feature / wait_feature skip idle all-zero payloads
+        class _SeqDev:
+            def __init__(self, seq):
+                self.seq = list(seq)
+                self.nonblocking = False
+
+            def get_feature_report(self, rid, length):
+                if not self.seq:
+                    return bytes([rid]) + b"\x00" * (length - 1)
+                return self.seq.pop(0)
+
+            def close(self):
+                pass
+
+        idle = bytes([0x59]) + b"\x00" * 128
+        reply = bytes([0x59, 0x5A, 0x8F]) + b"\x00" * 126
+        cfg = Config(report_id=0x59, report_size=129, report_id_mode="prepend")
+
+        link_idle = HidLink(cfg, _SeqDev([idle, idle, idle]))
+        self.assertIsNone(link_idle.poll_feature(129, polls=3, poll_ms=0))
+
+        link_reply = HidLink(cfg, _SeqDev([idle, idle, reply]))
+        got = link_reply.poll_feature(129, polls=4, poll_ms=0)
+        self.assertEqual(got, reply)
+
+        link_wait = HidLink(cfg, _SeqDev([idle, reply]))
+        got_wait = link_wait.wait_feature(129, timeout_ms=200, poll_ms=0)
+        self.assertEqual(got_wait, reply)
+
+        # WebState.update_config auto-applies probed Feature geometry when omitted
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = WebState(mode="mock", backups_dir=tmp, captures_dir=tmp)
+            with mock.patch("port.web.probe_hidraw_feature_geometry", return_value=(0x59, 129)):
+                ws.update_config({"path": "/dev/hidraw99"})
+                self.assertEqual(ws.cfg.report_id, 0x59)
+                self.assertEqual(ws.cfg.report_size, 129)
+                # Explicit report_id/report_size wins over auto-probe
+                ws.update_config({"path": "/dev/hidraw99", "report_id": 8, "report_size": 65})
+                self.assertEqual(ws.cfg.report_id, 8)
+                self.assertEqual(ws.cfg.report_size, 65)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
