@@ -458,6 +458,21 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         ):
             self.assertIn(needle, hw_html)
 
+    def test_detents_and_mode_dial_ui_elements(self):
+        status, root_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="detents-dialog"',
+            'id="mode-dial-dialog"',
+            'id="btn-detents"',
+            'id="btn-mode-dial"',
+            'id="detents-live-needle"',
+            'id="btn-bar-detents"',
+            'id="btn-bar-mode-dial"',
+        ):
+            self.assertIn(needle, root_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -1150,6 +1165,133 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertFalse(dec_info["likely_encrypted"])
         self.assertTrue(dec_info["rc4_applied"])
         self.assertEqual(dec_info["fw_version"], "v2.19.9 (0x2199)")
+
+    def test_throttle_detents_runtime(self):
+        ev_det = self.hotas_mod.evaluate_throttle_detents
+        idle_ab = json.loads(json.dumps(self.hotas_mod.DEFAULT_DETENT_PRESETS["idle_ab"]))
+        dcfg = {"enabled": True, "active_preset": "idle_ab", "zones": idle_ab["zones"], "presets": {}}
+
+        shaped, active, cutoff = ev_det(0.03, dcfg)
+        self.assertEqual(shaped, 0.0)
+        self.assertTrue(cutoff)
+        self.assertEqual([z["name"] for _, z in active], ["Idle Cutoff"])
+
+        # Afterburner MIL lip holds at snap=0.80 just before crossing pos=0.80
+        shaped_lip, active_lip, cutoff_lip = ev_det(0.78, dcfg)
+        self.assertAlmostEqual(shaped_lip, 0.80, places=3)
+        self.assertFalse(cutoff_lip)
+        self.assertEqual(active_lip, [])
+
+        # Crossing above 0.80 activates Afterburner zone
+        shaped_ab, active_ab, _ = ev_det(0.85, dcfg)
+        self.assertAlmostEqual(shaped_ab, 0.85, places=3)
+        self.assertEqual([z["name"] for _, z in active_ab], ["Afterburner"])
+
+        # Center detent snaps inside width
+        c_cfg = {"enabled": True, "zones": self.hotas_mod.DEFAULT_DETENT_PRESETS["center_space"]["zones"]}
+        shaped_c, active_c, _ = ev_det(0.51, c_cfg)
+        self.assertAlmostEqual(shaped_c, 0.50, places=3)
+        self.assertEqual([z["name"] for _, z in active_c], ["Center Stop"])
+
+        # Xbox mode: Idle Cutoff keeps LT=0; Afterburner holds RT=255 without recursion
+        b = self._make_bridge(tm_mode=False)
+        b.throttle = object()
+        b.config["throttle_detents"] = dcfg
+        b.throttle_axes = {("throttle", "ABS_X"): (100, 0, 4095)}  # ~2.4%
+        b.update_throttle_triggers()
+        self.assertEqual(b.xbox_out["lt"], 0)
+        self.assertEqual(b.xbox_out["rt"], 0)
+
+        b.throttle_axes = {("throttle", "ABS_X"): (3600, 0, 4095)}  # ~87.9%
+        b.update_throttle_triggers()
+        self.assertTrue(b._detent_rt_held)
+        self.assertEqual(b.xbox_out["rt"], 255)
+
+        b.throttle_axes = {("throttle", "ABS_X"): (2048, 0, 4095)}  # ~50%
+        b.update_throttle_triggers()
+        self.assertFalse(b._detent_rt_held)
+
+        # Hold + pulse_enter + pulse_exit actions in Thrustmaster mode
+        tm = self._make_bridge(tm_mode=True)
+        tm.config["throttle_detents"] = {
+            "enabled": True,
+            "zones": [
+                {"name": "Boost", "pos": 0.80, "width": 0.04, "mode": "above", "snap": 0.80, "action": "A", "trigger": "hold"},
+                {"name": "EnterPulse", "pos": 0.50, "width": 0.06, "mode": "in", "snap": None, "action": "B", "trigger": "pulse_enter"},
+                {"name": "ExitPulse", "pos": 0.20, "width": 0.04, "mode": "below", "snap": 0.0, "action": "X", "trigger": "pulse_exit"},
+            ],
+        }
+        tm.throttle_axes = {("throttle", "ABS_X"): (0, 0, 4095)}
+        tm.update_throttle_triggers()
+        self.assertEqual(tm.tm.throttle, 0)
+        tm.throttle_axes = {("throttle", "ABS_X"): (2048, 0, 4095)}
+        tm.update_throttle_triggers()
+        self.assertIn("B2", tm.xbox_out["buttons"])  # pulse_enter on Center (B -> B2)
+        self.assertIn("B3", tm.xbox_out["buttons"])  # pulse_exit from Idle (X -> B3)
+        tm.throttle_axes = {("throttle", "ABS_X"): (3600, 0, 4095)}
+        tm.update_throttle_triggers()
+        self.assertIn("B1", tm.xbox_out["buttons"])  # A held in Boost
+        tm.throttle_axes = {("throttle", "ABS_X"): (2800, 0, 4095)}
+        tm.update_throttle_triggers()
+        self.assertNotIn("B1", tm.xbox_out["buttons"])  # A released
+
+    def test_mode_dial_detent_and_profile_switching(self):
+        import tempfile
+        b = self._make_bridge(tm_mode=False)
+        b.emit_telemetry = lambda: None
+        b.reload_config = lambda: None
+        b._sync_virtual_outputs = lambda: None
+        with tempfile.TemporaryDirectory() as td:
+            orig_cdir = self.hotas_mod.CONFIG_DIR
+            orig_cpath = self.hotas_mod.CONFIG_PATH
+            try:
+                self.hotas_mod.CONFIG_DIR = td
+                self.hotas_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+                os.makedirs(os.path.join(td, "profiles"), exist_ok=True)
+                prof_cfg = json.loads(json.dumps(self.hotas_mod.DEFAULT_CONFIG))
+                prof_cfg["settings"]["game"] = "dcs"
+                prof_cfg["mode_dial"] = {"enabled": False, "side": "throttle", "positions": []}
+                with open(os.path.join(td, "profiles", "dcs_sim.json"), "w", encoding="utf-8") as f:
+                    json.dump(prof_cfg, f)
+
+                b.config["mode_dial"] = {
+                    "enabled": True,
+                    "side": "throttle",
+                    "positions": [
+                        {"slot": 1, "btn": "3", "label": "Pos 1", "target_type": "detent", "target": "idle_ab"},
+                        {"slot": 2, "btn": "4", "label": "Pos 2", "target_type": "detent", "target": "center_space"},
+                        {"slot": 3, "btn": "5", "label": "Pos 3", "target_type": "profile", "target": "dcs_sim"},
+                    ],
+                }
+                b.config["throttle"]["buttons"]["3"] = "Y"
+
+                # Consumes press & release of B3 without firing Y button
+                self.assertTrue(b._handle_mode_dial("throttle", "3", 1))
+                self.assertEqual(b.config["throttle_detents"]["active_preset"], "idle_ab")
+                self.assertTrue(b.config["throttle_detents"]["enabled"])
+                self.assertIn("Pos 1", b.active_mode_dial)
+                self.assertNotIn("Y", b.xbox_out["buttons"])
+                self.assertTrue(b._handle_mode_dial("throttle", "3", 0))
+
+                # Switch to center_space detent on Pos 2
+                self.assertTrue(b._handle_mode_dial("throttle", "4", 1))
+                self.assertEqual(b.config["throttle_detents"]["active_preset"], "center_space")
+                self.assertIn("Pos 2", b.active_mode_dial)
+
+                # Switch to saved profile on Pos 3 while preserving mode_dial config!
+                self.assertTrue(b._handle_mode_dial("throttle", "5", 1))
+                with open(self.hotas_mod.CONFIG_PATH, "r", encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual(saved["settings"]["game"], "dcs")
+                self.assertTrue(saved["mode_dial"]["enabled"])
+                self.assertEqual(len(saved["mode_dial"]["positions"]), 3)
+                self.assertIn("Pos 3", b.active_mode_dial)
+
+                # Unmapped button passes through
+                self.assertFalse(b._handle_mode_dial("throttle", "9", 1))
+            finally:
+                self.hotas_mod.CONFIG_DIR = orig_cdir
+                self.hotas_mod.CONFIG_PATH = orig_cpath
 
 
 if __name__ == "__main__":

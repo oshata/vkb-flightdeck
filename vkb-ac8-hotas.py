@@ -126,6 +126,53 @@ DEFAULT_WATCHERS = {
     "StarCitizen": "",
 }
 
+DEFAULT_DETENT_PRESETS = {
+    "none": {"label": "None (Linear / Default)", "zones": []},
+    "idle_ab": {
+        "label": "Idle Cutoff + Afterburner (MIL 80%)",
+        "zones": [
+            {"name": "Idle Cutoff", "pos": 0.06, "width": 0.04, "mode": "below", "snap": 0.0, "action": "NONE", "trigger": "hold"},
+            {"name": "Afterburner", "pos": 0.80, "width": 0.04, "mode": "above", "snap": 0.80, "action": "RT", "trigger": "hold"},
+        ],
+    },
+    "ab_only": {
+        "label": "Afterburner Detent Only (80%)",
+        "zones": [
+            {"name": "Afterburner", "pos": 0.80, "width": 0.04, "mode": "above", "snap": 0.80, "action": "RT", "trigger": "hold"},
+        ],
+    },
+    "center_space": {
+        "label": "Center Reverse Detent (50% Space)",
+        "zones": [
+            {"name": "Center Stop", "pos": 0.50, "width": 0.06, "mode": "in", "snap": 0.50, "action": "NONE", "trigger": "hold"},
+        ],
+    },
+    "ac_cruise_ab": {
+        "label": "Ace Combat (Idle + Cruise 50% + AB 82%)",
+        "zones": [
+            {"name": "Idle Cutoff", "pos": 0.05, "width": 0.03, "mode": "below", "snap": 0.0, "action": "NONE", "trigger": "hold"},
+            {"name": "Cruise Center", "pos": 0.50, "width": 0.05, "mode": "in", "snap": 0.50, "action": "NONE", "trigger": "hold"},
+            {"name": "Afterburner", "pos": 0.82, "width": 0.04, "mode": "above", "snap": 0.82, "action": "RT", "trigger": "hold"},
+        ],
+    },
+}
+
+DEFAULT_THROTTLE_DETENTS = {
+    "enabled": False,
+    "active_preset": "none",
+    "zones": [],
+    "presets": {},
+}
+
+DEFAULT_MODE_DIAL = {
+    "enabled": False,
+    "side": "throttle",
+    "positions": [
+        {"slot": i, "btn": str(2 + i), "label": f"Pos {i}", "target_type": "none", "target": ""}
+        for i in range(1, 6)
+    ],
+}
+
 DEFAULT_CONFIG = {
     "settings": DEFAULT_SETTINGS,
     "stick": {
@@ -167,6 +214,8 @@ DEFAULT_CONFIG = {
     "game_watchers": dict(DEFAULT_WATCHERS),
     "macros": {},
     "tempo": {s: {} for s in SLOTS},
+    "throttle_detents": json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS)),
+    "mode_dial": json.loads(json.dumps(DEFAULT_MODE_DIAL)),
 }
 
 ACTION_TO_KEY = {
@@ -256,6 +305,24 @@ def load_or_create_config():
     else:
         for slot in SLOTS:
             cfg["tempo"].setdefault(slot, {})
+    if "throttle_detents" not in cfg or not isinstance(cfg["throttle_detents"], dict):
+        cfg["throttle_detents"] = json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS))
+    else:
+        td = cfg["throttle_detents"]
+        td.setdefault("enabled", False)
+        td.setdefault("active_preset", "none")
+        if not isinstance(td.get("zones"), list):
+            td["zones"] = []
+        if not isinstance(td.get("presets"), dict):
+            td["presets"] = {}
+    if "mode_dial" not in cfg or not isinstance(cfg["mode_dial"], dict):
+        cfg["mode_dial"] = json.loads(json.dumps(DEFAULT_MODE_DIAL))
+    else:
+        md = cfg["mode_dial"]
+        md.setdefault("enabled", False)
+        md.setdefault("side", "throttle")
+        if not isinstance(md.get("positions"), list) or not md["positions"]:
+            md["positions"] = json.loads(json.dumps(DEFAULT_MODE_DIAL["positions"]))
     return cfg
 
 
@@ -427,6 +494,68 @@ def eval_curve_points(mag: float, points) -> float:
     return pts[-1][1]
 
 
+def resolve_detent_preset(preset_key: str, cfg: dict | None = None):
+    key = str(preset_key or "").strip()
+    if not key:
+        return None
+    custom = ((cfg or {}).get("throttle_detents") or {}).get("presets") or {}
+    if isinstance(custom, dict) and key in custom and isinstance(custom[key], dict):
+        return custom[key]
+    return DEFAULT_DETENT_PRESETS.get(key)
+
+
+def evaluate_throttle_detents(norm: float, detents_cfg: dict | None):
+    """Evaluate software throttle detents on normalized [0.0, 1.0] position.
+
+    Returns (shaped_norm, active_zones[(idx, zone_dict)], idle_cutoff_bool).
+    """
+    n = max(0.0, min(1.0, float(norm)))
+    if not isinstance(detents_cfg, dict) or not detents_cfg.get("enabled"):
+        return n, [], False
+    zones = detents_cfg.get("zones") or []
+    shaped = n
+    active_zones = []
+    idle_cutoff = False
+    for idx, z in enumerate(zones):
+        if not isinstance(z, dict):
+            continue
+        try:
+            pos = max(0.0, min(1.0, float(z.get("pos", 0.5))))
+        except (TypeError, ValueError):
+            continue
+        try:
+            width = max(0.0, min(0.25, float(z.get("width", 0.04))))
+        except (TypeError, ValueError):
+            width = 0.04
+        mode = str(z.get("mode", "in")).strip().lower()
+        raw_snap = z.get("snap", None)
+        snap = None
+        if raw_snap is not None and raw_snap != "":
+            try:
+                snap = max(0.0, min(1.0, float(raw_snap)))
+            except (TypeError, ValueError):
+                snap = None
+        half = width / 2.0
+        active = False
+        if mode == "below":
+            active = n <= pos
+            if active and snap is not None:
+                shaped = snap
+                if snap <= 0.001:
+                    idle_cutoff = True
+        elif mode == "above":
+            active = n >= pos
+            if snap is not None and (pos - width) <= n < pos:
+                shaped = snap
+        else:
+            active = abs(n - pos) <= half
+            if active and snap is not None:
+                shaped = snap
+        if active:
+            active_zones.append((idx, z))
+    return max(0.0, min(1.0, shaped)), active_zones, idle_cutoff
+
+
 def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0, center_v=None, saturation: float = 1.0, points=None) -> int:
     if max_v <= min_v:
         return 0
@@ -551,6 +680,13 @@ class AC8HotasBridge:
         self.lt_btn_held = False
         self.rt_btn_held = False
         self.shift_held = False
+        self._active_detent_zones = {}
+        self._detent_lt_held = False
+        self._detent_rt_held = False
+        self._detent_high_g_held = False
+        self.active_detent_names = []
+        self.throttle_norm = 0.0
+        self.active_mode_dial = ""
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
         self.config = {}
@@ -624,6 +760,12 @@ class AC8HotasBridge:
         self.lt_btn_held = False
         self.rt_btn_held = False
         self.shift_held = False
+        self._detent_lt_held = False
+        self._detent_rt_held = False
+        self._detent_high_g_held = False
+        if getattr(self, "_active_detent_zones", None):
+            self._active_detent_zones.clear()
+        self.active_detent_names = []
         if self.ui is not None:
             for code in ACTION_TO_KEY.values():
                 self.ui.write(ecodes.EV_KEY, code, 0)
@@ -738,6 +880,9 @@ class AC8HotasBridge:
             "devices": self.device_names,
             "detected_models": self.detected_models,
             "active_auto_profile": self.active_auto_profile,
+            "active_mode_dial": getattr(self, "active_mode_dial", ""),
+            "throttle_norm": round(getattr(self, "throttle_norm", 0.0), 4),
+            "active_detents": list(getattr(self, "active_detent_names", [])),
             "device": self.last_device,
             "button": self.last_button,
             "ts": self.ts,
@@ -894,12 +1039,152 @@ class AC8HotasBridge:
         raw = (getattr(self, "throttle_x", 0) + getattr(self, "throttle_y", 0)) / 2.0
         return max(0.0, min(1.0, raw / 4095.0))
 
+    def _apply_detent_action(self, action: str, value: int, now: float):
+        if not action or action == "NONE":
+            return
+        if action == "LT":
+            self._detent_lt_held = bool(value)
+            return
+        if action == "RT":
+            self._detent_rt_held = bool(value)
+            return
+        if action == "HIGH_G":
+            self._detent_high_g_held = bool(value)
+            return
+        self.apply_action(action, value, now=now)
+
+    def _release_detent_holds(self, now: float | None = None):
+        t = time.monotonic() if now is None else now
+        prev = getattr(self, "_active_detent_zones", None)
+        if prev:
+            for held_act in list(prev.values()):
+                self._apply_detent_action(held_act, 0, t)
+            prev.clear()
+        self._detent_lt_held = False
+        self._detent_rt_held = False
+        self._detent_high_g_held = False
+        self.active_detent_names = []
+
+    def _process_throttle_detents(self, raw_norm: float, now: float | None = None):
+        t = time.monotonic() if now is None else now
+        shaped, active_list, detent_idle_cutoff = evaluate_throttle_detents(
+            raw_norm, (getattr(self, "config", None) or {}).get("throttle_detents")
+        )
+        self.throttle_norm = max(0.0, min(1.0, float(raw_norm)))
+        self.active_detent_names = [
+            str(z.get("name") or f"Detent {idx + 1}") for idx, z in active_list
+        ]
+        if not hasattr(self, "_active_detent_zones"):
+            self._active_detent_zones = {}
+        if not hasattr(self, "_macro_queue"):
+            self._macro_queue = []
+
+        prev = self._active_detent_zones
+        zones = ((getattr(self, "config", None) or {}).get("throttle_detents") or {}).get("zones") or []
+        now_map = {idx: z for idx, z in active_list}
+        entered = [idx for idx in now_map if idx not in getattr(self, "_detent_prev_indices", set())]
+        exited = [idx for idx in getattr(self, "_detent_prev_indices", set()) if idx not in now_map]
+        self._detent_prev_indices = set(now_map.keys())
+
+        for idx in exited:
+            held_act = prev.pop(idx, "")
+            if held_act:
+                self._apply_detent_action(held_act, 0, t)
+            if 0 <= idx < len(zones) and isinstance(zones[idx], dict):
+                z = zones[idx]
+                act = str(z.get("action") or "").strip()
+                trig = str(z.get("trigger") or "hold").strip().lower()
+                if trig == "pulse_exit" and act and act != "NONE":
+                    if act.startswith("MACRO:"):
+                        self.apply_action(act, 1, now=t)
+                    elif act not in ("LT", "RT", "HIGH_G"):
+                        self.apply_action(act, 1, now=t)
+                        self._macro_queue.append((t + 0.06, act, 0))
+
+        for idx in entered:
+            z = now_map[idx]
+            act = str(z.get("action") or "").strip()
+            trig = str(z.get("trigger") or "hold").strip().lower()
+            if not act or act == "NONE":
+                continue
+            if trig == "hold":
+                self._apply_detent_action(act, 1, t)
+                prev[idx] = act
+            elif trig == "pulse_enter":
+                if act.startswith("MACRO:"):
+                    self.apply_action(act, 1, now=t)
+                elif act not in ("LT", "RT", "HIGH_G"):
+                    self.apply_action(act, 1, now=t)
+                    self._macro_queue.append((t + 0.06, act, 0))
+
+        return shaped, detent_idle_cutoff
+
+    def _handle_mode_dial(self, side: str, bkey: str, val: int) -> bool:
+        md = (getattr(self, "config", None) or {}).get("mode_dial") or {}
+        if not md.get("enabled") or side != md.get("side", "throttle"):
+            return False
+        matched = None
+        for pos in (md.get("positions") or []):
+            if not isinstance(pos, dict):
+                continue
+            if str(pos.get("btn", "")) == bkey and pos.get("target_type") in ("profile", "detent") and pos.get("target"):
+                matched = pos
+                break
+        if matched is None:
+            return False
+        if val == 1:
+            slot = matched.get("slot", "?")
+            ttype = matched["target_type"]
+            target = str(matched["target"]).strip()
+            if ttype == "detent":
+                preset = resolve_detent_preset(target, self.config)
+                if preset is not None:
+                    self._release_detent_holds()
+                    self._detent_prev_indices = set()
+                    td = self.config.setdefault("throttle_detents", json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS)))
+                    td["enabled"] = (target != "none")
+                    td["active_preset"] = target
+                    td["zones"] = json.loads(json.dumps(preset.get("zones", [])))
+                    try:
+                        os.makedirs(CONFIG_DIR, exist_ok=True)
+                        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                            json.dump(self.config, f, indent=2)
+                        self.config_mtime = os.path.getmtime(CONFIG_PATH)
+                    except OSError:
+                        pass
+                    self.active_mode_dial = f"Pos {slot}: Detent {preset.get('label', target)}"
+                    self.update_throttle_triggers()
+                    self._sync_virtual_outputs()
+            elif ttype == "profile":
+                prof_path = os.path.join(CONFIG_DIR, "profiles", f"{target}.json")
+                if os.path.exists(prof_path):
+                    try:
+                        saved_md = json.loads(json.dumps(md))
+                        saved_watchers = dict(self.config.get("game_watchers", {}))
+                        with open(prof_path, "r", encoding="utf-8") as f:
+                            new_cfg = json.load(f)
+                        new_cfg["mode_dial"] = saved_md
+                        if "game_watchers" not in new_cfg:
+                            new_cfg["game_watchers"] = saved_watchers
+                        os.makedirs(CONFIG_DIR, exist_ok=True)
+                        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                            json.dump(new_cfg, f, indent=2)
+                        self.reload_config()
+                        self.active_mode_dial = f"Pos {slot}: Profile {target}"
+                        self.active_auto_profile = target
+                    except Exception as e:
+                        if getattr(self, "debug", False):
+                            print(f"mode_dial profile switch failed for {target}: {e}", file=sys.stderr)
+            self.emit_telemetry()
+        return True
+
     def update_throttle_triggers(self):
         settings = self.config.get("settings", DEFAULT_SETTINGS)
         if self.tm is not None:
             norm = self._normalized_throttle()
             if settings.get("invert_throttle", False):
                 norm = 1.0 - norm
+            norm, _detent_cutoff = self._process_throttle_detents(norm)
             t_dz, t_expo, t_sat, t_pts = self._axis_curve("THROTTLE", 0.0, 1.0)
             if t_dz > 0.0:
                 norm = 0.0 if norm <= t_dz else min(1.0, (norm - t_dz) / max(1e-6, 1.0 - t_dz))
@@ -913,21 +1198,30 @@ class AC8HotasBridge:
             self.xbox_out["rt"] = self.tm.throttle
             return
 
+        has_throttle_input = bool(getattr(self, "throttle_axes", None)) or getattr(self, "throttle", None) is not None
+        norm = 0.0
+        detent_idle_cutoff = False
+        if has_throttle_input:
+            raw_norm = self._normalized_throttle()
+            if settings.get("invert_throttle", False):
+                raw_norm = 1.0 - raw_norm
+            norm, detent_idle_cutoff = self._process_throttle_detents(raw_norm)
+
+        effective_high_g = self.high_g_held or getattr(self, "_detent_high_g_held", False)
+        effective_lt = self.lt_btn_held or getattr(self, "_detent_lt_held", False)
+        effective_rt = self.rt_btn_held or getattr(self, "_detent_rt_held", False)
+
         smart_hg = bool(settings.get("smart_high_g", False)) and abs(self.stick_ly_norm) > 0.85
-        if self.high_g_held or (smart_hg and (self.xbox_out["lt"] > 30 or self.xbox_out["rt"] > 30)):
+        if effective_high_g or (smart_hg and (self.xbox_out["lt"] > 30 or self.xbox_out["rt"] > 30)):
             self._write_abs(ecodes.ABS_Z, 255)
             self._write_abs(ecodes.ABS_RZ, 255)
             return
 
-        lt = 255 if self.lt_btn_held else 0
-        rt = 255 if self.rt_btn_held else 0
+        lt = 255 if effective_lt else 0
+        rt = 255 if effective_rt else 0
 
-        has_throttle_input = bool(getattr(self, "throttle_axes", None)) or getattr(self, "throttle", None) is not None
-        if has_throttle_input and not self.lt_btn_held and not self.rt_btn_held:
-            norm = self._normalized_throttle()
-            if settings.get("invert_throttle", False):
-                norm = 1.0 - norm
-            idle_cutoff = bool(settings.get("throttle_idle_cutoff", False))
+        if has_throttle_input and not effective_lt and not effective_rt:
+            idle_cutoff = bool(settings.get("throttle_idle_cutoff", False)) or detent_idle_cutoff
             center = max(0.20, min(0.80, float(settings.get("throttle_center", 0.50))))
             db = max(0.02, min(0.15, float(settings.get("throttle_deadband", 0.05))))
             hi_edge = min(0.95, center + db)
@@ -935,7 +1229,7 @@ class AC8HotasBridge:
             if norm > hi_edge:
                 rt = int(round(((norm - hi_edge) / max(1e-6, 1.0 - hi_edge)) * 255))
             elif norm < lo_edge:
-                if idle_cutoff and norm < 0.04:
+                if detent_idle_cutoff or (idle_cutoff and norm < 0.04):
                     lt = 0
                 else:
                     low_min = 0.04 if idle_cutoff else 0.0
@@ -1254,6 +1548,8 @@ class AC8HotasBridge:
             if self.debug:
                 print(f"[{side.upper()}] code={ev.code} (btn {bnum}) val={ev.value}")
             bkey = str(bnum)
+            if self._handle_mode_dial(side, bkey, ev.value):
+                return
             if not hasattr(self, "_tempo_state"):
                 self._tempo_state = {}
             if not hasattr(self, "_macro_queue"):
@@ -1309,6 +1605,10 @@ class AC8HotasBridge:
             self.detected_models[side] = (detect_vkb_model(dev.info.product, dev.name, side) or "") if dev is not None else ""
             if dev is None:
                 continue
+            try:
+                self.held_btns[side] = [str(btn_num(c)) for c in dev.active_keys()]
+            except Exception:
+                self.held_btns[side] = []
             for code, info in dev.capabilities().get(ecodes.EV_ABS, []):
                 if code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
                     continue

@@ -225,6 +225,53 @@ DEFAULT_SLOTS = {
     },
 }
 
+DEFAULT_DETENT_PRESETS = {
+    "none": {"label": "None (Linear / Default)", "zones": []},
+    "idle_ab": {
+        "label": "Idle Cutoff + Afterburner (MIL 80%)",
+        "zones": [
+            {"name": "Idle Cutoff", "pos": 0.06, "width": 0.04, "mode": "below", "snap": 0.0, "action": "NONE", "trigger": "hold"},
+            {"name": "Afterburner", "pos": 0.80, "width": 0.04, "mode": "above", "snap": 0.80, "action": "RT", "trigger": "hold"},
+        ],
+    },
+    "ab_only": {
+        "label": "Afterburner Detent Only (80%)",
+        "zones": [
+            {"name": "Afterburner", "pos": 0.80, "width": 0.04, "mode": "above", "snap": 0.80, "action": "RT", "trigger": "hold"},
+        ],
+    },
+    "center_space": {
+        "label": "Center Reverse Detent (50% Space)",
+        "zones": [
+            {"name": "Center Stop", "pos": 0.50, "width": 0.06, "mode": "in", "snap": 0.50, "action": "NONE", "trigger": "hold"},
+        ],
+    },
+    "ac_cruise_ab": {
+        "label": "Ace Combat (Idle + Cruise 50% + AB 82%)",
+        "zones": [
+            {"name": "Idle Cutoff", "pos": 0.05, "width": 0.03, "mode": "below", "snap": 0.0, "action": "NONE", "trigger": "hold"},
+            {"name": "Cruise Center", "pos": 0.50, "width": 0.05, "mode": "in", "snap": 0.50, "action": "NONE", "trigger": "hold"},
+            {"name": "Afterburner", "pos": 0.82, "width": 0.04, "mode": "above", "snap": 0.82, "action": "RT", "trigger": "hold"},
+        ],
+    },
+}
+
+DEFAULT_THROTTLE_DETENTS = {
+    "enabled": False,
+    "active_preset": "none",
+    "zones": [],
+    "presets": {},
+}
+
+DEFAULT_MODE_DIAL = {
+    "enabled": False,
+    "side": "throttle",
+    "positions": [
+        {"slot": i, "btn": str(2 + i), "label": f"Pos {i}", "target_type": "none", "target": ""}
+        for i in range(1, 6)
+    ],
+}
+
 DEFAULT_CONFIG = {
     "settings": DEFAULT_SETTINGS,
     "stick": {
@@ -279,6 +326,8 @@ DEFAULT_CONFIG = {
     "macros": {},
     "tempo": {s: {} for s in SLOTS},
     "axis_curves": {},
+    "throttle_detents": json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS)),
+    "mode_dial": json.loads(json.dumps(DEFAULT_MODE_DIAL)),
 }
 
 DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
@@ -292,6 +341,9 @@ last_input = {
     "devices": {s: "" for s in SLOTS},
     "detected_models": {s: None for s in SLOTS},
     "active_auto_profile": None,
+    "active_mode_dial": "",
+    "active_detents": [],
+    "throttle_norm": 0.0,
     "device": None,
     "button": None,
     "ts": 0,
@@ -347,6 +399,24 @@ def normalize_config(cfg):
             cfg["tempo"].setdefault(slot, {})
     if "axis_curves" not in cfg or not isinstance(cfg["axis_curves"], dict):
         cfg["axis_curves"] = {}
+    if "throttle_detents" not in cfg or not isinstance(cfg["throttle_detents"], dict):
+        cfg["throttle_detents"] = json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS))
+    else:
+        td = cfg["throttle_detents"]
+        td.setdefault("enabled", False)
+        td.setdefault("active_preset", "none")
+        if not isinstance(td.get("zones"), list):
+            td["zones"] = []
+        if not isinstance(td.get("presets"), dict):
+            td["presets"] = {}
+    if "mode_dial" not in cfg or not isinstance(cfg["mode_dial"], dict):
+        cfg["mode_dial"] = json.loads(json.dumps(DEFAULT_MODE_DIAL))
+    else:
+        md = cfg["mode_dial"]
+        md.setdefault("enabled", False)
+        md.setdefault("side", "throttle")
+        if not isinstance(md.get("positions"), list) or not md["positions"]:
+            md["positions"] = json.loads(json.dumps(DEFAULT_MODE_DIAL["positions"]))
     return cfg
 
 
@@ -658,6 +728,12 @@ def input_listener():
             assigned[side] = True
             detected_names[side] = d.name
             detected_models[side] = detect_vkb_model(d.info.product, d.name, side)
+            try:
+                latched = [str(btn_num(c)) for c in d.active_keys()]
+            except Exception:
+                latched = []
+            with last_input_lock:
+                last_input["held"][side] = latched
             for code, info in d.capabilities().get(ecodes.EV_ABS, []):
                 if code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
                     continue
@@ -994,6 +1070,52 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .watchers-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 280px; overflow-y: auto; scrollbar-width: thin; }
   .watcher-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
   .watcher-row input, .watcher-row select { margin-bottom: 0 !important; padding: 6px 8px !important; }
+  .detent-gauge-wrap { margin: 8px 0 14px; }
+  .detent-gauge-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; font-family: var(--mono); }
+  .detent-gauge {
+    position: relative; height: 34px; border-radius: 6px;
+    background: var(--bg); border: 1px solid var(--border); overflow: hidden;
+  }
+  .detent-zone-band {
+    position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+    font: 700 9.5px/1 var(--mono); color: var(--text); white-space: nowrap; overflow: hidden;
+    border-inline: 1px solid rgba(255,255,255,0.18); pointer-events: none;
+  }
+  .detent-zone-band.below { background: rgba(224, 90, 90, 0.28); border-color: rgba(224, 90, 90, 0.65); }
+  .detent-zone-band.in { background: rgba(77, 157, 224, 0.28); border-color: rgba(77, 157, 224, 0.7); }
+  .detent-zone-band.above { background: rgba(224, 165, 66, 0.28); border-color: rgba(224, 165, 66, 0.7); }
+  .detent-live-needle {
+    position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ok);
+    box-shadow: 0 0 8px rgba(63, 185, 122, 0.85); pointer-events: none; transition: left 0.08s linear;
+  }
+  .detent-ticks { display: flex; justify-content: space-between; font: 600 10px/1 var(--mono); color: var(--muted); margin-top: 3px; }
+  .detent-row {
+    display: grid;
+    grid-template-columns: minmax(90px, 1.1fr) 98px 58px 88px 64px minmax(105px, 1.1fr) 94px auto;
+    gap: 5px; align-items: center;
+    padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+  }
+  .detent-row input, .detent-row select { margin-bottom: 0 !important; padding: 4px 6px !important; font-size: 11.5px !important; }
+  .detent-pos-wrap { display: flex; gap: 3px; align-items: center; }
+  .detent-pos-wrap input { width: 52px; }
+  .detent-hdr {
+    display: grid;
+    grid-template-columns: minmax(90px, 1.1fr) 98px 58px 88px 64px minmax(105px, 1.1fr) 94px 28px;
+    gap: 5px; padding: 0 6px; margin-bottom: 4px;
+    font: 700 10px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .dial-row {
+    display: grid; grid-template-columns: 68px 64px 150px minmax(0, 1fr);
+    gap: 8px; align-items: center;
+    padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+  }
+  .dial-row.latched { border-color: var(--ok); background: rgba(63, 185, 122, 0.10); }
+  .dial-row input, .dial-row select { margin-bottom: 0 !important; padding: 5px 7px !important; font-size: 12px !important; }
+  @media (max-width: 720px) {
+    .detent-hdr { display: none; }
+    .detent-row { grid-template-columns: 1fr 1fr; }
+    .dial-row { grid-template-columns: 1fr 1fr; }
+  }
 
   .sheet-wrap {
     background: var(--panel); border-radius: 8px; overflow-x: auto;
@@ -1213,6 +1335,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
         <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
         <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
+        <button id="btn-detents" type="button" class="menu-item" role="menuitem">Throttle Detents…</button>
+        <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
@@ -1240,6 +1364,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
+      <button id="btn-bar-detents" type="button" class="toggle small" title="Configure software throttle detents (Idle Cutoff, Cruise, Afterburner)">Detents</button>
+      <button id="btn-bar-mode-dial" type="button" class="toggle small" title="Assign profiles or detent presets to the 5-position STECS Mode Dial">Mode Dial</button>
       <button id="btn-tuning" type="button" class="toggle small">Tuning</button>
       <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
     </div>
@@ -1538,6 +1664,60 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="dlg-actions">
     <button id="bundle-import-cancel" type="button">Cancel</button>
     <button id="bundle-import-confirm" type="button" class="primary">Import Bundle</button>
+  </div>
+</dialog>
+
+<dialog id="detents-dialog" closedby="any" aria-labelledby="detents-title" style="--dlg-w: 790px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="detents-title">Throttle Detents (Software — Safe, No Flashing)</h1>
+  <p>Place your STECS handle against a physical detent bump and click <strong>Cap</strong> to lock in its exact position. Works in both Xbox and Thrustmaster modes.</p>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
+      <input type="checkbox" id="detents-enabled" /> Enable Throttle Detents
+    </label>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+      <select id="detents-preset-sel" class="dlg-select" style="width:auto;min-width:210px;margin-bottom:0;padding:4px 8px;font-size:12px;"></select>
+      <button id="btn-detent-load-preset" type="button" class="small">Load Preset</button>
+      <button id="btn-detent-save-preset" type="button" class="small">Save Preset…</button>
+      <button id="btn-detent-del-preset" type="button" class="small danger-text">Delete</button>
+    </div>
+  </div>
+  <div class="detent-gauge-wrap">
+    <div class="detent-gauge-head">
+      <span id="detents-live-pct">Live STECS Throttle: —</span>
+      <span id="detents-live-active">Active: none</span>
+    </div>
+    <div id="detents-gauge" class="detent-gauge">
+      <div id="detents-live-needle" class="detent-live-needle" style="left:0%;"></div>
+    </div>
+    <div class="detent-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+  </div>
+  <div class="detent-hdr">
+    <span>Name</span><span>Pos %</span><span>Width %</span><span>Mode</span><span>Snap %</span><span>Action</span><span>Trigger</span><span></span>
+  </div>
+  <div id="detents-list" class="watchers-list" style="max-height:240px;margin-top:0;"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+    <button id="btn-detent-add" type="button" class="small">+ Add Detent</button>
+    <button id="btn-detent-capture-new" type="button" class="small">+ Capture at Current Throttle</button>
+  </div>
+  <div class="dlg-actions">
+    <button id="detents-cancel" type="button">Cancel</button>
+    <button id="detents-save" type="button" class="primary">Apply Detents</button>
+  </div>
+</dialog>
+
+<dialog id="mode-dial-dialog" closedby="any" aria-labelledby="mode-dial-title" style="--dlg-w: 690px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="mode-dial-title">STECS 5-Position Mode Dial Switcher</h1>
+  <p>Turn the 5-position rotary dial on your STECS Mini (<code>B3</code>–<code>B7</code>) to switch FlightDeck <strong>Game Profiles</strong> or <strong>Throttle Detent Presets</strong> on the fly. Dial mappings stay intact across profile switches.</p>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
+      <input type="checkbox" id="mode-dial-enabled" /> Enable 5-Position Mode Dial Switcher
+    </label>
+    <span id="mode-dial-live-pill" class="pill">Dial: —</span>
+  </div>
+  <div id="mode-dial-list" class="watchers-list" style="max-height:320px;"></div>
+  <div class="dlg-actions">
+    <button id="mode-dial-cancel" type="button">Cancel</button>
+    <button id="mode-dial-save" type="button" class="primary">Apply Mode Dial</button>
   </div>
 </dialog>
 
@@ -2863,6 +3043,7 @@ function renderSettings() {
   const tdb = s.throttle_deadband ?? 0.05;
   document.getElementById("opt-tdb").value = tdb;
   document.getElementById("lbl-tdb").textContent = Math.round(tdb * 100) + "%";
+  updateDetentAndDialBarButtons();
   updateModeUI();
   drawCurve();
 }
@@ -3863,6 +4044,440 @@ document.getElementById("tempo-macros-save").addEventListener("click", () => {
   showToast("Applied Tempo & Macros — Save & Apply to activate on bridge.");
 });
 
+// ---------------------------------------------------------------------------
+// Software Throttle Detents & STECS 5-Position Mode Dial Switcher
+// ---------------------------------------------------------------------------
+const BUILTIN_DETENT_PRESETS = {
+  none: { label: "None (Linear / Default)", zones: [] },
+  idle_ab: {
+    label: "Idle Cutoff + Afterburner (MIL 80%)",
+    zones: [
+      { name: "Idle Cutoff", pos: 0.06, width: 0.04, mode: "below", snap: 0.0, action: "NONE", trigger: "hold" },
+      { name: "Afterburner", pos: 0.80, width: 0.04, mode: "above", snap: 0.80, action: "RT", trigger: "hold" },
+    ],
+  },
+  ab_only: {
+    label: "Afterburner Detent Only (80%)",
+    zones: [
+      { name: "Afterburner", pos: 0.80, width: 0.04, mode: "above", snap: 0.80, action: "RT", trigger: "hold" },
+    ],
+  },
+  center_space: {
+    label: "Center Reverse Detent (50% Space)",
+    zones: [
+      { name: "Center Stop", pos: 0.50, width: 0.06, mode: "in", snap: 0.50, action: "NONE", trigger: "hold" },
+    ],
+  },
+  ac_cruise_ab: {
+    label: "Ace Combat (Idle + Cruise 50% + AB 82%)",
+    zones: [
+      { name: "Idle Cutoff", pos: 0.05, width: 0.03, mode: "below", snap: 0.0, action: "NONE", trigger: "hold" },
+      { name: "Cruise Center", pos: 0.50, width: 0.05, mode: "in", snap: 0.50, action: "NONE", trigger: "hold" },
+      { name: "Afterburner", pos: 0.82, width: 0.04, mode: "above", snap: 0.82, action: "RT", trigger: "hold" },
+    ],
+  },
+};
+
+let detentsDraft = { enabled: false, active_preset: "none", zones: [], presets: {} };
+let modeDialDraft = { enabled: false, side: "throttle", positions: [] };
+let lastAxesRaw = {};
+let lastHeldBtns = { stick: [], throttle: [], aux: [] };
+let lastModeDialStatus = "";
+
+function defaultModeDialConfig() {
+  return {
+    enabled: false,
+    side: "throttle",
+    positions: [1, 2, 3, 4, 5].map(i => ({
+      slot: i, btn: String(2 + i), label: `Pos ${i}`, target_type: "none", target: "",
+    })),
+  };
+}
+
+function getAllDetentPresets(customMap) {
+  const out = {};
+  for (const [k, v] of Object.entries(BUILTIN_DETENT_PRESETS)) out[k] = { ...v, builtin: true };
+  for (const [k, v] of Object.entries(customMap || {})) {
+    if (v && typeof v === "object") out[k] = { label: v.label || k, zones: v.zones || [], builtin: false };
+  }
+  return out;
+}
+
+function getLiveThrottleNorm() {
+  const thAxes = (lastAxesRaw && lastAxesRaw.throttle) || {};
+  const mapped = Object.entries((cfg.throttle && cfg.throttle.axes) || {})
+    .filter(([, role]) => role === "THROTTLE")
+    .map(([ax]) => thAxes[ax])
+    .filter(info => info && info.max > info.min);
+  const src = mapped.length ? mapped : [thAxes.ABS_X, thAxes.ABS_Y].filter(info => info && info.max > info.min);
+  if (!src.length) return null;
+  let norm = src.reduce((acc, info) => acc + Math.max(0, Math.min(1, (info.val - info.min) / (info.max - info.min))), 0) / src.length;
+  if (cfg.settings && cfg.settings.invert_throttle) norm = 1.0 - norm;
+  return Math.max(0, Math.min(1, norm));
+}
+
+function updateDetentAndDialBarButtons() {
+  const db = document.getElementById("btn-bar-detents");
+  if (db) {
+    const td = cfg.throttle_detents || {};
+    const count = (td.zones || []).length;
+    db.classList.toggle("active", !!(td.enabled && count > 0));
+    db.textContent = (td.enabled && count > 0) ? `Detents (${count})` : "Detents";
+  }
+  const mb = document.getElementById("btn-bar-mode-dial");
+  if (mb) {
+    const md = cfg.mode_dial || {};
+    const bound = (md.positions || []).filter(p => p.target_type && p.target_type !== "none" && p.target).length;
+    mb.classList.toggle("active", !!(md.enabled && bound > 0));
+    const heldTh = (lastHeldBtns && lastHeldBtns.throttle) || [];
+    const cur = (md.positions || []).find(p => heldTh.includes(String(p.btn)));
+    mb.textContent = (md.enabled && cur) ? `Dial: Pos ${cur.slot}` : (md.enabled ? `Dial (${bound})` : "Mode Dial");
+  }
+}
+
+function renderDetentGauge() {
+  const gauge = document.getElementById("detents-gauge");
+  if (!gauge) return;
+  gauge.querySelectorAll(".detent-zone-band").forEach(el => el.remove());
+  const needle = document.getElementById("detents-live-needle");
+  const zones = detentsDraft.zones || [];
+  const live = getLiveThrottleNorm();
+  const activeNames = [];
+  for (const z of zones) {
+    const pos = Math.max(0, Math.min(1, Number(z.pos ?? 0.5)));
+    const width = Math.max(0, Math.min(0.25, Number(z.width ?? 0.04)));
+    const mode = z.mode || "in";
+    let lo = 0, hi = 1;
+    if (mode === "below") { lo = 0; hi = pos; }
+    else if (mode === "above") { lo = pos; hi = 1; }
+    else { lo = Math.max(0, pos - width / 2); hi = Math.min(1, pos + width / 2); }
+    const band = document.createElement("div");
+    band.className = `detent-zone-band ${mode}`;
+    band.style.left = `${(lo * 100).toFixed(1)}%`;
+    band.style.width = `${Math.max(1.2, (hi - lo) * 100).toFixed(1)}%`;
+    band.textContent = (hi - lo) >= 0.09 ? (z.name || mode) : "";
+    band.title = `${z.name || "Detent"} (${mode} @ ${Math.round(pos * 100)}%)`;
+    gauge.insertBefore(band, needle);
+    if (live !== null) {
+      const isAct = mode === "below" ? live <= pos : (mode === "above" ? live >= pos : Math.abs(live - pos) <= width / 2);
+      if (isAct && detentsDraft.enabled) activeNames.push(z.name || mode);
+    }
+  }
+  const pctEl = document.getElementById("detents-live-pct");
+  const actEl = document.getElementById("detents-live-active");
+  if (live === null) {
+    if (pctEl) pctEl.textContent = "Live STECS Throttle: (no axis data)";
+    if (needle) needle.style.left = "0%";
+  } else {
+    const pct = Math.round(live * 100);
+    if (pctEl) pctEl.textContent = `Live STECS Throttle: ${pct}%`;
+    if (needle) needle.style.left = `calc(${(live * 100).toFixed(1)}% - 1px)`;
+  }
+  if (actEl) actEl.textContent = activeNames.length ? `Active: ${activeNames.join(", ")}` : "Active: none";
+}
+
+function populateDetentPresetSelect() {
+  const sel = document.getElementById("detents-preset-sel");
+  const prev = sel.value || detentsDraft.active_preset || "idle_ab";
+  sel.textContent = "";
+  const all = getAllDetentPresets(detentsDraft.presets);
+  for (const [k, v] of Object.entries(all)) {
+    const o = document.createElement("option");
+    o.value = k;
+    o.textContent = v.builtin ? v.label : `${v.label} (Custom)`;
+    sel.appendChild(o);
+  }
+  sel.value = all[prev] ? prev : "idle_ab";
+  document.getElementById("btn-detent-del-preset").disabled = !all[sel.value] || all[sel.value].builtin;
+}
+
+function renderDetentsModal() {
+  document.getElementById("detents-enabled").checked = !!detentsDraft.enabled;
+  populateDetentPresetSelect();
+  const list = document.getElementById("detents-list");
+  list.textContent = "";
+  (detentsDraft.zones || []).forEach((z, idx) => {
+    const row = document.createElement("div");
+    row.className = "detent-row";
+
+    const nameInp = document.createElement("input");
+    nameInp.className = "dlg-input"; nameInp.placeholder = "Detent name"; nameInp.value = z.name || "";
+    nameInp.addEventListener("input", () => { z.name = nameInp.value; renderDetentGauge(); });
+
+    const posWrap = document.createElement("div"); posWrap.className = "detent-pos-wrap";
+    const posInp = document.createElement("input");
+    posInp.className = "dlg-input"; posInp.type = "number"; posInp.min = "0"; posInp.max = "100"; posInp.step = "1";
+    posInp.value = String(Math.round(Number(z.pos ?? 0.5) * 100));
+    posInp.addEventListener("change", () => {
+      z.pos = Math.max(0, Math.min(1, Number(posInp.value || 0) / 100));
+      renderDetentGauge();
+    });
+    const capBtn = document.createElement("button");
+    capBtn.type = "button"; capBtn.className = "small"; capBtn.textContent = "Cap";
+    capBtn.title = "Capture current physical STECS throttle position";
+    capBtn.addEventListener("click", () => {
+      const live = getLiveThrottleNorm();
+      if (live === null) { showToast("Move your STECS throttle first", true); return; }
+      z.pos = Math.round(live * 100) / 100;
+      posInp.value = String(Math.round(z.pos * 100));
+      renderDetentGauge();
+      showToast(`Captured ${Math.round(z.pos * 100)}% for "${z.name || "Detent"}"`);
+    });
+    posWrap.append(posInp, capBtn);
+
+    const wInp = document.createElement("input");
+    wInp.className = "dlg-input"; wInp.type = "number"; wInp.min = "0"; wInp.max = "25"; wInp.step = "1";
+    wInp.value = String(Math.round(Number(z.width ?? 0.04) * 100));
+    wInp.addEventListener("change", () => {
+      z.width = Math.max(0, Math.min(0.25, Number(wInp.value || 0) / 100));
+      renderDetentGauge();
+    });
+
+    const modeSel = document.createElement("select");
+    modeSel.className = "dlg-select";
+    for (const [val, lbl] of [["below", "Below ≤"], ["in", "In Zone"], ["above", "Above ≥"]]) {
+      const o = document.createElement("option"); o.value = val; o.textContent = lbl; modeSel.appendChild(o);
+    }
+    modeSel.value = z.mode || "in";
+    modeSel.addEventListener("change", () => { z.mode = modeSel.value; renderDetentGauge(); });
+
+    const snapInp = document.createElement("input");
+    snapInp.className = "dlg-input"; snapInp.type = "number"; snapInp.min = "0"; snapInp.max = "100"; snapInp.step = "1";
+    snapInp.placeholder = "off";
+    snapInp.value = (z.snap === null || z.snap === undefined || z.snap === "") ? "" : String(Math.round(Number(z.snap) * 100));
+    snapInp.addEventListener("change", () => {
+      const raw = snapInp.value.trim();
+      z.snap = raw === "" ? null : Math.max(0, Math.min(1, Number(raw) / 100));
+    });
+
+    const actSel = document.createElement("select");
+    actSel.className = "dlg-select";
+    populateActionSelect(actSel, z.action || "NONE");
+    actSel.addEventListener("change", () => { z.action = actSel.value; });
+
+    const trigSel = document.createElement("select");
+    trigSel.className = "dlg-select";
+    for (const [val, lbl] of [["hold", "Hold"], ["pulse_enter", "Pulse Enter"], ["pulse_exit", "Pulse Exit"]]) {
+      const o = document.createElement("option"); o.value = val; o.textContent = lbl; trigSel.appendChild(o);
+    }
+    trigSel.value = z.trigger || "hold";
+    trigSel.addEventListener("change", () => { z.trigger = trigSel.value; });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button"; delBtn.className = "small danger-text"; delBtn.textContent = "×";
+    delBtn.addEventListener("click", () => { detentsDraft.zones.splice(idx, 1); renderDetentsModal(); });
+
+    row.append(nameInp, posWrap, wInp, modeSel, snapInp, actSel, trigSel, delBtn);
+    list.appendChild(row);
+  });
+  if (!list.children.length) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "font-size:12px;color:var(--muted);padding:6px 2px;";
+    empty.textContent = "No detent zones configured — load a preset or click '+ Capture at Current Throttle'.";
+    list.appendChild(empty);
+  }
+  renderDetentGauge();
+}
+
+function openDetentsModal() {
+  closeToolsPopover();
+  detentsDraft = JSON.parse(JSON.stringify(cfg.throttle_detents || { enabled: false, active_preset: "none", zones: [], presets: {} }));
+  detentsDraft.zones ||= [];
+  detentsDraft.presets ||= {};
+  renderDetentsModal();
+  document.getElementById("detents-dialog").showModal();
+}
+
+document.getElementById("btn-detents").addEventListener("click", openDetentsModal);
+document.getElementById("btn-bar-detents").addEventListener("click", openDetentsModal);
+document.getElementById("detents-enabled").addEventListener("change", e => {
+  detentsDraft.enabled = e.target.checked;
+  renderDetentGauge();
+});
+document.getElementById("detents-preset-sel").addEventListener("change", () => {
+  const key = document.getElementById("detents-preset-sel").value;
+  const all = getAllDetentPresets(detentsDraft.presets);
+  document.getElementById("btn-detent-del-preset").disabled = !all[key] || all[key].builtin;
+});
+document.getElementById("btn-detent-load-preset").addEventListener("click", () => {
+  const key = document.getElementById("detents-preset-sel").value;
+  const all = getAllDetentPresets(detentsDraft.presets);
+  const p = all[key];
+  if (!p) return;
+  detentsDraft.active_preset = key;
+  detentsDraft.enabled = key !== "none";
+  detentsDraft.zones = JSON.parse(JSON.stringify(p.zones || []));
+  renderDetentsModal();
+  showToast(`Loaded preset: ${p.label}`);
+});
+document.getElementById("btn-detent-save-preset").addEventListener("click", async () => {
+  const raw = await showModal({
+    title: "Save Detent Preset",
+    message: "Enter a name for this custom throttle detent preset (assignable to the STECS Mode Dial too):",
+    okLabel: "Save Preset",
+    inputDefault: "My STECS Detents",
+  });
+  if (!raw) return;
+  const key = raw.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "custom_detent";
+  detentsDraft.presets ||= {};
+  detentsDraft.presets[key] = { label: raw, zones: JSON.parse(JSON.stringify(detentsDraft.zones || [])) };
+  detentsDraft.active_preset = key;
+  populateDetentPresetSelect();
+  document.getElementById("detents-preset-sel").value = key;
+  document.getElementById("btn-detent-del-preset").disabled = false;
+  showToast(`Saved detent preset "${raw}"`);
+});
+document.getElementById("btn-detent-del-preset").addEventListener("click", () => {
+  const key = document.getElementById("detents-preset-sel").value;
+  if (!key || BUILTIN_DETENT_PRESETS[key]) return;
+  delete detentsDraft.presets[key];
+  if (detentsDraft.active_preset === key) detentsDraft.active_preset = "none";
+  populateDetentPresetSelect();
+});
+document.getElementById("btn-detent-add").addEventListener("click", () => {
+  detentsDraft.zones.push({ name: "Detent", pos: 0.80, width: 0.04, mode: "above", snap: 0.80, action: "NONE", trigger: "hold" });
+  detentsDraft.enabled = true;
+  renderDetentsModal();
+});
+document.getElementById("btn-detent-capture-new").addEventListener("click", () => {
+  const live = getLiveThrottleNorm();
+  if (live === null) { showToast("Move your STECS throttle first", true); return; }
+  const pos = Math.round(live * 100) / 100;
+  const mode = pos <= 0.15 ? "below" : (pos >= 0.65 ? "above" : "in");
+  const snap = pos <= 0.15 ? 0.0 : pos;
+  const name = pos <= 0.15 ? "Idle Cutoff" : (pos >= 0.65 ? "Afterburner" : "Cruise Detent");
+  detentsDraft.zones.push({ name, pos, width: 0.04, mode, snap, action: mode === "above" ? "RT" : "NONE", trigger: "hold" });
+  detentsDraft.enabled = true;
+  renderDetentsModal();
+  showToast(`Added "${name}" at ${Math.round(pos * 100)}%`);
+});
+document.getElementById("detents-cancel").addEventListener("click", () => {
+  document.getElementById("detents-dialog").close();
+});
+document.getElementById("detents-save").addEventListener("click", () => {
+  cfg.throttle_detents = JSON.parse(JSON.stringify(detentsDraft));
+  setDirty(true);
+  document.getElementById("detents-dialog").close();
+  renderAll();
+  showToast("Applied Throttle Detents — Save & Apply to activate on bridge.");
+});
+
+function updateModeDialLiveHighlight() {
+  const heldTh = (lastHeldBtns && lastHeldBtns.throttle) || [];
+  let activeSlot = null;
+  document.querySelectorAll("#mode-dial-list .dial-row").forEach(row => {
+    const btn = row.dataset.btn || "";
+    const isOn = btn && heldTh.includes(btn);
+    row.classList.toggle("latched", !!isOn);
+    if (isOn) activeSlot = row.dataset.slot;
+  });
+  const pill = document.getElementById("mode-dial-live-pill");
+  if (pill) {
+    if (activeSlot) {
+      pill.textContent = `Dial: Pos ${activeSlot}`;
+      pill.className = "pill ok";
+    } else {
+      pill.textContent = "Dial: —";
+      pill.className = "pill";
+    }
+  }
+}
+
+function renderModeDialModal() {
+  document.getElementById("mode-dial-enabled").checked = !!modeDialDraft.enabled;
+  const list = document.getElementById("mode-dial-list");
+  list.textContent = "";
+  const allPresets = getAllDetentPresets((cfg.throttle_detents && cfg.throttle_detents.presets) || {});
+  (modeDialDraft.positions || []).forEach(pos => {
+    const row = document.createElement("div");
+    row.className = "dial-row";
+    row.dataset.slot = String(pos.slot);
+    row.dataset.btn = String(pos.btn || "");
+
+    const lbl = document.createElement("div");
+    lbl.style.cssText = "font-family:var(--mono);font-weight:700;font-size:12px;color:var(--accent);";
+    lbl.textContent = `Pos ${pos.slot}`;
+
+    const btnInp = document.createElement("input");
+    btnInp.className = "dlg-input"; btnInp.type = "text"; btnInp.value = `B${pos.btn || ""}`;
+    btnInp.title = "Physical button number on throttle (STECS 5-pos dial is B3–B7)";
+    btnInp.addEventListener("change", () => {
+      const cleaned = btnInp.value.replace(/[^0-9]/g, "");
+      pos.btn = cleaned;
+      btnInp.value = cleaned ? `B${cleaned}` : "";
+      row.dataset.btn = cleaned;
+      updateModeDialLiveHighlight();
+    });
+
+    const typeSel = document.createElement("select");
+    typeSel.className = "dlg-select";
+    for (const [val, txt] of [["none", "Unused (Normal)"], ["profile", "Saved Profile"], ["detent", "Detent Preset"]]) {
+      const o = document.createElement("option"); o.value = val; o.textContent = txt; typeSel.appendChild(o);
+    }
+    typeSel.value = pos.target_type || "none";
+
+    const tgtSel = document.createElement("select");
+    tgtSel.className = "dlg-select";
+    const fillTargets = () => {
+      tgtSel.textContent = "";
+      if (typeSel.value === "profile") {
+        tgtSel.disabled = false;
+        const profs = [...new Set([...(cachedProfiles || []), ...(pos.target ? [pos.target] : [])])];
+        if (!profs.length) {
+          const o = document.createElement("option"); o.value = ""; o.textContent = "(No saved profiles yet)"; tgtSel.appendChild(o);
+        } else {
+          for (const p of profs) { const o = document.createElement("option"); o.value = p; o.textContent = p; tgtSel.appendChild(o); }
+        }
+        tgtSel.value = profs.includes(pos.target) ? pos.target : (profs[0] || "");
+        pos.target = tgtSel.value;
+      } else if (typeSel.value === "detent") {
+        tgtSel.disabled = false;
+        for (const [k, v] of Object.entries(allPresets)) {
+          const o = document.createElement("option"); o.value = k; o.textContent = v.builtin ? v.label : `${v.label} (Custom)`; tgtSel.appendChild(o);
+        }
+        tgtSel.value = allPresets[pos.target] ? pos.target : "idle_ab";
+        pos.target = tgtSel.value;
+      } else {
+        tgtSel.disabled = true;
+        const o = document.createElement("option"); o.value = ""; o.textContent = "—"; tgtSel.appendChild(o);
+        pos.target = "";
+      }
+    };
+    typeSel.addEventListener("change", () => { pos.target_type = typeSel.value; fillTargets(); });
+    tgtSel.addEventListener("change", () => { pos.target = tgtSel.value; });
+    fillTargets();
+
+    row.append(lbl, btnInp, typeSel, tgtSel);
+    list.appendChild(row);
+  });
+  updateModeDialLiveHighlight();
+}
+
+async function openModeDialModal() {
+  closeToolsPopover();
+  await refreshProfiles();
+  const src = cfg.mode_dial && Array.isArray(cfg.mode_dial.positions) && cfg.mode_dial.positions.length
+    ? cfg.mode_dial
+    : defaultModeDialConfig();
+  modeDialDraft = JSON.parse(JSON.stringify(src));
+  renderModeDialModal();
+  document.getElementById("mode-dial-dialog").showModal();
+}
+
+document.getElementById("btn-mode-dial").addEventListener("click", openModeDialModal);
+document.getElementById("btn-bar-mode-dial").addEventListener("click", openModeDialModal);
+document.getElementById("mode-dial-enabled").addEventListener("change", e => { modeDialDraft.enabled = e.target.checked; });
+document.getElementById("mode-dial-cancel").addEventListener("click", () => {
+  document.getElementById("mode-dial-dialog").close();
+});
+document.getElementById("mode-dial-save").addEventListener("click", () => {
+  cfg.mode_dial = JSON.parse(JSON.stringify(modeDialDraft));
+  setDirty(true);
+  document.getElementById("mode-dial-dialog").close();
+  renderAll();
+  showToast("Applied Mode Dial — Save & Apply to activate on bridge.");
+});
+
 function buildKneeboardDOM(target) {
   target.textContent = "";
   const game = GAMES[currentGameId()];
@@ -4238,6 +4853,26 @@ setInterval(async () => {
     } else {
       pill.classList.remove("active");
       if (data.device && data.button) pill.textContent = `Last: ${data.device.toUpperCase()} — Btn ${data.button}`;
+    }
+
+    if (data.axes_raw) {
+      lastAxesRaw = data.axes_raw;
+      if (document.getElementById("detents-dialog").open) renderDetentGauge();
+    }
+    if (data.held) {
+      lastHeldBtns = data.held;
+      updateDetentAndDialBarButtons();
+      if (document.getElementById("mode-dial-dialog").open) updateModeDialLiveHighlight();
+    }
+    if (Object.prototype.hasOwnProperty.call(data, "active_mode_dial")) {
+      const mdNext = data.active_mode_dial || "";
+      if (mdNext && mdNext !== lastModeDialStatus) {
+        lastModeDialStatus = mdNext;
+        showToast(`Mode Dial → ${mdNext}`);
+        if (!isDirty) {
+          fetch("/api/config").then(r => r.json()).then(nc => { cfg = nc; renderAll(); }).catch(() => {});
+        }
+      }
     }
 
     if (data.axes_raw && calActive) {
