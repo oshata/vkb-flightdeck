@@ -120,43 +120,59 @@ def njoy32_read_block(link, cfg: Config, cmd: int, addr: int, size: int) -> Bloc
     """Strictly read-only port of the NJoy32 Type=6 read path (sub_4e5514 + sub_4e4e30).
 
     1. Sends ONE 8-byte header with flags=ENGINE_B_FLAGS (cmd | 0xC0), size, addr, crc=0.
-    2. Sleeps read_delay1_ms (if > 0), then polls for the first reply header (0x5A).
-    3. Takes up to (report_size - HDR_SIZE - roff) bytes from the first packet.
-    4. Reads raw continuation packets (NO 8-byte header, up to report_size - roff
-       bytes per packet) until target bytes are collected.
-    5. Checks CRC-16/MODBUS over the full concatenated payload when h.crc16 != 0.
+    2. Sleeps read_delay1_ms (if > 0).
+    3. Outer sub-block loop (sub_4e5514.c:84-101) until `size` bytes are collected:
+       - Polls the sub-block reply header (`0x5A` at offset `reply_header_offset`).
+       - Reads up to (report_size - HDR_SIZE - roff) bytes from the first packet.
+       - Reads raw continuation packets (NO 8-byte header, up to report_size - roff
+         bytes per packet) until the sub-block target is collected.
+       - Checks CRC-16/MODBUS over each sub-block payload when h.crc16 != 0.
     """
     hdr = pack_hdr(cmd, size, addr, 0, flags=ENGINE_B_FLAGS)
     if not _emit(link, cfg, hdr):
         raise TransferError(ERR, "send failed")
     if cfg.read_delay1_ms > 0:
         time.sleep(cfg.read_delay1_ms / 1000.0)
-    reply = link.poll_feature(cfg.report_size, cfg.first_reply_polls, cfg.poll_ms)
-    if reply is None:
-        raise TransferError(ERR, "no reply inside the poll budget")
-    roff = cfg.reply_header_offset
-    h = parse_hdr(reply[roff:roff + HDR_SIZE])
-    if not h.is_reply:
-        raise TransferError(ERR, f"reply marker {h.marker:#04x} != 0x5a")
 
-    target = min(size, h.size) if h.size else size
+    roff = cfg.reply_header_offset
     first_cap = max(cfg.report_size - HDR_SIZE - roff, 0)
     cont_cap = max(cfg.report_size - roff, 0)
 
-    got = bytearray(reply[roff + HDR_SIZE:roff + HDR_SIZE + min(first_cap, target)])
-    while len(got) < target:
-        cont = link.wait_feature(cfg.report_size, cfg.reply_timeout_ms, cfg.poll_ms)
-        if cont is None:
-            raise TransferError(ERR, "continuation timeout")
-        rem = target - len(got)
-        chunk = cont[roff:roff + min(cont_cap, rem)]
-        if not chunk:
-            break
-        got += chunk
+    total = bytearray()
+    last_hdr: Header | None = None
+    sub_crcs: list[bool] = []
+    while len(total) < size:
+        reply = link.poll_feature(cfg.report_size, cfg.first_reply_polls, cfg.poll_ms)
+        if reply is None:
+            raise TransferError(ERR, "no reply inside the poll budget")
+        h = parse_hdr(reply[roff:roff + HDR_SIZE])
+        last_hdr = h
+        if not h.is_reply:
+            raise TransferError(ERR, f"reply marker {h.marker:#04x} != 0x5a")
 
-    data = bytes(got[:target])
-    crc_ok = (crc16_fast(data) == h.crc16) if (cfg.verify_reply_crc and h.crc16) else None
-    return BlockResult(data, h, crc_ok)
+        remaining_total = size - len(total)
+        sub_target = min(h.size, remaining_total) if h.size else remaining_total
+        if sub_target <= 0:
+            break
+        sub = bytearray(reply[roff + HDR_SIZE:roff + HDR_SIZE + min(first_cap, sub_target)])
+        while len(sub) < sub_target:
+            cont = link.wait_feature(cfg.report_size, cfg.reply_timeout_ms, cfg.poll_ms)
+            if cont is None:
+                raise TransferError(ERR, "continuation timeout")
+            rem = sub_target - len(sub)
+            chunk = cont[roff:roff + min(cont_cap, rem)]
+            if not chunk:
+                break
+            sub += chunk
+
+        sub_bytes = bytes(sub[:sub_target])
+        if cfg.verify_reply_crc and h.crc16:
+            sub_crcs.append(crc16_fast(sub_bytes) == h.crc16)
+        total += sub_bytes
+
+    data = bytes(total[:size])
+    crc_ok = all(sub_crcs) if sub_crcs else None
+    return BlockResult(data, last_hdr or Header(0, 0, 0, 0, 0), crc_ok)
 
 
 def _ack_read(link, cfg: Config, cmd: int, addr: int, size: int) -> int:

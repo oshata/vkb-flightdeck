@@ -30,8 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .block_io import (MASK_BITS_CLASSIC, MASK_BITS_NG, PARTIAL_SECTIONS_GLOBAL,
                        PARTIAL_SECTIONS_PROFILE, TransferError, block_read,
                        block_write, effective_partial_mask,
-                       negotiate_read_block, partial_sections,
-                       partial_write_report, send_partial_mask)
+                       negotiate_read_block, njoy32_read_block,
+                       partial_sections, partial_write_report,
+                       send_partial_mask)
 from .capture import (CaptureError, CaptureWriter, TappingLink, analyse_capture,
                       classify, load_capture, summarise, transactions)
 from .cli import (CALIBRATION_LABELS, _describe_outcome, _digests, _fmt_mask,
@@ -478,7 +479,12 @@ class WebState:
         with self._lock:
             def run(link):
                 ceiling = negotiate_read_block(self.cfg, fw)
-                res = block_read(link, self.cfg, cmd, addr, size, fw=fw)
+                if (self.mode == "hardware" and self.cfg.report_id == 0x59
+                        and cmd in (0x02, 0x03, 0x06, 0x0B)):
+                    link.drain()
+                    res = njoy32_read_block(link, self.cfg, cmd, addr, size)
+                else:
+                    res = block_read(link, self.cfg, cmd, addr, size, fw=fw)
                 return ceiling, res
 
             (ceiling, res), tap_name = self._with_link(tap, run)
@@ -545,6 +551,10 @@ class WebState:
 
         with self._lock:
             def run(link):
+                if (self.mode == "hardware" and self.cfg.report_id == 0x59
+                        and cmd in (0x02, 0x03, 0x06, 0x0B)):
+                    link.drain()
+                    return njoy32_read_block(link, self.cfg, cmd, addr, read_size)
                 return block_read(link, self.cfg, cmd, addr, read_size, fw=fw)
 
             res, tap_name = self._with_link(tap, run)
@@ -636,7 +646,12 @@ class WebState:
         with self._lock:
             def run(link):
                 ceiling = negotiate_read_block(self.cfg, fw)
-                res = block_read(link, self.cfg, cmd, addr, size, fw=fw)
+                if (self.mode == "hardware" and self.cfg.report_id == 0x59
+                        and cmd in (0x02, 0x03, 0x06, 0x0B)):
+                    link.drain()
+                    res = njoy32_read_block(link, self.cfg, cmd, addr, size)
+                else:
+                    res = block_read(link, self.cfg, cmd, addr, size, fw=fw)
                 return ceiling, res
 
             (ceiling, res), tap_name = self._with_link(tap, run)
@@ -1141,6 +1156,74 @@ class WebState:
                 res["state"] = self._state_payload()
         return res
 
+    def read_njoy32_profile(self, body: dict) -> dict:
+        """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00)."""
+        raw_name = (body.get("name") or "vkb_live_profile.bin").strip()
+        if not raw_name.endswith(".bin"):
+            raw_name += ".bin"
+        out_path = _safe_child(self.backups_dir, raw_name)
+        size = _parse_int(body.get("size", 0x0C00), name="size")
+        cmd = 0x02
+        addr = 0
+        tap = body.get("tap")
+        if size is None or size <= 0 or size > 0x4000:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_size",
+                           "size must be between 1 and 16384")
+        with self._lock:
+            def run(link):
+                link.drain()
+                if self.mode == "hardware" and self.cfg.report_id == 0x59:
+                    return njoy32_read_block(link, self.cfg, cmd, addr, size)
+                chunk_max = max(1, self.cfg.max_call_bytes)
+                got = bytearray()
+                last_res = None
+                cur = addr
+                while len(got) < size:
+                    take = min(size - len(got), chunk_max)
+                    last_res = block_read(link, self.cfg, cmd, cur, take)
+                    got += last_res.data
+                    cur += len(last_res.data)
+                    if not last_res.data:
+                        break
+                last_res.data = bytes(got[:size])
+                return last_res
+
+            res, tap_name = self._with_link(tap, run)
+            data = res.data
+            sha, crc32 = _digests(data)
+            self.backups_dir.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(data)
+            manifest = {
+                "file": out_path.name,
+                "cmd": cmd,
+                "addr": addr,
+                "size": len(data),
+                "requested": size,
+                "fw": False,
+                "sha256": sha,
+                "crc32": crc32,
+                "last_reply_header": {
+                    "cmd_raw": res.header.cmd_raw,
+                    "size": res.header.size,
+                    "addr": res.header.addr,
+                },
+            }
+            pathlib.Path(str(out_path) + ".json").write_text(
+                json.dumps(manifest, indent=2, sort_keys=True),
+                encoding="utf-8",
+            )
+            preview, truncated = _hexdump_preview(data)
+            nvram_info = inspect_nvram(data, ng=True)
+            return {
+                "name": out_path.name,
+                "manifest": manifest,
+                "crc_ok": res.crc_ok,
+                "hexdump": preview,
+                "hexdump_truncated": truncated,
+                "nvram": nvram_info,
+                "tap_file": tap_name,
+            }
+
     def inspect_nvram_req(self, body: dict) -> dict:
         if body.get("data_b64"):
             try:
@@ -1343,6 +1426,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/zconfig/parse": state.parse_zconfig,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
+        "/njoy32/read-profile": state.read_njoy32_profile,
     }
     fn = routes.get(sub)
     if fn is None:

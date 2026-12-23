@@ -282,6 +282,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
             "Inspect NVRAM [Experimental]",
             'id="btn-nvram-inspect"',
             'id="btn-guided-hw-check"',
+            'id="btn-guided-read-profile"',
             'id="btn-guided-mock-demo"',
             'id="toggle-advanced-re"',
             'id="chk-show-all-hid"',
@@ -1044,6 +1045,32 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertEqual(res2.data, prof)
         self.assertTrue(res2.crc_ok)
         self.assertEqual(HDR_SIZE, 8)
+
+        # Multi-sub-block NJoy32 read (sub_4e5514 outer loop): two 128B sub-blocks
+        blk_a = bytes((i + 1) & 0xFF for i in range(128))
+        blk_b = bytes((i + 101) & 0xFF for i in range(128))
+        hdr_a = pack_hdr(0x02, 128, 0, crc16_fast(blk_a), flags=0xC0, marker=MARKER_REPLY)
+        hdr_b = pack_hdr(0x02, 128, 128, crc16_fast(blk_b), flags=0xC0, marker=MARKER_REPLY)
+        multi_replies = [
+            bytes([0x59]) + hdr_a + blk_a[:120],
+            bytes([0x59]) + blk_a[120:] + b"\x00" * 120,
+            bytes([0x59]) + hdr_b + blk_b[:120],
+            bytes([0x59]) + blk_b[120:] + b"\x00" * 120,
+        ]
+        link3 = _FakeNJoyLink(multi_replies)
+        res3 = njoy32_read_block(link3, cfg, 0x02, 0, 256)
+        self.assertEqual(res3.data, blk_a + blk_b)
+        self.assertTrue(res3.crc_ok)
+
+        # WebState.read_njoy32_profile in mock mode chunks cleanly and inspects NVRAM
+        from port.web import WebState
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = WebState(mode="mock", backups_dir=tmp, captures_dir=tmp)
+            out = ws.read_njoy32_profile({"name": "test_live.bin", "size": 0x0C00})
+            self.assertEqual(out["name"], "test_live.bin")
+            self.assertEqual(out["manifest"]["size"], 0x0C00)
+            self.assertEqual(out["nvram"]["layout"], "nextgen_profile_3072")
+            self.assertTrue((pathlib.Path(tmp) / "test_live.bin").is_file())
 
 
 if __name__ == "__main__":

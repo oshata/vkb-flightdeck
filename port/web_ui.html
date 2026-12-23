@@ -625,6 +625,7 @@
       </div>
       <div class="btn-row">
         <button type="button" class="btn primary" id="btn-guided-hw-check">Check My VKB Hardware (Safe)</button>
+        <button type="button" class="btn" id="btn-guided-read-profile">Read Live Profile (Safe)</button>
         <button type="button" class="btn" id="btn-guided-mock-demo">Run 1-Click Offline Demo (Safe)</button>
         <button type="button" class="btn" id="btn-guided-open-backup">Open Backup &amp; File Inspector</button>
       </div>
@@ -700,7 +701,7 @@
       <div class="panel-body">
         <div id="hw-cmd-warning" class="hw-notice" hidden>
           <div>
-            <strong>Hardware Mode Limitation:</strong> Your VKB controller is connected and readable, <strong>but</strong> live on-device Backup, Diff, and Restore require VKBDevCfg&rsquo;s exact firmware command IDs (<code>cmd_*</code> from a Windows <code>zconfig.ini</code>). The default <code>Cmd = 0x0f</code> only works in <strong>Mock (offline)</strong> mode &mdash; running it on real hardware will simply time out without changing your stick.
+            <strong>Hardware Mode Status:</strong> Read-only NJoy32 <code>Type=6</code> commands (<code>0x02</code> = Read Profile 3072 B, <code>0x0B</code> = Read CPUID 120 B) are <strong>verified and working</strong> on real hardware (note: raw 3072 B profile payloads are RC4-encrypted on the wire). Flashing and writing (<strong>Restore</strong>, <strong>Write Block</strong>, <strong>Section Masks</strong>) remain <strong>[Experimental]</strong>.
           </div>
           <button type="button" class="btn small primary" id="btn-switch-mock-inline">Switch to Mock Demo</button>
         </div>
@@ -1286,7 +1287,76 @@
 
       $("btn-guided-open-backup").addEventListener("click", () => {
         selectTab($("tab-backup"));
-        setStatus("Opened Backup / Diff / Restore. Tip: use 'Run 1-Click Offline Demo (Safe)' if you have no saved backups yet.", "ok");
+        setStatus("Opened Backup / Diff / Restore. Tip: use 'Read Live Profile (Safe)' or 'Run 1-Click Offline Demo (Safe)' above.", "ok");
+      });
+
+      function slugifyDeviceName(d) {
+        const raw = (d.product_string || `${d.vendor_hex}_${d.product_hex}`).toLowerCase();
+        const slug = raw.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+        return `${slug || "vkb_device"}_profile.bin`;
+      }
+
+      async function readLiveProfileForDevice(d) {
+        const label = (d.product_string || d.manufacturer_string || `${d.vendor_hex}:${d.product_hex}`).trim();
+        const fname = slugifyDeviceName(d);
+        const payload = {
+          mode: "hardware",
+          vid: d.vendor_id,
+          pid: d.product_id,
+          path: d.path,
+        };
+        if (d.feature_report_id != null && d.feature_report_size != null) {
+          payload.report_id = d.feature_report_id;
+          payload.report_size = d.feature_report_size;
+        }
+        const st = await api("/api/config", { method: "POST", body: JSON.stringify(payload) });
+        renderState(st);
+        setStatus(`Reading live 3072 B profile from ${label} (read-only, zero writes)...`, "ok");
+        const res = await api("/api/njoy32/read-profile", {
+          method: "POST",
+          body: JSON.stringify({ name: fname, size: 0x0C00 }),
+        });
+        $("bk-out").textContent =
+          `[LIVE READ-ONLY] Saved ${res.name} (${res.manifest.size} B, CRC-16=${res.crc_ok})\n` +
+          `sha256: ${res.manifest.sha256}\ncrc32 : ${res.manifest.crc32}\n` +
+          `Note  : Wire payloads on NJoy32 Type=6 are high-entropy / RC4-encrypted.\n\n` +
+          res.hexdump;
+        await refreshBackups();
+        $("df-backup").value = res.name;
+        $("rs-backup").value = res.name;
+        $("nvram-backup").value = res.name;
+        if (res.nvram) {
+          renderNvramInspectVisual(res.nvram);
+          $("nvram-out").textContent = JSON.stringify(res.nvram, null, 2);
+        }
+        selectTab($("tab-backup"));
+        renderGuidedResults(`Live Read-Only Profile Backup: ${label}`, [
+          { level: "ok", text: `PASS  Read ${res.manifest.size} B from ${label} (${d.path}), CRC-16/MODBUS ok=${res.crc_ok}. Zero writes sent.` },
+          { level: "ok", text: `PASS  Saved backup '${res.name}' (SHA-256 ${res.manifest.sha256.slice(0, 12)}..., CRC32 ${res.manifest.crc32}).` },
+          { level: "info", text: `INFO  Wire payload is RC4-encrypted (SYS_Encode); backup is an exact verified byte-for-byte snapshot.` },
+        ]);
+        setStatus(`Saved live profile '${res.name}' (${res.manifest.size} B, CRC-16=${res.crc_ok}).`, "ok");
+      }
+
+      $("btn-guided-read-profile").addEventListener("click", async () => {
+        const btn = $("btn-guided-read-profile");
+        btn.disabled = true;
+        try {
+          const scan = await scanDevices(true);
+          const vkb = (scan.devices || []).filter((d) => d.is_vkb);
+          if (!vkb.length) {
+            setStatus("No VKB controllers detected.", "warn");
+            return;
+          }
+          const target = (appState && appState.cfg && appState.cfg.path)
+            ? (vkb.find((d) => d.path === appState.cfg.path) || vkb[0])
+            : vkb[0];
+          await readLiveProfileForDevice(target);
+        } catch (err) {
+          setStatus(`Live profile read failed: ${err.message}`, "err");
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       $("btn-guided-hw-check").addEventListener("click", async () => {
@@ -1573,6 +1643,22 @@
               }
             });
             btnWrap.appendChild(testBtn);
+
+            const readProfBtn = document.createElement("button");
+            readProfBtn.type = "button";
+            readProfBtn.className = "btn small";
+            readProfBtn.textContent = "Read Live Profile (Safe)";
+            readProfBtn.addEventListener("click", async () => {
+              readProfBtn.disabled = true;
+              try {
+                await readLiveProfileForDevice(d);
+              } catch (err) {
+                setStatus(`Live profile read failed on ${d.path}: ${err.message}`, "err");
+              } finally {
+                readProfBtn.disabled = false;
+              }
+            });
+            btnWrap.appendChild(readProfBtn);
           }
 
           const btn = document.createElement("button");

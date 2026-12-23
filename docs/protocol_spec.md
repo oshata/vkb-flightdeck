@@ -488,6 +488,15 @@ Open questions to settle with a real device (all **C**):
    payload on the first 129-byte report, **raw continuation packets (no header,
    128 B/packet)** thereafter, and full-payload `CRC-16/MODBUS` in the first
    reply header.
+   **Live hardware verification (2026-12-23, strictly read-only, zero writes) — A:**
+   Both physical controllers answered both verified NJoy32 `Type=6` read commands
+   on the first try with exact `CRC-16/MODBUS` matches (`crc_ok=True`):
+   - **Probe #1 — `cmd_READ_CPUID` (`0x0B`, `size=0x78` = 120 B @ addr 0):**
+     - STECS Mini (`/dev/hidraw21`, `231d:012b`): `marker=0x5a`, `cmd_raw=0xcb`, `120 B`, `crc16=0x4c77`, **`crc_ok=True`**, `119/120` nonzero (raw CPUID redacted).
+     - Gladiator EVO R (`/dev/hidraw20`, `231d:0200`): `marker=0x5a`, `cmd_raw=0xcb`, `120 B`, `crc16=0x1fc1`, **`crc_ok=True`**, `120/120` nonzero (raw CPUID redacted).
+   - **Probe #2 — `cmd_READ_PARAM` (`0x02`, `size=0x0C00` = 3072 B @ addr 0):**
+     - STECS Mini (`/dev/hidraw21`): `1` sub-block, `marker=0x5a`, `cmd_raw=0xc2`, `3072 B`, `crc_hdr=crc_calc=0xfc06`, **`crc_ok=True`**, `256/256` unique bytes (`zeros=19`, `0xff=14` — consistent with wire-level `SYS_Encode` RC4 encryption, `sub_411e40.c:128-132`).
+     - Gladiator EVO R (`/dev/hidraw20`): `1` sub-block, `marker=0x5a`, `cmd_raw=0xc2`, `3072 B`, `crc_hdr=crc_calc=0x20e1`, **`crc_ok=True`**, `256/256` unique bytes (`zeros=12`, `0xff=13` — likewise encrypted on the wire).
 6. **Closed (A).** `0xf07780` = `HidD_GetFeature` and `0xf07784` =
    `HidD_SetFeature` — the slot loader resolved both names, and
    `HidD_GetInputReport` / `HidD_SetOutputReport` (slots `0xf077a8` /
