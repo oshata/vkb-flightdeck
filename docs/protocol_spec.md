@@ -418,7 +418,8 @@ Open questions to settle with a real device (all **C**):
    Both physical controllers expose the identical 313-byte HID report descriptor:
    - **Feature Report ID = `0x59` (`89`)**, payload = **`128` bytes** (**`129` bytes including Report-ID byte**), matching the literal `0x59` in `decompiled/sub_411e40.c` line 92.
    - Input Report IDs: `1`, `8`, `11`, `12` (`63` B payload / `64` B with RID); Output Report ID: `88` (`0x58`, `63` B payload / `64` B with RID).
-   - Read-only `GET_FEATURE(0x59, 129)` on `/dev/hidraw21` (EVO R) returns 129 bytes (`59 00 00 … 00`) when idle — confirming `drain()` must bound reads and stop on all-zero payloads.
+   - Read-only `GET_FEATURE(0x59, 129)` on `/dev/hidraw21` (EVO R) returns 129 bytes (`59 00 00 … 00`) when idle — confirming `drain()` must bound reads and stop on all-zero payloads. A 10-poll tap (`monitor --polls 10 --max-ms 1000 --tap captures/evo_r_idle.jsonl`) analysed cleanly as `0 sent, 10 received, 0 empty poll(s)` (`blank x10`, first reply `5 ms`).
+   - Live `evdev` check on both controllers confirms identical **79-button** numbering: `288..303` → `1..16` and `704..766` → `17..79` (`min=1, max=79, unique=79`).
 
 2. **Closed for the reply side (A); still open for the device (B).** The
    `| 0x80` (engine A `sub_4e5260`) vs `| 0xc0` (engine B `sub_4e5514`)
@@ -860,6 +861,10 @@ wrong:
 * `0x9df154` / `0x9df194` → `HidD_GetInputReport` / `HidD_SetOutputReport`
   wrappers (guard `call 0x9ddcc4` = “device valid”, then `cmp $1,%eax`) —
   **never called**, so the VKB protocol does not use input/output reports.
+  *Live hardware confirmation (2026-12-22, `/dev/hidraw21` EVO R `231d:0200`):*
+  read-only `GET_INPUT_REPORT` on RIDs `1`, `8`, `11`, and `12` all return
+  `ioctl (GINPUT): Broken pipe` (`EPIPE`), confirming VKB firmware answers
+  protocol traffic strictly via Feature Report `0x59`.
 * `sub_9def34` @ `0x9def34` is the single `DeviceIoControl` wrapper (call site
   `0x9def6a`; the ioctl code is the caller’s `EDX`, `Overlapped = NULL`,
   `hDevice = [obj+0xc]`, result `== 1`) — it has **no direct callers** in

@@ -1310,6 +1310,8 @@ class AC8HotasBridge:
             if dev is None:
                 continue
             for code, info in dev.capabilities().get(ecodes.EV_ABS, []):
+                if code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+                    continue
                 aname = ecodes.ABS.get(code, "")
                 if aname and info.max > info.min:
                     self.axis_ranges[side][aname] = (info.min, info.max)

@@ -637,6 +637,8 @@ def input_listener():
             detected_names[side] = d.name
             detected_models[side] = detect_vkb_model(d.info.product, d.name, side)
             for code, info in d.capabilities().get(ecodes.EV_ABS, []):
+                if code in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+                    continue
                 aname = ecodes.ABS.get(code, "")
                 if aname and info.max > info.min:
                     axis_ranges[side][aname] = (info.min, info.max)
