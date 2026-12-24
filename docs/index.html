@@ -4,66 +4,125 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VKB FlightDeck — Linux &amp; Proton HOTAS Bridge</title>
+  <link rel="icon" type="image/png" href="../assets/vkb-flightdeck.png" />
   <style>
-    :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
+    :root {
+      --bg: #111317; --panel: #16191f; --card: #1b1f27; --elev: #232833;
+      --border: #2a303c; --border-strong: #394152;
+      --text: #eceff4; --muted: #9099ab; --accent: #4d9de0; --ok: #3fb97a;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
-    .wrap { max-width: 960px; margin: 0 auto; padding: 48px 20px; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #0c4a6e; color: var(--accent); margin-bottom: 12px; }
-    h1 { font-size: 2.4rem; margin: 0 0 12px; letter-spacing: -0.02em; }
-    .lead { font-size: 1.1rem; color: var(--muted); max-width: 700px; margin-bottom: 28px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 32px 0; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 48px 20px 64px; }
+    .hero { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 18px; }
+    .hero img { width: 64px; height: 64px; border-radius: 14px; border: 1px solid var(--border); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(77, 157, 224, 0.14); border: 1px solid rgba(77, 157, 224, 0.38); color: var(--accent); margin-bottom: 6px; }
+    h1 { font-size: 2.2rem; margin: 0; letter-spacing: -0.02em; }
+    .lead { font-size: 1.05rem; color: var(--muted); max-width: 760px; margin: 10px 0 22px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 7px; font-weight: 600; font-size: 0.92rem; text-decoration: none; border: 1px solid var(--border-strong); background: var(--card); color: var(--text); }
+    .btn:hover { background: var(--elev); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #09131d; }
+    .hero-shot { width: 100%; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45); display: block; margin-bottom: 32px; }
+    .shots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 16px 0 36px; }
+    .shot-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 0; }
+    .shot-card img { width: 100%; display: block; border-bottom: 1px solid var(--border); }
+    .shot-card figcaption { padding: 10px 12px; font-size: 0.88rem; color: var(--muted); }
+    .shot-card figcaption strong { color: var(--text); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 24px 0 36px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
     .card h3 { margin: 0 0 6px; font-size: 1rem; color: var(--accent); }
-    .card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
-    pre { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 0.88rem; }
+    .card p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+    h2 { font-size: 1.35rem; margin: 32px 0 12px; letter-spacing: -0.01em; }
+    pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-size: 0.86rem; line-height: 1.5; }
+    code { font-family: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace; }
     footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+    footer a { color: var(--accent); text-decoration: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">Open Source &bull; MIT License</span>
-    <h1>VKB FlightDeck</h1>
+    <div class="hero">
+      <img src="../assets/vkb-flightdeck.png" alt="VKB FlightDeck icon" />
+      <div>
+        <span class="badge">Open Source &bull; MIT License &bull; Linux / Bazzite / SteamOS</span>
+        <h1>VKB FlightDeck</h1>
+      </div>
+    </div>
     <p class="lead">
-      A Linux &amp; Proton HOTAS translator and visual configurator for <strong>VKB-Sim</strong> sticks and throttles
-      (Gladiator EVO, Gunfighter, STECS, THQ, SEM) — built for <em>Ace Combat 8: Wings of Theve</em> and flight games that lack native DirectInput support.
+      A unified Linux &amp; Proton HOTAS/HOSAS bridge, visual configurator, and reverse-engineered <strong>VKBDevCfg / NJoy32</strong> USB HID bench for <strong>VKB-Sim</strong> sticks, throttles, and pedals — featuring software throttle detents, STECS 5-position Mode Dial switching, and axis-to-step roller/encoder presets.
     </p>
+    <div class="cta-row">
+      <a class="btn primary" href="https://github.com/oshata/vkb-flightdeck/releases/latest">Download Latest AppImage</a>
+      <a class="btn" href="https://github.com/oshata/vkb-flightdeck">View on GitHub</a>
+    </div>
 
+    <img class="hero-shot" src="screenshots/side-by-side.png" alt="VKB FlightDeck Side-by-Side HOTAS Configurator" />
+
+    <h2>Screenshots</h2>
+    <div class="shots-grid">
+      <figure class="shot-card">
+        <img src="screenshots/tuning-panel.png" alt="Flight Tuning and Response Curves" />
+        <figcaption><strong>Flight Tuning &amp; Curves:</strong> Game presets, Xbox/T.Flight mode switch, deadzone, expo, saturation, and custom curves.</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <img src="screenshots/throttle-detents.png" alt="Software Throttle Detents" />
+        <figcaption><strong>Throttle Detents:</strong> Live STECS needle gauge, physical <code>Cap</code> capture, presets, snap zones, and hold/pulse triggers.</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <img src="screenshots/mode-dial.png" alt="STECS 5-Position Mode Dial Switcher" />
+        <figcaption><strong>5-Position Mode Dial:</strong> Turn STECS <code>B3</code>–<code>B7</code> to switch saved profiles or detent presets on the fly.</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <img src="screenshots/roller-encoders.png" alt="STECS Thumb Roller and Encoders" />
+        <figcaption><strong>Thumb Roller &amp; Encoders:</strong> Axis-to-step mouse wheel/zoom/radar roles and 1-click sim presets.</figcaption>
+      </figure>
+    </div>
+
+    <h2>Key Features</h2>
     <div class="grid">
       <div class="card">
-        <h3>Visual VKB Diagram UI</h3>
-        <p>Dropdowns overlaid directly on VKB's official controller templates with live pressed-button, POV hat, and analog axis highlighting.</p>
+        <h3>Visual Diagram Configurator</h3>
+        <p>Official VKB dark-mode diagrams with live pressed-button/hat/axis highlighting, Side-by-Side swap, and click-to-arm <code>B#</code> re-linking.</p>
       </div>
       <div class="card">
-        <h3>Xbox 360 + Keyboard &amp; UHID</h3>
-        <p>Emulate a standard Xbox 360 pad + virtual keyboard via <code>uinput</code>, or a licensed Thrustmaster T.Flight Hotas 4 via <code>/dev/uhid</code> for true analog yaw &amp; throttle.</p>
+        <h3>Dual Virtual Output Modes</h3>
+        <p>Emulate Xbox 360 + Virtual Keyboard + Virtual Mouse Wheel (<code>uinput</code>) or Thrustmaster T.Flight Hotas 4 (<code>/dev/uhid</code>), plus 6DoF HOSAS strafe axes.</p>
       </div>
       <div class="card">
-        <h3>Shift Layer &amp; Flight Curves</h3>
-        <p>Double your bindings with a Shift modifier layer, tune Deadzone &amp; Expo with a live curve preview, and toggle Smart High-G or Menu-Safe 0% throttle.</p>
+        <h3>STECS Detents &amp; Mode Dial</h3>
+        <p>Zero-flash software detents with live capture and triggers, plus 5-position rotary dial switching across profiles and detent presets.</p>
       </div>
       <div class="card">
-        <h3>Grab Mode &amp; Profiles</h3>
-        <p>Hide raw VKB devices from Steam/Proton to fix controller ordering, pause/resume in-game with <code>SYS+START</code>, and save per-game profiles.</p>
+        <h3>Roller &amp; Encoder Presets</h3>
+        <p>Convert <code>ABS_Z</code> into discrete mouse wheel, zoom, radar, or trim ticks with 1-click Fighter Sim, Space Sim, and Arcade Combat presets.</p>
       </div>
       <div class="card">
-        <h3>Hardware Protocol Bench</h3>
-        <p>Built-in reverse-engineered VKBDevCfg HID bench tab for device scan, SHA-256 region backup/diff/restore, §10.2 section masks, and §6 capture analysis.</p>
+        <h3>Tempo, Macros &amp; Auto-Switch</h3>
+        <p>Shift layer, short/long press Tempo rules, multi-key macros, conflict detection, process-based profile switching, bundles, and printable kneeboard.</p>
+      </div>
+      <div class="card">
+        <h3>Hardware Bench &amp; NJoy32 RE</h3>
+        <p>Verified read-only NJoy32 <code>Type=6</code> profile/CPUID reads and automatic <code>SYS_Encode</code> RC4 decryption, with all flashing actions marked <code>[Experimental]</code>.</p>
       </div>
     </div>
 
     <h2>Quick Start</h2>
-    <pre><code># 1. Launch the unified configurator + Hardware Bench tab
-python3 vkb-ac8-configurator.py
+    <pre><code># Build portable AppImage locally (or download from GitHub Releases)
+bash scripts/build-appimage.sh
 
-# 2. Or run the standalone HID protocol CLI / bench offline
-python3 -m port --mock ui
+# Install optional desktop launcher &amp; KDE tray autostart
+bash scripts/install-desktop.sh --tray-autostart
 
-# 3. Or set Steam Launch Options for auto-start/stop + profile loading
-"/path/to/vkb-ac8-launch.sh" --profile ac8 %command%</code></pre>
+# Optional: grant user-space hidraw access for read-only Hardware Bench checks
+sudo bash scripts/install-udev-rules.sh
+
+# Run directly from source
+python3 vkb-ac8-configurator.py</code></pre>
 
     <footer>
-      Licensed under the MIT License &bull; Built for Linux, Bazzite, SteamOS, and Proton.
+      Licensed under the MIT License &bull; Built for Linux, Bazzite, SteamOS, and Proton &bull;
+      <a href="https://github.com/oshata/vkb-flightdeck">github.com/oshata/vkb-flightdeck</a>
     </footer>
   </div>
 </body>
