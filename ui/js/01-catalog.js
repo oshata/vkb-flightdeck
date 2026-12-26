@@ -444,6 +444,7 @@ function getButtonActions() {
   const out = [
     ["NONE", "— Unassigned —", false],
     ["SHIFT", "★ Shift Layer Modifier (Hold)", false],
+    ["SHIFT_TOGGLE", "★ Shift Layer Modifier (Toggle / Sticky)", false],
     ["TOGGLE_A1_MODE", "★ Toggle A1 Ministick (Analog ↔ Hat ↔ Mouse)", false],
   ];
   for (const key of ACTION_ORDER) {

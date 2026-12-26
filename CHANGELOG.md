@@ -3,7 +3,21 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
-## [0.3.5] - Unreleased (`main`)
+## [0.3.6] - 2026-12-26
+
+### Added
+- **Interactive Offline Input Simulator** (`port/simulator.py`, `/api/sim-input`, `/api/sim-input/reset`): drag synthetic Stick X/Y, Twist, Throttle sliders and toggle buttons inside **Tester** to live-test curves, detents, axis bands, Shift layers, Reactive LED state, and `/hud` while unplugged.
+- **Global Binding Search & Complete Matrix View (`Ctrl+K`)**: instant filterable table across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with click-to-jump diagram highlighting.
+- **Sticky Shift Layer (`SHIFT_TOGGLE`)**: toggle Shift layer on/off with one press (in addition to hold-to-shift `SHIFT`).
+- **Axis EMA Smoothing Filter & 1-Click Suggested Deadzone**: configurable low-pass EMA smoothing (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons in Axis Monitor and Tester.
+- **External Profile Importer** (`port/sim_import.py`, `POST /api/import/external`): import Windows **Joystick Gremlin (`.xml`)**, **Elite Dangerous (`.binds`)**, and **DCS World (`.diff.lua`)** profiles while preserving `pdf_slots`, calibration, watchers, and Mode Dial mappings.
+- **Automatic Config Snapshot History ("Time Machine")** (`port/snapshots.py`, `/api/snapshots`, `/api/snapshots/restore`, `/api/snapshots/delete`): auto-saves timestamped snapshots (up to 30) before every config change with 1-click preview & rollback.
+
+### Changed
+- Rolls up all `0.3.4`, `0.3.5`, and `0.3.6` additions since `v0.3.3` into the published `v0.3.6` release (staying on `0.3.x`).
+- CI now compile-checks `port/simulator.py`, `port/sim_import.py`, and `port/snapshots.py`.
+
+## [0.3.5] - 2026-12-26 (`main`)
 
 ### Added
 - **One-click Diagnostic / Bug-Report ZIP Bundle** (`port/diagnostics_bundle.py`, `GET /api/diagnostics/bundle`): packages redacted logs, `/api/diagnostics`, setup status, active config, hardware state, and a ready-to-paste `issue_template.md` into a downloadable ZIP from both **Tester** and **Setup & Updates**.

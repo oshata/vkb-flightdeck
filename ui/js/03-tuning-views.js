@@ -30,6 +30,7 @@ function activeCurveParams() {
     expo: Number(ov.expo ?? s.expo ?? 1.25),
     negExpo: (typeof ov.neg_expo === "number") ? ov.neg_expo : null,
     sat: Number(ov.saturation ?? 1.0),
+    smooth: Number(ov.smoothing ?? s.axis_smoothing ?? 0.0),
     points,
     isOverride: role !== "global" && Boolean(cfg.axis_curves && cfg.axis_curves[role]),
   };
@@ -127,6 +128,12 @@ function renderSettings() {
     satEl.value = sat;
     satEl.disabled = (role === "global");
     document.getElementById("lbl-sat").textContent = Math.round(sat * 100) + "%";
+  }
+  const smEl = document.getElementById("opt-smooth");
+  if (smEl) {
+    const smVal = Number(activeCurveParams().smooth || 0);
+    smEl.value = smVal;
+    document.getElementById("lbl-smooth").textContent = smVal > 0 ? Math.round(smVal * 100) + "%" : "off";
   }
   const negExpoEl = document.getElementById("opt-neg-expo");
   if (negExpoEl) {
@@ -418,6 +425,9 @@ async function load() {
   else if (modalParam === "audio-cues") openAudioCuesModal();
   else if (modalParam === "wizard") openWizardModal();
   else if (modalParam === "library") openProfileLibraryModal();
+  else if (modalParam === "matrix") openBindingMatrixModal();
+  else if (modalParam === "external-import") openExternalImportModal();
+  else if (modalParam === "snapshots") openSnapshotsModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     document.getElementById("kneeboard-dialog").showModal();
@@ -785,6 +795,19 @@ document.getElementById("opt-sat").addEventListener("input", e => {
   setDirty(true);
   renderSettings();
 });
+document.getElementById("opt-smooth").addEventListener("input", e => {
+  const v = parseFloat(e.target.value);
+  const { role } = activeCurveParams();
+  if (role === "global") {
+    cfg.settings ||= {};
+    cfg.settings.axis_smoothing = v;
+  } else {
+    _writeActiveCurveField("smoothing", v);
+  }
+  document.getElementById("lbl-smooth").textContent = v > 0 ? Math.round(v * 100) + "%" : "off";
+  setDirty(true);
+  renderSettings();
+});
 document.getElementById("opt-twist").addEventListener("input", e => {
   cfg.settings.twist_threshold = parseFloat(e.target.value);
   document.getElementById("lbl-twist").textContent = Math.round(cfg.settings.twist_threshold * 100) + "%";
@@ -957,6 +980,9 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     document.getElementById("btn-save").click();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openBindingMatrixModal();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement || {}).tagName)) {
     e.preventDefault();
     if (e.shiftKey) performRedo();

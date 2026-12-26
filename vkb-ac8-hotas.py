@@ -139,6 +139,7 @@ DEFAULT_SETTINGS = {
     "sim_telemetry_port": 47895,
     "elite_status_path": "",
     "sc_log_path": "",
+    "axis_smoothing": 0.0,
 }
 
 DEFAULT_WATCHERS = {
@@ -883,6 +884,15 @@ def compute_axis_step_delta(val: int, lo: int, hi: int, steps: int = 24, prev_bu
     return bucket, delta
 
 
+def apply_ema_smooth(prev: float | None, val: float, smoothing: float) -> float:
+    """Apply exponential moving average smoothing (0.0 = off, up to 0.85)."""
+    s = max(0.0, min(0.85, float(smoothing or 0.0)))
+    if prev is None or s <= 0.0:
+        return float(val)
+    alpha = 1.0 - s
+    return float(prev) + alpha * (float(val) - float(prev))
+
+
 def scale_axis_centered(
     val: int,
     min_v: int,
@@ -1081,6 +1091,7 @@ class AC8HotasBridge:
         self._prof_samples = {}
         self._prof_event_ts = deque(maxlen=128)
         self._last_detent_notify = {}
+        self._ema_state = {}
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
         self.config = {}
@@ -1564,6 +1575,24 @@ class AC8HotasBridge:
         raw_pts = c.get("points")
         pts = raw_pts if (isinstance(raw_pts, list) and len(raw_pts) >= 2) else None
         return dz, expo, sat, pts
+
+    def _smooth_raw_axis(self, side: str, axis_name: str, role: str, raw_val: int) -> int:
+        cfg = getattr(self, "config", None) or {}
+        curves = cfg.get("axis_curves") if isinstance(cfg.get("axis_curves"), dict) else {}
+        c = curves.get(role) if isinstance(curves, dict) else None
+        settings = cfg.get("settings") if isinstance(cfg.get("settings"), dict) else DEFAULT_SETTINGS
+        raw_sm = c.get("smoothing") if (isinstance(c, dict) and c.get("smoothing") is not None) else settings.get("axis_smoothing", 0.0)
+        smoothing = max(0.0, min(0.85, float(raw_sm or 0.0)))
+        if not hasattr(self, "_ema_state"):
+            self._ema_state = {}
+        key = (side, axis_name)
+        if smoothing <= 0.0:
+            self._ema_state.pop(key, None)
+            return raw_val
+        prev = self._ema_state.get(key)
+        smoothed = apply_ema_smooth(prev, float(raw_val), smoothing)
+        self._ema_state[key] = smoothed
+        return int(round(smoothed))
 
     def _axis_asym(self, role: str):
         curves = (getattr(self, "config", None) or {}).get("axis_curves", {})
@@ -2181,6 +2210,17 @@ class AC8HotasBridge:
                 if new_shift:
                     self._notify_osd("VKB FlightDeck", "Shift Layer ACTIVE", kind="shift_on")
             return
+        if action == "SHIFT_TOGGLE":
+            if value:
+                self.shift_held = not self.shift_held
+                self._play_cue("shift_on" if self.shift_held else "shift_off")
+                self._notify_osd(
+                    "VKB FlightDeck",
+                    "Shift Layer LOCKED" if self.shift_held else "Shift Layer OFF",
+                    kind="shift_on" if self.shift_held else "shift_off",
+                )
+                self.emit_telemetry()
+            return
         if action == "TOGGLE_A1_MODE":
             if value:
                 settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
@@ -2441,11 +2481,19 @@ class AC8HotasBridge:
             ):
                 target = str(settings.get("split_right_role", "AUX_SLIDER"))
 
+            ev_val = ev.value
+            if target in (
+                "LX", "LY", "RX", "RY", "MOUSE_X", "MOUSE_Y",
+                "TWIST_YAW", "RUDDER_YAW", "THROTTLE", "THROTTLE_L",
+                "THROTTLE_R", "AUX_SLIDER", "STRAFE_X", "STRAFE_Y", "STRAFE_Z",
+            ):
+                ev_val = self._smooth_raw_axis(side, axis_name, target, ev.value)
+
             if target == "LX":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LX", dz, expo)
                 n_expo, n_sat = self._axis_asym("LX")
-                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
+                raw_val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
                 if not hasattr(self, "_last_raw_axes"):
                     self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
                 self._last_raw_axes["LX"] = raw_val
@@ -2460,7 +2508,7 @@ class AC8HotasBridge:
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LY", dz, expo)
                 n_expo, n_sat = self._axis_asym("LY")
-                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
+                raw_val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
                 if settings.get("invert_y", False):
                     raw_val = -raw_val if raw_val != -32768 else 32767
                 if not hasattr(self, "_last_raw_axes"):
@@ -2480,7 +2528,7 @@ class AC8HotasBridge:
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RX", cam_dz, 1.0)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 a1m = getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog")
                 if side == "stick" and a1m == "mouse":
                     self._mouse_vx = val / 32767.0
@@ -2500,7 +2548,7 @@ class AC8HotasBridge:
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RY", cam_dz, 1.0)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
                 a1m = getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog")
@@ -2522,27 +2570,27 @@ class AC8HotasBridge:
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RX", cam_dz, 1.0)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 self._mouse_vx = val / 32767.0
             elif target == "MOUSE_Y":
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RY", cam_dz, 1.0)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
                 self._mouse_vy = val / 32767.0
             elif target == "AUX_SLIDER":
                 lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095 if side == "throttle" else 1023))
                 if hi > lo:
-                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    nv = max(0.0, min(1.0, (ev_val - lo) / float(hi - lo)))
                     if self.output_mode == "hotas" and self.ui is not None:
                         self.ui.write(ecodes.EV_ABS, ecodes.ABS_RUDDER, int(round(nv * 32767)))
                     self.xbox_out["lt"] = int(round(nv * 255))
             elif target == "THROTTLE_L":
                 lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
                 if hi > lo:
-                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    nv = max(0.0, min(1.0, (ev_val - lo) / float(hi - lo)))
                     if settings.get("invert_throttle", False):
                         nv = 1.0 - nv
                     if self.output_mode == "hotas" and self.ui is not None:
@@ -2551,7 +2599,7 @@ class AC8HotasBridge:
             elif target == "THROTTLE_R":
                 lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
                 if hi > lo:
-                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    nv = max(0.0, min(1.0, (ev_val - lo) / float(hi - lo)))
                     if settings.get("invert_throttle", False):
                         nv = 1.0 - nv
                     if self.output_mode == "hotas" and self.ui is not None:
@@ -2562,11 +2610,11 @@ class AC8HotasBridge:
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("TWIST_YAW", dz, expo)
                 mid = float(center) if center is not None else (lo + hi) / 2.0
                 half = max(1.0, (hi - lo) / 2.0)
-                if abs(ev.value - mid) <= half * 0.35:
+                if abs(ev_val - mid) <= half * 0.35:
                     self.twist_calibrated_center = True
                 if self.twist_calibrated_center:
                     if getattr(self, "output_mode", "xbox") == "hotas":
-                        raw_sc = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        raw_sc = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                         if not hasattr(self, "_last_raw_axes"):
                             self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
                         self._last_raw_axes["YAW"] = raw_sc
@@ -2574,7 +2622,7 @@ class AC8HotasBridge:
                         self._write_abs(ecodes.ABS_RZ, scaled)
                         self.xbox_out["rx"] = scaled
                     elif self.tm is not None:
-                        raw_sc = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        raw_sc = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                         scaled = apply_trim_offset(raw_sc, getattr(self, "trim", {}).get("yaw", 0.0))
                         frac = max(0.0, min(1.0, 0.5 - (scaled / 65534.0)))
                         self.tm.rz = max(0, min(255, int(round(frac * 255))))
@@ -2583,12 +2631,12 @@ class AC8HotasBridge:
                     else:
                         hi_cut = mid + max(1.0, hi - mid) * twist_th
                         lo_cut = mid - max(1.0, mid - lo) * twist_th
-                        self._write_key(ecodes.BTN_TL, 1 if ev.value > hi_cut else 0)
-                        self._write_key(ecodes.BTN_TR, 1 if ev.value < lo_cut else 0)
+                        self._write_key(ecodes.BTN_TL, 1 if ev_val > hi_cut else 0)
+                        self._write_key(ecodes.BTN_TR, 1 if ev_val < lo_cut else 0)
             elif target == "RUDDER_YAW":
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, 4095))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RUDDER_YAW", dz, expo)
-                scaled = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                scaled = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 norm = scaled / 32767.0
                 if settings.get("invert_rudder", False):
                     norm = -norm
@@ -2611,7 +2659,7 @@ class AC8HotasBridge:
             elif target in ("STRAFE_X", "STRAFE_Y", "STRAFE_Z"):
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, 4095))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve(target, dz, expo)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                val = scale_axis_centered(ev_val, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if not hasattr(self, "hosas_out"):
                     self.hosas_out = {"strafe_x": 0, "strafe_y": 0, "strafe_z": 0}
                 if target == "STRAFE_X":
@@ -2627,14 +2675,14 @@ class AC8HotasBridge:
                 lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
                 if not hasattr(self, "throttle_axes"):
                     self.throttle_axes = {}
-                self.throttle_axes[(side, axis_name)] = (ev.value, lo, hi)
+                self.throttle_axes[(side, axis_name)] = (ev_val, lo, hi)
                 if ev.code == ecodes.ABS_X:
-                    self.throttle_x = ev.value
+                    self.throttle_x = ev_val
                 elif ev.code == ecodes.ABS_Y:
-                    self.throttle_y = ev.value
+                    self.throttle_y = ev_val
                 else:
-                    self.throttle_x = ev.value
-                    self.throttle_y = ev.value
+                    self.throttle_x = ev_val
+                    self.throttle_y = ev_val
                 self.update_throttle_triggers()
             elif target in STEP_AXIS_ROLES or target == "STEP_CUSTOM":
                 self._handle_step_axis(side, axis_name, target, ev.value, now=now)

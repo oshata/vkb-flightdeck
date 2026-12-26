@@ -163,6 +163,396 @@ document.getElementById("btn-setup-diag-bundle").addEventListener("click", downl
 document.getElementById("btn-tester-open-hud").addEventListener("click", () => {
   window.open("/hud", "_blank");
 });
+
+// ---------------------------------------------------------------------------
+// 1-Click Apply Suggested Deadzone
+// ---------------------------------------------------------------------------
+function applySuggestedDeadzone() {
+  const rec = Number(window.lastRecommendedDz || 0.02);
+  const dz = Math.max(0, Math.min(0.20, Math.round(rec * 100) / 100));
+  cfg.settings ||= {};
+  cfg.settings.deadzone = dz;
+  setDirty(true);
+  renderSettings();
+  showToast(`Applied suggested deadzone: ${Math.round(dz * 100)}%`);
+}
+const _applyDzBtn = document.getElementById("btn-apply-rec-dz");
+if (_applyDzBtn) _applyDzBtn.addEventListener("click", applySuggestedDeadzone);
+const _testerApplyDzBtn = document.getElementById("btn-tester-apply-dz");
+if (_testerApplyDzBtn) _testerApplyDzBtn.addEventListener("click", applySuggestedDeadzone);
+
+// ---------------------------------------------------------------------------
+// Interactive Offline Input Simulator (in Tester)
+// ---------------------------------------------------------------------------
+const simPressed = new Map();
+let simShiftSticky = false;
+
+function _simStateObj() {
+  return {
+    stick_x: Number(document.getElementById("sim-stick-x").value || 0),
+    stick_y: Number(document.getElementById("sim-stick-y").value || 0),
+    twist: Number(document.getElementById("sim-twist").value || 0),
+    throttle: Number(document.getElementById("sim-throttle").value || 0),
+    hat_x: 0,
+    hat_y: 0,
+    shift_held: simShiftSticky,
+    pressed: [...simPressed.values()],
+  };
+}
+
+function _updateSimLabels() {
+  document.getElementById("sim-lbl-x").textContent = Math.round(Number(document.getElementById("sim-stick-x").value) * 100) + "%";
+  document.getElementById("sim-lbl-y").textContent = Math.round(Number(document.getElementById("sim-stick-y").value) * 100) + "%";
+  document.getElementById("sim-lbl-tw").textContent = Math.round(Number(document.getElementById("sim-twist").value) * 100) + "%";
+  document.getElementById("sim-lbl-thr").textContent = Math.round(Number(document.getElementById("sim-throttle").value) * 100) + "%";
+}
+
+async function sendSimInput() {
+  _updateSimLabels();
+  const enabled = document.getElementById("sim-enable").checked;
+  const line = document.getElementById("sim-state-line");
+  if (!enabled) {
+    line.textContent = "Enable above to live-drive Tester, Curve Dot, and /hud while unplugged.";
+    return;
+  }
+  try {
+    const res = await fetch("/api/sim-input", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ state: _simStateObj(), config: cfg, active: true }),
+    });
+    const d = await res.json();
+    if (!res.ok) return;
+    updateTesterUI(d);
+    updateCurveLiveDot(d);
+    const dets = (d.active_detents || []).length ? d.active_detents.join(", ") : "none";
+    const bands = (d.active_bands || []).length ? d.active_bands.join(", ") : "none";
+    line.textContent = `Detents: ${dets} | Bands: ${bands} | Reactive LED: ${d.reactive_state || "idle"} | Shift: ${d.shift_held ? "ON" : "OFF"}`;
+  } catch {}
+}
+
+document.getElementById("sim-enable").addEventListener("change", (e) => {
+  if (e.target.checked) sendSimInput();
+  else fetch("/api/sim-input/reset", { method: "POST" }).catch(() => {});
+});
+for (const sid of ["sim-stick-x", "sim-stick-y", "sim-twist", "sim-throttle"]) {
+  document.getElementById(sid).addEventListener("input", () => {
+    _updateSimLabels();
+    if (document.getElementById("sim-enable").checked) sendSimInput();
+  });
+}
+document.querySelectorAll(".sim-btn-chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const key = `${btn.dataset.side}:${btn.dataset.btn}`;
+    if (simPressed.has(key)) {
+      simPressed.delete(key);
+      btn.classList.remove("primary");
+    } else {
+      simPressed.set(key, { side: btn.dataset.side, btn: btn.dataset.btn });
+      btn.classList.add("primary");
+    }
+    if (document.getElementById("sim-enable").checked) sendSimInput();
+  });
+});
+document.getElementById("sim-shift-sticky").addEventListener("click", (e) => {
+  simShiftSticky = !simShiftSticky;
+  e.target.classList.toggle("primary", simShiftSticky);
+  if (document.getElementById("sim-enable").checked) sendSimInput();
+});
+document.getElementById("sim-reset").addEventListener("click", async () => {
+  document.getElementById("sim-stick-x").value = "0";
+  document.getElementById("sim-stick-y").value = "0";
+  document.getElementById("sim-twist").value = "0";
+  document.getElementById("sim-throttle").value = "0";
+  simPressed.clear();
+  simShiftSticky = false;
+  document.querySelectorAll(".sim-btn-chip").forEach(b => b.classList.remove("primary"));
+  document.getElementById("sim-shift-sticky").classList.remove("primary");
+  _updateSimLabels();
+  await fetch("/api/sim-input/reset", { method: "POST" }).catch(() => {});
+  if (document.getElementById("sim-enable").checked) sendSimInput();
+});
+
+// ---------------------------------------------------------------------------
+// Global Binding Search & Complete Matrix (Ctrl+K)
+// ---------------------------------------------------------------------------
+function _findSlotForInput(side, type, key) {
+  const slots = (cfg.pdf_slots && cfg.pdf_slots[side]) || {};
+  for (const [sid, meta] of Object.entries(slots)) {
+    if (!meta) continue;
+    if (type === "btn" && meta.type === "btn" && String(meta.btn) === String(key)) return sid;
+    if (type === "axis" && meta.type === "axis" && String(meta.axis) === String(key)) return sid;
+  }
+  return "";
+}
+
+function collectMatrixEntries() {
+  const rows = [];
+  for (const side of ["stick", "throttle", "aux"]) {
+    const dev = cfg[side] || {};
+    for (const [b, act] of Object.entries(dev.buttons || {})) {
+      if (!act || act === "NONE") continue;
+      rows.push({ source: side, layer: "normal", input: `B${b}`, action: act, slot: _findSlotForInput(side, "btn", b), side });
+    }
+    for (const [b, act] of Object.entries(dev.shift_buttons || {})) {
+      if (!act || act === "NONE") continue;
+      rows.push({ source: side, layer: "shift", input: `Shift+B${b}`, action: act, slot: _findSlotForInput(side, "btn", b), side });
+    }
+    for (const [ax, role] of Object.entries(dev.axes || {})) {
+      if (!role || role === "NONE") continue;
+      rows.push({ source: side, layer: "axis", input: ax, action: role, slot: _findSlotForInput(side, "axis", ax), side });
+    }
+    for (const [b, rule] of Object.entries((cfg.tempo && cfg.tempo[side]) || {})) {
+      if (!rule || (!rule.short && !rule.long)) continue;
+      rows.push({
+        source: side,
+        layer: "tempo",
+        input: `B${b}`,
+        action: `Tap: ${rule.short || "—"} | Hold: ${rule.long || "—"}`,
+        slot: _findSlotForInput(side, "btn", b),
+        side,
+      });
+    }
+  }
+  const zones = ((cfg.throttle_detents || {}).zones) || [];
+  zones.forEach((z, i) => {
+    rows.push({
+      source: "detent",
+      layer: "normal",
+      input: `${Math.round(Number(z.pos || 0) * 100)}% (${z.mode || "in"})`,
+      action: `${z.name || "Detent " + (i + 1)} → ${z.action || "NONE"}`,
+      slot: "",
+      side: "throttle",
+    });
+  });
+  for (const [mname, spec] of Object.entries(cfg.macros || {})) {
+    const steps = (spec && spec.steps) ? spec.steps.map(x => typeof x === "string" ? x : (x.action || x.kind)) : (Array.isArray(spec) ? spec : []);
+    rows.push({ source: "macro", layer: "normal", input: `MACRO:${mname}`, action: steps.join(" → ") || "(empty)", slot: "", side: "" });
+  }
+  return rows;
+}
+
+function jumpToBinding(side, layer, slotId) {
+  document.getElementById("binding-matrix-dialog").close();
+  if (!side) return;
+  if (layer === "shift" || layer === "normal") {
+    editLayer = layer === "shift" ? "shift" : "normal";
+    const lb = document.getElementById("btn-layer");
+    lb.textContent = editLayer === "shift" ? "Layer: SHIFT" : "Layer: Normal";
+    lb.classList.toggle("layer-shift", editLayer === "shift");
+  }
+  setViewMode(side);
+  renderAll();
+  if (slotId) {
+    setTimeout(() => {
+      const el = document.querySelector(`.pdf-select[data-side="${side}"][data-slot="${slotId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("held");
+        setTimeout(() => el.classList.remove("held"), 1600);
+      }
+    }, 60);
+  }
+}
+
+function renderBindingMatrix() {
+  const q = (document.getElementById("matrix-search").value || "").trim().toLowerCase();
+  const srcF = document.getElementById("matrix-source").value;
+  const layF = document.getElementById("matrix-layer").value;
+  const all = collectMatrixEntries();
+  const filtered = all.filter(r => {
+    if (srcF !== "all" && r.source !== srcF) return false;
+    if (layF !== "all" && r.layer !== layF) return false;
+    if (!q) return true;
+    return `${r.source} ${r.layer} ${r.input} ${r.action} ${r.slot}`.toLowerCase().includes(q);
+  });
+  document.getElementById("matrix-summary").textContent = `Showing ${filtered.length} of ${all.length} bindings`;
+  const tbody = document.getElementById("matrix-rows");
+  tbody.textContent = "";
+  for (const r of filtered) {
+    const tr = document.createElement("tr");
+    tr.style.borderBottom = "1px solid var(--border)";
+    for (const [txt, style] of [
+      [r.source.toUpperCase(), "padding:6px 9px;font:700 10.5px var(--mono);color:var(--accent);"],
+      [r.layer, "padding:6px 9px;font:11px var(--mono);color:var(--muted);"],
+      [r.slot ? `${r.input} (${r.slot})` : r.input, "padding:6px 9px;font:600 11.5px var(--mono);"],
+      [r.action, "padding:6px 9px;"],
+    ]) {
+      const td = document.createElement("td");
+      td.style.cssText = style;
+      td.textContent = txt;
+      tr.appendChild(td);
+    }
+    const tdAct = document.createElement("td");
+    tdAct.style.cssText = "padding:5px 8px;text-align:right;";
+    if (r.side) {
+      const jb = document.createElement("button");
+      jb.type = "button";
+      jb.className = "small";
+      jb.textContent = "Jump";
+      jb.addEventListener("click", () => jumpToBinding(r.side, r.layer, r.slot));
+      tdAct.appendChild(jb);
+    }
+    tr.appendChild(tdAct);
+    tbody.appendChild(tr);
+  }
+}
+
+function openBindingMatrixModal() {
+  closeToolsPopover();
+  renderBindingMatrix();
+  document.getElementById("binding-matrix-dialog").showModal();
+  setTimeout(() => document.getElementById("matrix-search").focus(), 40);
+}
+
+document.getElementById("btn-binding-matrix").addEventListener("click", openBindingMatrixModal);
+document.getElementById("btn-bar-matrix").addEventListener("click", openBindingMatrixModal);
+document.getElementById("matrix-search").addEventListener("input", renderBindingMatrix);
+document.getElementById("matrix-source").addEventListener("change", renderBindingMatrix);
+document.getElementById("matrix-layer").addEventListener("change", renderBindingMatrix);
+document.getElementById("binding-matrix-close").addEventListener("click", () => {
+  document.getElementById("binding-matrix-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// External Importer (Joystick Gremlin XML / Elite .binds / DCS .diff.lua)
+// ---------------------------------------------------------------------------
+let extImportParsedCfg = null;
+let extImportFilename = "";
+
+function openExternalImportModal() {
+  closeToolsPopover();
+  extImportParsedCfg = null;
+  document.getElementById("btn-ext-imp-load").disabled = true;
+  document.getElementById("external-import-dialog").showModal();
+}
+
+document.getElementById("btn-external-import").addEventListener("click", openExternalImportModal);
+document.getElementById("ext-imp-file").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  extImportFilename = file.name || "";
+  document.getElementById("ext-imp-text").value = await file.text();
+});
+document.getElementById("btn-ext-imp-parse").addEventListener("click", async () => {
+  const text = document.getElementById("ext-imp-text").value;
+  const fmt = document.getElementById("ext-imp-format").value;
+  const prev = document.getElementById("ext-imp-preview");
+  const loadBtn = document.getElementById("btn-ext-imp-load");
+  extImportParsedCfg = null;
+  loadBtn.disabled = true;
+  try {
+    const res = await fetch("/api/import/external", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, filename: extImportFilename, format: fmt, apply: false }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    extImportParsedCfg = d.config;
+    loadBtn.disabled = false;
+    const warnTxt = (d.warnings && d.warnings.length) ? ` | Warnings: ${d.warnings.join("; ")}` : "";
+    prev.textContent = `Detected: ${d.format} | Mapped ${d.mapped_buttons} button(s), ${d.mapped_axes} axis/axes${warnTxt}`;
+  } catch (e) {
+    prev.textContent = "Parse failed: " + e.message;
+  }
+});
+document.getElementById("btn-ext-imp-load").addEventListener("click", () => {
+  if (!extImportParsedCfg) return;
+  cfg = extImportParsedCfg;
+  setDirty(true);
+  renderAll();
+  document.getElementById("external-import-dialog").close();
+  showToast("Imported external profile — click Save & Apply to persist.");
+});
+document.getElementById("external-import-close").addEventListener("click", () => {
+  document.getElementById("external-import-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Automatic Config Snapshot History ("Time Machine")
+// ---------------------------------------------------------------------------
+async function refreshSnapshots() {
+  const status = document.getElementById("snapshots-status");
+  const host = document.getElementById("snapshots-list");
+  status.textContent = "Loading snapshots…";
+  host.textContent = "";
+  try {
+    const res = await fetch("/api/snapshots");
+    const d = await res.json();
+    const list = d.snapshots || [];
+    status.textContent = list.length ? `${list.length} snapshot(s) available` : "No snapshots yet — snapshots are created automatically when saving config changes.";
+    if (!list.length) {
+      const emp = document.createElement("div");
+      emp.style.cssText = "padding:14px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:12px;";
+      emp.textContent = "Nothing saved yet.";
+      host.appendChild(emp);
+      return;
+    }
+    for (const sn of list) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);";
+      const left = document.createElement("div");
+      const top = document.createElement("div");
+      top.style.cssText = "font:700 12px var(--mono);color:var(--text);";
+      top.textContent = `${sn.created_at} · ${sn.reason}`;
+      const sub = document.createElement("div");
+      sub.style.cssText = "font:11.5px var(--mono);color:var(--muted);";
+      sub.textContent = `Game: ${(sn.game || "?").toUpperCase()} | Mode: ${(sn.output_mode || "xbox").toUpperCase()} | Stick: ${sn.stick_buttons} btns · Throttle: ${sn.throttle_buttons} btns`;
+      left.append(top, sub);
+
+      const acts = document.createElement("div");
+      acts.style.cssText = "display:flex;gap:6px;";
+      const btnRest = document.createElement("button");
+      btnRest.type = "button";
+      btnRest.className = "small primary";
+      btnRest.textContent = "Restore";
+      btnRest.addEventListener("click", async () => {
+        const r = await fetch("/api/snapshots/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: sn.id }),
+        });
+        const rd = await r.json();
+        if (!r.ok) { showToast("Restore failed: " + (rd.error || r.status), true); return; }
+        cfg = rd.config;
+        setDirty(false);
+        renderAll();
+        refreshSnapshots();
+        showToast(`Restored snapshot ${sn.created_at}`);
+      });
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "small danger-text";
+      btnDel.textContent = "Delete";
+      btnDel.addEventListener("click", async () => {
+        await fetch("/api/snapshots/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: sn.id }),
+        });
+        refreshSnapshots();
+      });
+      acts.append(btnRest, btnDel);
+      row.append(left, acts);
+      host.appendChild(row);
+    }
+  } catch (e) {
+    status.textContent = "Failed to load snapshots: " + e.message;
+  }
+}
+
+function openSnapshotsModal() {
+  closeToolsPopover();
+  document.getElementById("snapshots-dialog").showModal();
+  refreshSnapshots();
+}
+
+document.getElementById("btn-snapshots").addEventListener("click", openSnapshotsModal);
+document.getElementById("btn-snap-refresh").addEventListener("click", refreshSnapshots);
+document.getElementById("snapshots-close").addEventListener("click", () => {
+  document.getElementById("snapshots-dialog").close();
+});
 document.getElementById("btn-open-hud").addEventListener("click", () => {
   closeToolsPopover();
   window.open("/hud", "_blank");

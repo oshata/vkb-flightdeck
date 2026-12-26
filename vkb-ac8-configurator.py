@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.5"
+APP_VERSION = "0.3.6"
 
 
 def _resolve_icon_path(filename):
@@ -91,7 +91,10 @@ from port.profile_library import (
 )
 from port.share import decode_share_code, diff_configs, encode_share_code, render_kneeboard_svg
 from port.sim_export import export_sim_profile
+from port.sim_import import apply_imported_patch, auto_import_external_profile
 from port.sim_telemetry import generate_dcs_export_lua, generate_msfs_bridge_script
+from port.simulator import simulate_inputs
+from port.snapshots import create_snapshot, delete_snapshot, list_snapshots, load_snapshot
 from port.steam_discovery import discover_installed_sims, save_sim_export_to_dir
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
                       handle_api_post as hw_handle_post,
@@ -181,6 +184,7 @@ DEFAULT_SETTINGS = {
     "sim_telemetry_port": 47895,
     "elite_status_path": "",
     "sc_log_path": "",
+    "axis_smoothing": 0.0,
     "onboarding_done": False,
 }
 
@@ -416,6 +420,7 @@ last_input = {
     "xbox": {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]},
 }
 telemetry_last_seen = 0.0
+sim_override_until = 0.0
 axis_baseline = {s: {} for s in SLOTS}
 axis_ranges = {s: {} for s in SLOTS}
 bridge_proc = None
@@ -501,10 +506,23 @@ def load_config():
         return normalize_config(json.load(f))
 
 
-def save_config(cfg):
+def _snapshots_dir():
+    return os.path.join(CONFIG_DIR, "snapshots")
+
+
+def save_config(cfg, *, reason="save", snapshot=True):
     os.makedirs(CONFIG_DIR, exist_ok=True)
+    norm_cfg = normalize_config(cfg)
+    if snapshot and os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as fh:
+                prev_cfg = json.load(fh)
+            if isinstance(prev_cfg, dict) and prev_cfg != norm_cfg:
+                create_snapshot(_snapshots_dir(), prev_cfg, reason=reason)
+        except Exception:
+            pass
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(normalize_config(cfg), f, indent=2)
+        json.dump(norm_cfg, f, indent=2)
 
 
 def list_profiles():
@@ -1332,6 +1350,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, load_config())
         elif path == "/api/profiles":
             self._json(200, list_profiles())
+        elif path == "/api/snapshots":
+            self._json(200, {"snapshots": list_snapshots(_snapshots_dir())})
         elif path == "/api/bundle/export":
             body = json.dumps(export_bundle(), indent=2).encode("utf-8")
             self.send_response(200)
@@ -1389,6 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
                 payload = dict(last_input)
                 payload["bridge_running"] = running
                 payload["paused"] = os.path.exists(PAUSE_PATH)
+                payload["sim_active"] = now < sim_override_until
                 payload["axes_active"] = axes_out
                 self._json(200, payload)
         elif hw_handle_get(self, self.server.hw_state, prefix="/api/hw"):
@@ -1438,7 +1459,7 @@ class Handler(BaseHTTPRequestHandler):
                 if save_as:
                     saved_name = save_profile(save_as, merged)
                 if apply_active:
-                    save_config(merged)
+                    save_config(merged, reason="library")
                 self._json(200, {
                     "ok": True,
                     "profile_id": pid,
@@ -1464,6 +1485,84 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, res)
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/sim-input":
+            global sim_override_until
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            cfg_use = normalize_config(data.get("config")) if isinstance(data.get("config"), dict) else load_config()
+            state_in = data.get("state") if isinstance(data.get("state"), dict) else {}
+            active = bool(data.get("active", True))
+            res = simulate_inputs(cfg_use, state_in)
+            if active and (time.monotonic() - telemetry_last_seen >= 1.2):
+                with last_input_lock:
+                    last_input["output_mode"] = res["output_mode"]
+                    last_input["shift_held"] = res["shift_held"]
+                    last_input["throttle_norm"] = res["throttle_norm"]
+                    last_input["active_detents"] = list(res["active_detents"])
+                    last_input["xbox"] = dict(res["xbox"])
+                    for s in SLOTS:
+                        last_input["held"][s] = list(res["held"].get(s, []))
+                    last_input["axes_raw"] = res["axes_raw"]
+                    sim_override_until = time.monotonic() + 30.0
+            self._json(200, res)
+        elif path == "/api/sim-input/reset":
+            sim_override_until = 0.0
+            if time.monotonic() - telemetry_last_seen >= 1.2:
+                with last_input_lock:
+                    last_input["shift_held"] = False
+                    last_input["throttle_norm"] = 0.0
+                    last_input["active_detents"] = []
+                    last_input["xbox"] = {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]}
+                    for s in SLOTS:
+                        last_input["held"][s] = []
+            self._json(200, {"ok": True})
+        elif path == "/api/import/external":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                parsed = auto_import_external_profile(
+                    str(data.get("text") or ""),
+                    filename=str(data.get("filename") or ""),
+                    fmt=str(data.get("format") or "auto"),
+                )
+                merged = normalize_config(apply_imported_patch(load_config(), parsed["patch"]))
+                if bool(data.get("apply", False)):
+                    save_config(merged, reason="external-import")
+                self._json(200, {
+                    "ok": True,
+                    "format": parsed["format"],
+                    "mapped_buttons": parsed["mapped_buttons"],
+                    "mapped_axes": parsed["mapped_axes"],
+                    "warnings": parsed["warnings"],
+                    "config": merged,
+                })
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+        elif path == "/api/snapshots/restore":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            sid = str(data.get("id") or "").strip()
+            try:
+                snap = load_snapshot(_snapshots_dir(), sid)
+                save_config(normalize_config(snap["config"]), reason="restore")
+                self._json(200, {"ok": True, "restored_id": sid, "config": load_config()})
+            except FileNotFoundError as e:
+                self._json(404, {"error": str(e)})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+        elif path == "/api/snapshots/delete":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            sid = str(data.get("id") or "").strip()
+            try:
+                removed = delete_snapshot(_snapshots_dir(), sid)
+                self._json(200, {"ok": True, "removed": removed})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/pause":
             os.makedirs(CONFIG_DIR, exist_ok=True)
             if os.path.exists(PAUSE_PATH):
@@ -1478,7 +1577,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_profile("last-before-reset", load_config())
             except Exception:
                 pass
-            save_config(DEFAULT_CONFIG)
+            save_config(DEFAULT_CONFIG, reason="reset")
             self._json(200, DEFAULT_CONFIG)
         elif path == "/api/setup/install":
             length = int(self.headers.get("Content-Length", "0"))
@@ -1675,6 +1774,7 @@ def main(argv=None):
                     ("/api/sim-telemetry/msfs-bridge", b"SimConnect"),
                     ("/api/diagnostics/bundle", b"PK\x03\x04"),
                     ("/api/library", b"ac7-8-ace-detents"),
+                    ("/api/snapshots", b"snapshots"),
                 ):
                     with op.open(base + route, timeout=5) as resp:
                         body = resp.read()

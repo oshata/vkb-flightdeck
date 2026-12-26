@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-161%20passing-3fb97a?style=flat-square" alt="161 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-165%20passing-3fb97a?style=flat-square" alt="165 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -62,7 +62,11 @@ python3 -m port --mock ui
 - **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
-- **Live Virtual Tester, Diagnostics & Bug-Report ZIP:** Built-in 8-axis, POV hat, 32-button grid, A1 mode, and trim readout with `/dev/uinput`, `/dev/uhid`, udev, Steam Input double-input checks, and a 1-click redacted diagnostic ZIP bundle (`/api/diagnostics/bundle`) for GitHub Issues.
+- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Throttle sliders and click virtual buttons right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus system/Steam Input diagnostics and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
+- **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
+- **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
+- **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
+- **Automatic Config Snapshot History ("Time Machine"):** Auto-keeps up to 30 timestamped snapshots before every save, import, library load, or reset with 1-click rollback.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs & Per-Profile Palette `[Experimental]`:** Opt-in RAM-only LED state driver (`0xA5 0x0A`, zero flash writes) with a custom RGB/blink-mode palette editor for Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial 1–5.
 - **Second-Monitor / OBS Telemetry HUD (`/hud`):** Standalone overlay (`?transparent=1`, `?compact=1`) showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
@@ -106,6 +110,8 @@ python3 -m port --mock ui
 | ![Compare and Diff Profiles](docs/screenshots/profile-diff.png) | ![Axis Bands and Button Ramps](docs/screenshots/axis-bands.png) |
 | **Quick Setup Wizard** | **Community Profile Library** |
 | ![First-Launch Setup Wizard](docs/screenshots/setup-wizard.png) | ![Community Profile Library Browser](docs/screenshots/profile-library.png) |
+| **Binding Search & Matrix (`Ctrl+K`)** | **Config History (Time Machine)** |
+| ![Global Binding Matrix](docs/screenshots/binding-matrix.png) | ![Automatic Config Snapshots](docs/screenshots/snapshots-history.png) |
 
 <p align="center">
   <img src="docs/screenshots/hardware-bench.png" width="90%" alt="Hardware Bench [Experimental]" /><br />
@@ -140,7 +146,7 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 161 tests passing
+python3 -m unittest discover -s tests -q   # 165 tests passing
 ```
 
 #### Project Layout
@@ -151,10 +157,10 @@ python3 -m unittest discover -s tests -q   # 161 tests passing
 | `ui/` | Split frontend assets (`configurator.html`, `configurator.css`, `ui/js/01-*.js`..`06-*.js`) |
 | `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Mouse) / `uhid` (T.Flight Hotas 4) daemon |
 | `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray applet |
-| `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_telemetry`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
+| `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_import`, `sim_telemetry`, `simulator`, `snapshots`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `hardware_shakeout.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `update-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
-| `tests/` | 161 offline unit & integration tests |
+| `tests/` | 165 offline unit & integration tests |
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development & safety guidelines.
 

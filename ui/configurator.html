@@ -40,6 +40,8 @@
       <div id="tools-menu" popover="auto" class="menu-popover" role="menu" aria-label="FlightDeck tools">
         <div class="menu-heading">Profiles</div>
         <button id="btn-profile-library" type="button" class="menu-item" role="menuitem">Community Profile Library…</button>
+        <button id="btn-external-import" type="button" class="menu-item" role="menuitem">Import Gremlin / Elite / DCS…</button>
+        <button id="btn-snapshots" type="button" class="menu-item" role="menuitem">Config History (Time Machine)…</button>
         <button id="btn-save-profile" type="button" class="menu-item" role="menuitem">Save Profile…</button>
         <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
         <button id="btn-export" type="button" class="menu-item" role="menuitem">Export JSON</button>
@@ -58,6 +60,7 @@
         <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
         <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
+        <button id="btn-binding-matrix" type="button" class="menu-item" role="menuitem">Binding Search &amp; Matrix (Ctrl+K)…</button>
         <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
         <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
         <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
@@ -90,6 +93,7 @@
       <button id="btn-wizard-pill" type="button" class="small" style="display:none;border-color:var(--accent);color:var(--accent);" title="Run the 3-step guided setup wizard">✨ Quick Setup</button>
       <button id="btn-undo" type="button" class="small" disabled title="Undo (Ctrl+Z)">↶</button>
       <button id="btn-redo" type="button" class="small" disabled title="Redo (Ctrl+Y)">↷</button>
+      <button id="btn-bar-matrix" type="button" class="small" title="Search all bindings across Stick, Throttle, Aux, Shift, Tempo, Detents, and Macros (Ctrl+K)">🔍 Bindings</button>
       <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
       <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
@@ -327,6 +331,7 @@
           <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
           <label class="slider-row" title="Asymmetric negative-direction expo (e.g. finer push vs. faster pull on Pitch)"><span>Neg Expo</span><input type="range" id="opt-neg-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-neg-expo" class="slider-val">sym</span></label>
           <label class="slider-row" title="Maximum output clamp (effective on per-axis curves)"><span>Saturation</span><input type="range" id="opt-sat" min="0.25" max="1.0" step="0.05" /><span id="lbl-sat" class="slider-val">100%</span></label>
+          <label class="slider-row" title="Low-pass EMA smoothing for noisy sensors (0 = off, up to 85%)"><span>Smoothing</span><input type="range" id="opt-smooth" min="0" max="0.85" step="0.05" value="0" /><span id="lbl-smooth" class="slider-val">off</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: digital LB/RB yaw threshold on stick twist"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: throttle midpoint dividing LT brake and RT thrust"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: neutral throttle deadband around center"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
@@ -351,6 +356,7 @@
         <span>Poll Rate: <strong id="profiler-hz" style="color:var(--accent);">0.0 Hz</strong></span>
         <span>Peak Jitter: <strong id="profiler-jitter" style="color:var(--text);">0.00%</strong></span>
         <span>Suggested Deadzone: <strong id="profiler-rec-dz" style="color:#3fb97a;">2.0%</strong></span>
+        <button id="btn-apply-rec-dz" type="button" class="small" title="Apply profiler suggested deadzone to Global Deadzone">Apply Suggested DZ</button>
       </div>
       <svg id="profiler-sparkline" width="180" height="28" viewBox="0 0 180 28" style="background:#0d1117;border:1px solid var(--border);border-radius:5px;">
         <polyline id="profiler-spark-line" fill="none" stroke="#4d9de0" stroke-width="1.6" points="0,14 180,14"/>
@@ -715,12 +721,39 @@
     <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Virtual Buttons (32)</div>
     <div id="tester-buttons" style="display:grid;grid-template-columns:repeat(8,1fr);gap:5px;"></div>
   </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <label style="display:flex;align-items:center;gap:6px;font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;cursor:pointer;">
+        <input type="checkbox" id="sim-enable" /> Offline Input Simulator (No Hardware Needed)
+      </label>
+      <button id="sim-reset" type="button" class="small">Center / Reset</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;margin-bottom:8px;font:11.5px var(--mono);">
+      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Stick X</span><input id="sim-stick-x" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-x" style="text-align:right;color:var(--muted);">0%</span></label>
+      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Stick Y</span><input id="sim-stick-y" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-y" style="text-align:right;color:var(--muted);">0%</span></label>
+      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Twist</span><input id="sim-twist" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-tw" style="text-align:right;color:var(--muted);">0%</span></label>
+      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Throttle</span><input id="sim-throttle" type="range" min="0" max="1" step="0.01" value="0" /><span id="sim-lbl-thr" style="text-align:right;color:var(--muted);">0%</span></label>
+    </div>
+    <div id="sim-btns-row" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">
+      <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="1">Stick B1</button>
+      <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="2">Stick B2</button>
+      <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="3">Stick B3</button>
+      <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="4">Stick B4</button>
+      <button type="button" class="small sim-btn-chip" data-side="throttle" data-btn="11">Thr B11</button>
+      <button type="button" class="small sim-btn-chip" data-side="throttle" data-btn="13">Thr B13</button>
+      <button id="sim-shift-sticky" type="button" class="small">Shift Sticky</button>
+    </div>
+    <div id="sim-state-line" style="font:11.5px var(--mono);color:var(--muted);">Enable above to live-drive Tester, Curve Dot, and /hud while unplugged.</div>
+  </div>
   <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
       <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">System &amp; Steam Input Diagnostics</div>
       <button id="btn-tester-refresh-diag" type="button" class="small">Re-check</button>
     </div>
-    <div id="tester-profiler-line" style="font:11.5px var(--mono);color:var(--muted);margin-bottom:6px;">Polling: 0.0 Hz | Jitter: 0.00% | Suggested DZ: 2.0%</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <div id="tester-profiler-line" style="font:11.5px var(--mono);color:var(--muted);">Polling: 0.0 Hz | Jitter: 0.00% | Suggested DZ: 2.0%</div>
+      <button id="btn-tester-apply-dz" type="button" class="small">Apply Suggested DZ</button>
+    </div>
     <div id="tester-diag-list" style="display:grid;gap:6px;font-size:12px;"></div>
   </div>
   <div class="dlg-actions">
@@ -909,6 +942,81 @@
   </div>
   <div class="dlg-actions">
     <button id="profile-library-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="binding-matrix-dialog" closedby="any" aria-labelledby="binding-matrix-title" style="--dlg-w: 860px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="binding-matrix-title">Binding Search &amp; Complete Matrix</h1>
+  <p>Search every button, axis, shift layer, tempo, detent, and macro binding across your configuration. Click <strong>Jump</strong> to highlight the slot directly on the diagram.</p>
+  <div style="display:grid;grid-template-columns:1fr 140px 140px;gap:8px;margin-bottom:8px;">
+    <input id="matrix-search" type="search" class="dlg-input" placeholder="Search action, button (B1), slot, or macro…" style="margin-bottom:0;" />
+    <select id="matrix-source" class="dlg-select" style="margin-bottom:0;">
+      <option value="all">All Sources</option>
+      <option value="stick">Stick</option>
+      <option value="throttle">Throttle</option>
+      <option value="aux">Pedals / Aux</option>
+      <option value="detent">Detents</option>
+      <option value="macro">Macros</option>
+    </select>
+    <select id="matrix-layer" class="dlg-select" style="margin-bottom:0;">
+      <option value="all">All Layers</option>
+      <option value="normal">Normal</option>
+      <option value="shift">Shift</option>
+      <option value="tempo">Tempo</option>
+      <option value="axis">Axes</option>
+    </select>
+  </div>
+  <div id="matrix-summary" style="font:600 11.5px var(--mono);color:var(--muted);margin-bottom:6px;">0 bindings shown</div>
+  <div style="max-height:420px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--panel);">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);text-align:left;color:var(--accent);font:700 10.5px var(--mono);text-transform:uppercase;">
+          <th style="padding:7px 9px;">Source</th>
+          <th style="padding:7px 9px;">Layer</th>
+          <th style="padding:7px 9px;">Input</th>
+          <th style="padding:7px 9px;">Action</th>
+          <th style="padding:7px 9px;width:68px;"></th>
+        </tr>
+      </thead>
+      <tbody id="matrix-rows"></tbody>
+    </table>
+  </div>
+  <div class="dlg-actions">
+    <button id="binding-matrix-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="external-import-dialog" closedby="any" aria-labelledby="external-import-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="external-import-title">Import Joystick Gremlin / Elite / DCS Profile</h1>
+  <p>Migrate bindings from Windows <strong>Joystick Gremlin (<code>.xml</code>)</strong>, <strong>Elite Dangerous (<code>.binds</code>)</strong>, or <strong>DCS World (<code>.diff.lua</code>)</strong> into FlightDeck while keeping your personal <code>pdf_slots</code> and calibration intact.</p>
+  <div style="display:grid;grid-template-columns:1fr 200px;gap:8px;align-items:center;margin-bottom:8px;">
+    <input id="ext-imp-file" type="file" accept=".xml,.binds,.lua,.txt" style="font-size:12px;color:var(--muted);" />
+    <select id="ext-imp-format" class="dlg-select" style="margin-bottom:0;">
+      <option value="auto">Auto-detect format</option>
+      <option value="joystick_gremlin">Joystick Gremlin (.xml)</option>
+      <option value="elite_binds">Elite Dangerous (.binds)</option>
+      <option value="dcs_diff_lua">DCS World (.diff.lua)</option>
+    </select>
+  </div>
+  <textarea id="ext-imp-text" spellcheck="false" placeholder="Choose a file above or paste XML / .binds / .diff.lua contents here…" style="width:100%;height:190px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+  <div id="ext-imp-preview" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font:12px/1.4 var(--mono);color:var(--muted);">No file parsed yet.</div>
+  <div class="dlg-actions">
+    <button id="btn-ext-imp-parse" type="button">Preview Import</button>
+    <button id="btn-ext-imp-load" type="button" class="primary" disabled>Load into Editor</button>
+    <button id="external-import-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="snapshots-dialog" closedby="any" aria-labelledby="snapshots-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="snapshots-title">Config History (Time Machine)</h1>
+  <p>FlightDeck automatically snapshots your previous <code>bindings.json</code> before every save, library install, import, or reset (up to 30 snapshots).</p>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <span id="snapshots-status" style="font:600 11.5px var(--mono);color:var(--muted);">Loading snapshots…</span>
+    <button id="btn-snap-refresh" type="button" class="small">Refresh</button>
+  </div>
+  <div id="snapshots-list" style="display:grid;gap:6px;max-height:380px;overflow-y:auto;"></div>
+  <div class="dlg-actions">
+    <button id="snapshots-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
 

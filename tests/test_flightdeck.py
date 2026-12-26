@@ -2672,6 +2672,250 @@ class HotasBridgeModeTests(unittest.TestCase):
                     srv.server_close()
                     t.join(timeout=2)
 
+    def test_offline_input_simulator_and_api(self):
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.simulator import simulate_inputs
+
+        cfg = {
+            "settings": {"output_mode": "xbox", "deadzone": 0.05, "expo": 1.0, "smart_high_g": True, "throttle_center": 0.5, "throttle_deadband": 0.05},
+            "stick": {"buttons": {"1": "A", "2": "SHIFT"}, "shift_buttons": {"1": "FLARES"}, "axes": {"ABS_X": "LX", "ABS_Y": "LY"}},
+            "throttle": {"buttons": {}, "axes": {"ABS_X": "THROTTLE"}},
+            "throttle_detents": {"enabled": True, "zones": [{"name": "Afterburner", "pos": 0.85, "width": 0.05, "mode": "above", "snap": 0.85, "action": "RT"}]},
+            "axis_bands": [{"side": "throttle", "axis": "ABS_X", "min": 0.75, "max": 1.0, "action": "KB_F", "enabled": True}],
+        }
+        res = simulate_inputs(cfg, {"stick_x": 0.02, "stick_y": 0.95, "twist": 0.5, "throttle": 0.92, "pressed": [{"side": "stick", "btn": "1"}, {"side": "stick", "btn": "2"}]})
+        self.assertTrue(res["sim_active"])
+        self.assertEqual(res["xbox"]["lx"], 0)  # inside 5% deadzone
+        self.assertGreater(res["xbox"]["ly"], 30000)
+        self.assertTrue(res["shift_held"])
+        self.assertIn("FLARES", res["xbox"]["buttons"])
+        self.assertIn("HIGH_G", res["xbox"]["buttons"])
+        self.assertIn("KB_F", res["active_bands"])
+        self.assertIn("Afterburner", res["active_detents"])
+        self.assertEqual(res["xbox"]["rt"], 255)
+        self.assertEqual(res["reactive_state"], "shift")
+
+        spec = importlib.util.spec_from_file_location("vkb_cfg_sim", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    req = urllib.request.Request(
+                        f"{base_url}/api/sim-input",
+                        data=json.dumps({"config": cfg, "state": {"stick_x": 0.8, "throttle": 0.9}, "active": True}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(req, timeout=5) as resp:
+                        out = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("Afterburner", out["active_detents"])
+                    with op.open(f"{base_url}/api/last-input", timeout=5) as resp:
+                        li = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(li["sim_active"])
+                    self.assertIn("Afterburner", li["active_detents"])
+                    rreq = urllib.request.Request(f"{base_url}/api/sim-input/reset", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+                    with op.open(rreq, timeout=5) as resp:
+                        self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
+                    with op.open(f"{base_url}/api/last-input", timeout=5) as resp:
+                        self.assertFalse(json.loads(resp.read().decode("utf-8"))["sim_active"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+    def test_shift_toggle_and_ema_smoothing(self):
+        mod = self.hotas_mod
+        self.assertEqual(mod.apply_ema_smooth(100.0, 200.0, 0.0), 200.0)
+        self.assertAlmostEqual(mod.apply_ema_smooth(100.0, 200.0, 0.5), 150.0)
+        self.assertAlmostEqual(mod.apply_ema_smooth(None, 200.0, 0.75), 200.0)
+
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b.emit_telemetry = lambda: None
+        b._ema_state = {}
+        b.config.setdefault("settings", {})["axis_smoothing"] = 0.5
+        self.assertEqual(b._smooth_raw_axis("stick", "ABS_X", "LX", 100), 100)
+        self.assertEqual(b._smooth_raw_axis("stick", "ABS_X", "LX", 200), 150)
+        b.config["axis_curves"] = {"LX": {"smoothing": 0.0}}
+        self.assertEqual(b._smooth_raw_axis("stick", "ABS_X", "LX", 250), 250)
+
+        b.shift_held = False
+        b.apply_action("SHIFT_TOGGLE", 1)
+        self.assertTrue(b.shift_held)
+        b.apply_action("SHIFT_TOGGLE", 0)
+        self.assertTrue(b.shift_held)  # stays latched on release
+        b.apply_action("SHIFT_TOGGLE", 1)
+        self.assertFalse(b.shift_held)
+
+    def test_external_profile_importers_gremlin_elite_dcs_and_api(self):
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.sim_export import export_dcs_diff_lua, export_elite_binds
+        from port.sim_import import (
+            apply_imported_patch,
+            auto_import_external_profile,
+            import_dcs_diff_lua,
+            import_elite_binds,
+            import_joystick_gremlin_xml,
+        )
+
+        gremlin_xml = """<profile version="10"><devices>
+          <device name="VKBsim Gladiator EVO R" device-guid="{1111}">
+            <mode name="Default">
+              <button id="1"><container type="basic"><action-set><remap button="1"/></action-set></container></button>
+              <button id="2"><container type="basic"><action-set><map-to-keyboard><key scan-code="34"/></map-to-keyboard></action-set></container></button>
+              <axis id="1"><container type="basic"><action-set><remap axis="1"/></action-set></container><response-curve><deadzone low="-0.06" high="0.06"/></response-curve></axis>
+            </mode>
+          </device>
+          <device name="STECS Modern Throttle Mini" device-guid="{2222}">
+            <mode name="Default">
+              <axis id="3"><container type="basic"><action-set><remap axis="3"/></action-set></container></axis>
+            </mode>
+          </device>
+        </devices></profile>"""
+        g = import_joystick_gremlin_xml(gremlin_xml)
+        self.assertEqual(g["format"], "joystick_gremlin")
+        self.assertEqual(g["patch"]["stick"]["buttons"]["1"], "A")
+        self.assertEqual(g["patch"]["stick"]["buttons"]["2"], "KB_G")
+        self.assertEqual(g["patch"]["throttle"]["axes"]["ABS_Z"], "THROTTLE")
+        self.assertAlmostEqual(g["patch"]["axis_curves"]["LX"]["deadzone"], 0.06)
+
+        src_cfg = {
+            "settings": {"deadzone": 0.05, "invert_y": True},
+            "stick": {"axes": {"ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW"}, "buttons": {"1": "A", "3": "B", "4": "X"}},
+            "throttle": {"axes": {"ABS_X": "THROTTLE"}, "buttons": {"13": "FLARES"}},
+        }
+        ed_xml = export_elite_binds(src_cfg)
+        ed = import_elite_binds(ed_xml)
+        self.assertEqual(ed["format"], "elite_binds")
+        self.assertGreaterEqual(ed["mapped_axes"], 3)
+        self.assertGreaterEqual(ed["mapped_buttons"], 3)
+        self.assertTrue(ed["patch"]["settings"]["invert_y"])
+
+        dcs_lua = export_dcs_diff_lua(src_cfg)
+        dcs = import_dcs_diff_lua(dcs_lua)
+        self.assertEqual(dcs["format"], "dcs_diff_lua")
+        self.assertGreaterEqual(dcs["mapped_axes"], 3)
+        self.assertGreaterEqual(dcs["mapped_buttons"], 3)
+
+        self.assertEqual(auto_import_external_profile(gremlin_xml)["format"], "joystick_gremlin")
+        self.assertEqual(auto_import_external_profile(ed_xml)["format"], "elite_binds")
+        self.assertEqual(auto_import_external_profile(dcs_lua)["format"], "dcs_diff_lua")
+
+        base = {"settings": {"onboarding_done": True}, "pdf_slots": {"stick": {"X": {"type": "btn", "btn": "9"}}}, "axis_cal": {"stick": {"ABS_X": {"min": 1, "max": 99, "center": 50}}}}
+        merged = apply_imported_patch(base, g["patch"])
+        self.assertEqual(merged["pdf_slots"]["stick"]["X"]["btn"], "9")
+        self.assertEqual(merged["axis_cal"]["stick"]["ABS_X"]["min"], 1)
+        self.assertTrue(merged["settings"]["onboarding_done"])
+
+        spec = importlib.util.spec_from_file_location("vkb_cfg_ext", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{srv.server_address[1]}/api/import/external",
+                        data=json.dumps({"text": ed_xml, "filename": "Custom.binds", "format": "auto", "apply": True}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(req, timeout=5) as resp:
+                        out = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(out["ok"])
+                    self.assertEqual(out["format"], "elite_binds")
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+    def test_config_snapshots_time_machine_and_api(self):
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.snapshots import create_snapshot, delete_snapshot, list_snapshots, load_snapshot
+
+        with tempfile.TemporaryDirectory() as td:
+            sdir = os.path.join(td, "snapshots")
+            for i in range(4):
+                create_snapshot(sdir, {"settings": {"game": f"g{i}"}}, reason=f"r{i}", max_keep=3)
+            snaps = list_snapshots(sdir)
+            self.assertEqual(len(snaps), 3)  # pruned oldest
+            loaded = load_snapshot(sdir, snaps[0]["id"])
+            self.assertEqual(loaded["config"]["settings"]["game"], "g3")
+            with self.assertRaises(ValueError):
+                load_snapshot(sdir, "../escape")
+            self.assertTrue(delete_snapshot(sdir, snaps[0]["id"]))
+            self.assertEqual(len(list_snapshots(sdir)), 2)
+
+        spec = importlib.util.spec_from_file_location("vkb_cfg_snap", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+        with tempfile.TemporaryDirectory() as td:
+            cpath = os.path.join(td, "bindings.json")
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", cpath), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")):
+                c1 = json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG))
+                c1["settings"]["game"] = "ac8"
+                cfg_mod.save_config(c1)
+                c2 = json.loads(json.dumps(c1))
+                c2["settings"]["game"] = "dcs"
+                cfg_mod.save_config(c2)  # should snapshot c1 (ac8)
+
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/snapshots", timeout=5) as resp:
+                        sl = json.loads(resp.read().decode("utf-8"))["snapshots"]
+                    self.assertEqual(len(sl), 1)
+                    self.assertEqual(sl[0]["game"], "ac8")
+                    sid = sl[0]["id"]
+
+                    req = urllib.request.Request(
+                        f"{base_url}/api/snapshots/restore",
+                        data=json.dumps({"id": sid}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(req, timeout=5) as resp:
+                        rd = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(rd["ok"])
+                    self.assertEqual(rd["config"]["settings"]["game"], "ac8")
+
+                    dreq = urllib.request.Request(
+                        f"{base_url}/api/snapshots/delete",
+                        data=json.dumps({"id": sid}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(dreq, timeout=5) as resp:
+                        self.assertTrue(json.loads(resp.read().decode("utf-8"))["removed"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

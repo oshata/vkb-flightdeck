@@ -173,6 +173,7 @@ function updateProfilerUI(data) {
   if (jitEl) jitEl.textContent = maxJit.toFixed(2) + "%";
   const dzEl = document.getElementById("profiler-rec-dz");
   if (dzEl) dzEl.textContent = (recDz * 100).toFixed(1) + "%";
+  window.lastRecommendedDz = recDz;
   const line = document.getElementById("profiler-spark-line");
   if (line && recent.length >= 2) {
     const pts = recent.map((v, i) => `${((i / (recent.length - 1)) * 180).toFixed(1)},${(26 - Math.max(0, Math.min(1, v)) * 24).toFixed(1)}`);
