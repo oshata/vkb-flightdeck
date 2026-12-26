@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-157%20passing-3fb97a?style=flat-square" alt="157 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-158%20passing-3fb97a?style=flat-square" alt="158 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -42,6 +42,9 @@ bash scripts/build-appimage.sh
 
 # Install desktop launcher + KDE Plasma / AppIndicator tray autostart
 bash scripts/install-desktop.sh --tray-autostart
+
+# Optional: download & SHA-256 verify the latest release AppImage
+bash scripts/update-appimage.sh --dry-run
 
 # Optional: grant non-root hidraw access for safe read-only Hardware Bench checks
 sudo bash scripts/install-udev-rules.sh
@@ -136,7 +139,7 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 157 tests passing
+python3 -m unittest discover -s tests -q   # 158 tests passing
 ```
 
 #### Project Layout
@@ -144,13 +147,15 @@ python3 -m unittest discover -s tests -q   # 157 tests passing
 | Path | Purpose |
 | --- | --- |
 | `vkb-ac8-configurator.py` | Local web server & API backend (~1.6k lines, loads modular `ui/` assets) |
-| `ui/` | Split frontend assets (`configurator.html`, `configurator.css`, `configurator.js`) |
+| `ui/` | Split frontend assets (`configurator.html`, `configurator.css`, `ui/js/01-*.js`..`06-*.js`) |
 | `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Mouse) / `uhid` (T.Flight Hotas 4) daemon |
 | `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray applet |
 | `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_telemetry`, `share`, `steam_discovery`, `hud.html`) |
-| `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `index.html`, `screenshots/` |
-| `scripts/` | `build-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
-| `tests/` | 157 offline unit & integration tests |
+| `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `hardware_shakeout.md`, `index.html`, `screenshots/` |
+| `scripts/` | `build-appimage.sh`, `update-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
+| `tests/` | 158 offline unit & integration tests |
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development & safety guidelines.
 
 Proprietary Windows binaries (`VKBDevCfg-C.exe`) and large disassembly dumps (`disasm/text.asm`) are excluded via `.gitignore`.
 

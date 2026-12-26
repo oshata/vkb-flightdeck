@@ -777,9 +777,20 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         ):
             self.assertIn(needle, root_html)
 
-    def test_v040_modular_ui_wizard_telemetry_and_smoke(self):
-        for fn in ("configurator.html", "configurator.css", "configurator.js"):
+    def test_v034_modular_ui_wizard_telemetry_and_smoke(self):
+        self.assertTrue(self.cfg_mod.APP_VERSION.startswith("0.3."))
+        for fn in ("configurator.html", "configurator.css"):
             self.assertTrue((ROOT / "ui" / fn).is_file(), f"Missing ui/{fn}")
+        for js_fn in (
+            "01-catalog.js",
+            "02-state-diagrams.js",
+            "03-tuning-views.js",
+            "04-stecs-gladiator.js",
+            "05-tools-modals.js",
+            "06-telemetry-init.js",
+        ):
+            self.assertTrue((ROOT / "ui" / "js" / js_fn).is_file(), f"Missing ui/js/{js_fn}")
+        self.assertFalse((ROOT / "ui" / "configurator.js").exists())
 
         st_lua, lua_bytes = self._req("/api/sim-telemetry/dcs-lua")
         self.assertEqual(st_lua, 200)
@@ -805,6 +816,19 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.assertEqual(st_h, 200)
         self.assertIn(b"hud-annunciators", hud_bytes)
         self.assertEqual(self.cfg_mod.main(["--smoke-ui"]), 0)
+
+    def test_update_appimage_script_dry_run(self):
+        import subprocess
+        for doc in ("CHANGELOG.md", "CONTRIBUTING.md", "docs/hardware_shakeout.md"):
+            self.assertTrue((ROOT / doc).is_file(), f"Missing {doc}")
+        proc = subprocess.run(
+            ["bash", str(ROOT / "scripts" / "update-appimage.sh"), "--dry-run", "--dest", "/tmp/test-fd.AppImage"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("https://github.com/oshata/vkb-flightdeck/releases/latest/download/VKB-FlightDeck-x86_64.AppImage", proc.stdout)
+        self.assertIn("/tmp/test-fd.AppImage", proc.stdout)
 
 
 class _FakeTm:

@@ -1,0 +1,938 @@
+// ---------------------------------------------------------------------------
+// Live Virtual Controller Tester & System Diagnostics
+// ---------------------------------------------------------------------------
+function initTesterDOM() {
+  const hat = document.getElementById("tester-hat");
+  if (!hat.childElementCount) {
+    const cells = [
+      ["", ""], ["N", "0,-1"], ["", ""],
+      ["W", "-1,0"], ["•", "0,0"], ["E", "1,0"],
+      ["", ""], ["S", "0,1"], ["", ""],
+    ];
+    for (const [lbl, key] of cells) {
+      const d = document.createElement("div");
+      d.textContent = lbl;
+      d.style.cssText = "height:32px;display:grid;place-items:center;border-radius:6px;font:700 11px var(--mono);border:1px solid " +
+        (key ? "var(--border);background:var(--card);color:var(--muted);" : "transparent;");
+      if (key) d.dataset.hat = key;
+      hat.appendChild(d);
+    }
+  }
+  const btns = document.getElementById("tester-buttons");
+  if (!btns.childElementCount) {
+    for (let i = 1; i <= 32; i++) {
+      const b = document.createElement("div");
+      b.dataset.btn = String(i);
+      b.textContent = `B${i}`;
+      b.style.cssText = "padding:6px 0;text-align:center;border-radius:6px;font:600 11px var(--mono);border:1px solid var(--border);background:var(--card);color:var(--muted);";
+      btns.appendChild(b);
+    }
+  }
+}
+
+function updateTesterUI(data) {
+  initTesterDOM();
+  const mode = data.output_mode || currentOutputMode();
+  const x = data.xbox || {};
+  document.getElementById("tester-mode-summary").textContent =
+    `Output mode: ${mode.toUpperCase()} | Bridge: ${data.bridge_running ? "Running" : "Stopped"}${data.paused ? " (PAUSED)" : ""}${data.grabbed ? " | Grab ON" : ""}`;
+  document.getElementById("tester-a1-mode").textContent =
+    data.a1_mode || (data.a1_hat_mode ? "hat" : "analog");
+  const tr = data.trim || {};
+  const tfmt = v => `${Math.round(Number(v || 0) * 100) >= 0 ? "+" : ""}${Math.round(Number(v || 0) * 100)}%`;
+  document.getElementById("tester-trim-readout").textContent = `P:${tfmt(tr.pitch)} R:${tfmt(tr.roll)} Y:${tfmt(tr.yaw)}`;
+
+  const axesHost = document.getElementById("tester-axes");
+  axesHost.textContent = "";
+  const pctSigned = v => Math.max(0, Math.min(100, ((Number(v || 0) + 32767) / 65534) * 100));
+  const pctTrig = v => Math.max(0, Math.min(100, (Number(v || 0) / 255) * 100));
+  const axisDefs = [
+    ["LX / Roll", pctSigned(x.lx), `${Math.round((Number(x.lx || 0) / 32767) * 100)}%`],
+    ["LY / Pitch", pctSigned(x.ly), `${Math.round((Number(x.ly || 0) / 32767) * 100)}%`],
+    ["RX / Yaw·CamX", pctSigned(x.rx), `${Math.round((Number(x.rx || 0) / 32767) * 100)}%`],
+    ["RY / CamY", pctSigned(x.ry), `${Math.round((Number(x.ry || 0) / 32767) * 100)}%`],
+    ["LT / Thr·R", pctTrig(x.lt), `${Math.round((Number(x.lt || 0) / 255) * 100)}%`],
+    ["RT / Thr·Z", pctTrig(x.rt), `${Math.round((Number(x.rt || 0) / 255) * 100)}%`],
+    ["Throttle Norm", Math.max(0, Math.min(100, Number(data.throttle_norm || 0) * 100)), `${Math.round(Number(data.throttle_norm || 0) * 100)}%`],
+    ["Aux / Rudder", pctSigned(x.aux || 0), `${Math.round((Number(x.aux || 0) / 32767) * 100)}%`],
+  ];
+  for (const [label, pct, txt] of axisDefs) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:108px 1fr 44px;align-items:center;gap:8px;font:11.5px var(--mono);";
+    const l = document.createElement("span");
+    l.style.color = "var(--muted)";
+    l.textContent = label;
+    const track = document.createElement("div");
+    track.style.cssText = "height:8px;background:#0d1117;border:1px solid var(--border);border-radius:999px;overflow:hidden;";
+    const fill = document.createElement("div");
+    fill.style.cssText = `height:100%;width:${pct.toFixed(1)}%;background:var(--accent);`;
+    track.appendChild(fill);
+    const v = document.createElement("span");
+    v.style.cssText = "text-align:right;color:var(--text);";
+    v.textContent = txt;
+    row.append(l, track, v);
+    axesHost.appendChild(row);
+  }
+
+  const dp = Array.isArray(x.dpad) ? x.dpad : [0, 0];
+  const dpKey = `${Math.sign(dp[0] || 0)},${Math.sign(dp[1] || 0)}`;
+  document.querySelectorAll("#tester-hat [data-hat]").forEach(el => {
+    const active = el.dataset.hat === dpKey && dpKey !== "0,0";
+    el.style.background = active ? "var(--accent)" : "var(--card)";
+    el.style.color = active ? "#08121c" : "var(--muted)";
+    el.style.borderColor = active ? "var(--accent)" : "var(--border)";
+  });
+
+  const activeSet = new Set((x.buttons || []).map(String));
+  const xboxMap = { A: "1", B: "2", X: "3", Y: "4", LB: "5", RB: "6", BACK: "7", START: "8", L3: "9", R3: "10", FLARES: "11", HIGH_G: "12" };
+  const activeNums = new Set();
+  for (const b of activeSet) {
+    if (xboxMap[b]) activeNums.add(xboxMap[b]);
+    const m = b.match(/(\d+)$/);
+    if (m) activeNums.add(m[1]);
+  }
+  document.querySelectorAll("#tester-buttons [data-btn]").forEach(el => {
+    const on = activeNums.has(el.dataset.btn);
+    el.style.background = on ? "var(--accent)" : "var(--card)";
+    el.style.color = on ? "#08121c" : "var(--muted)";
+    el.style.borderColor = on ? "var(--accent)" : "var(--border)";
+  });
+}
+
+async function refreshDiagnostics() {
+  const host = document.getElementById("tester-diag-list");
+  host.textContent = "Checking system readiness…";
+  try {
+    const res = await fetch("/api/diagnostics");
+    const data = await res.json();
+    host.textContent = "";
+    for (const chk of data.checks || []) {
+      const row = document.createElement("div");
+      const col = chk.status === "pass" ? "#3fb97a" : (chk.status === "warn" ? "#e3b341" : "#f85149");
+      row.style.cssText = "display:grid;grid-template-columns:54px 1fr;gap:8px;align-items:start;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const badge = document.createElement("span");
+      badge.textContent = chk.status.toUpperCase();
+      badge.style.cssText = `font:700 10.5px var(--mono);color:${col};padding-top:1px;`;
+      const body = document.createElement("div");
+      const title = document.createElement("div");
+      title.style.cssText = "font-weight:600;color:var(--text);";
+      title.textContent = chk.label;
+      const det = document.createElement("div");
+      det.style.cssText = "font-size:11.5px;color:var(--muted);";
+      det.textContent = chk.detail;
+      body.append(title, det);
+      row.append(badge, body);
+      host.appendChild(row);
+    }
+  } catch (e) {
+    host.textContent = "Diagnostics failed: " + e.message;
+  }
+}
+
+function openTesterModal() {
+  closeToolsPopover();
+  initTesterDOM();
+  document.getElementById("tester-dialog").showModal();
+  refreshDiagnostics();
+}
+
+document.getElementById("btn-tester").addEventListener("click", openTesterModal);
+document.getElementById("btn-bar-tester").addEventListener("click", openTesterModal);
+document.getElementById("btn-tester-refresh-diag").addEventListener("click", refreshDiagnostics);
+document.getElementById("btn-tester-open-hud").addEventListener("click", () => {
+  window.open("/hud", "_blank");
+});
+document.getElementById("btn-open-hud").addEventListener("click", () => {
+  closeToolsPopover();
+  window.open("/hud", "_blank");
+});
+document.getElementById("tester-close").addEventListener("click", () => {
+  document.getElementById("tester-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Sim Binding File Exporter (Elite / Star Citizen / DCS)
+// ---------------------------------------------------------------------------
+let activeSimExport = { target: "elite", filename: "VKB-FlightDeck.4.1.binds", content: "" };
+
+let discoveredExportDirs = {};
+
+async function refreshSimExportDirs() {
+  try {
+    const res = await fetch("/api/steam/discover");
+    if (res.ok) {
+      const d = await res.json();
+      discoveredExportDirs = d.export_dirs || {};
+      const destInp = document.getElementById("sim-export-dest");
+      if (destInp && !destInp.value.trim()) {
+        destInp.value = discoveredExportDirs[activeSimExport.target] || "";
+      }
+    }
+  } catch {}
+}
+
+async function loadSimExport(target) {
+  activeSimExport.target = target;
+  for (const [id, t] of [["btn-sim-exp-elite", "elite"], ["btn-sim-exp-sc", "starcitizen"], ["btn-sim-exp-dcs", "dcs"]]) {
+    document.getElementById(id).classList.toggle("primary", t === target);
+  }
+  const destInp = document.getElementById("sim-export-dest");
+  if (destInp) destInp.value = discoveredExportDirs[target] || "";
+  const meta = document.getElementById("sim-export-meta");
+  const prev = document.getElementById("sim-export-preview");
+  meta.textContent = "Generating…";
+  try {
+    const res = await fetch("/api/export/sim?target=" + encodeURIComponent(target));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : `${target}.txt`;
+    const txt = await res.text();
+    activeSimExport = { target, filename: fname, content: txt };
+    meta.textContent = `File: ${fname} (${txt.length} bytes)`;
+    prev.value = txt;
+  } catch (e) {
+    meta.textContent = "Export error: " + e.message;
+    prev.value = "";
+  }
+}
+
+function openSimExportModal() {
+  closeToolsPopover();
+  document.getElementById("sim-export-dialog").showModal();
+  refreshSimExportDirs();
+  loadSimExport(activeSimExport.target || "elite");
+}
+
+document.getElementById("sim-export-save-direct").addEventListener("click", async () => {
+  const dest = document.getElementById("sim-export-dest").value.trim();
+  const st = document.getElementById("sim-export-save-status");
+  if (!dest) { st.textContent = "Enter a destination folder path first."; return; }
+  try {
+    const res = await fetch("/api/export/sim/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: activeSimExport.target, dest_dir: dest }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    st.textContent = `Saved ${d.path}${d.backup_path ? " (backup: " + d.backup_path + ")" : ""}`;
+    showToast(`Saved ${d.filename} to game folder!`);
+  } catch (e) {
+    st.textContent = "Save failed: " + e.message;
+  }
+});
+
+document.getElementById("btn-sim-export").addEventListener("click", openSimExportModal);
+document.getElementById("btn-sim-exp-elite").addEventListener("click", () => loadSimExport("elite"));
+document.getElementById("btn-sim-exp-sc").addEventListener("click", () => loadSimExport("starcitizen"));
+document.getElementById("btn-sim-exp-dcs").addEventListener("click", () => loadSimExport("dcs"));
+document.getElementById("sim-export-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(activeSimExport.content || "");
+    showToast(`Copied ${activeSimExport.filename}!`);
+  } catch {
+    showToast("Copy failed — select text manually.", true);
+  }
+});
+document.getElementById("sim-export-download").addEventListener("click", () => {
+  const blob = new Blob([activeSimExport.content || ""], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = activeSimExport.filename || "bindings.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+});
+document.getElementById("sim-export-close").addEventListener("click", () => {
+  document.getElementById("sim-export-dialog").close();
+});
+
+function buildKneeboardDOM(target) {
+  target.textContent = "";
+  const game = GAMES[currentGameId()];
+  const s = cfg.settings || {};
+  const modeLbl = currentOutputMode() === "thrustmaster" ? "Thrustmaster T.Flight HOTAS" : "Xbox 360 + Keyboard";
+  const hdr = document.createElement("p");
+  hdr.style.margin = "0 0 8px";
+  hdr.textContent = `Game: ${game.name} | Output: ${modeLbl} | Deadzone: ${Math.round((s.deadzone ?? 0.04)*100)}% | Expo: ${Number(s.expo ?? 1.25).toFixed(2)} | Tempo: ${s.tempo_ms || 300}ms`;
+  target.appendChild(hdr);
+
+  const grid = document.createElement("div");
+  grid.className = "kb-grid";
+
+  const makeTable = (title, cols, rows) => {
+    const card = document.createElement("div");
+    card.className = "kb-card";
+    const h3 = document.createElement("h3");
+    h3.textContent = title;
+    card.appendChild(h3);
+    const tbl = document.createElement("table");
+    tbl.className = "kb-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    for (const c of cols) {
+      const th = document.createElement("th"); th.textContent = c; htr.appendChild(th);
+    }
+    thead.appendChild(htr); tbl.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+      for (const cell of r) {
+        const td = document.createElement("td"); td.textContent = cell; tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tbl.appendChild(tbody); card.appendChild(tbl); grid.appendChild(card);
+  };
+
+  for (const [side, label] of [["stick", "Stick"], ["throttle", "Throttle"], ["aux", "Pedals / Aux"]]) {
+    const dev = cfg[side] || {};
+    const rows = [];
+    const tempoSide = (cfg.tempo && cfg.tempo[side]) || {};
+    const nums = [...new Set([
+      ...Object.keys(dev.buttons || {}),
+      ...Object.keys(dev.shift_buttons || {}),
+      ...Object.keys(tempoSide),
+    ])].sort((a, b) => Number(a) - Number(b));
+    for (const b of nums) {
+      const norm = (dev.buttons && dev.buttons[b]) || "";
+      const shft = (dev.shift_buttons && dev.shift_buttons[b]) || "";
+      const trule = tempoSide[b];
+      const normTxt = norm ? (game.labels[norm] ? `${norm} (${game.labels[norm]})` : norm) : "—";
+      const altParts = [];
+      if (shft) altParts.push(`Shift: ${shft}`);
+      if (trule && (trule.short || trule.long)) altParts.push(`Tempo: ${trule.short || "-"} / ${trule.long || "-"}`);
+      rows.push([`B${b}`, normTxt, altParts.join(" | ") || "—"]);
+    }
+    for (const [ax, role] of Object.entries(dev.axes || {})) {
+      rows.push([ax, role, "Axis"]);
+    }
+    if (dev.hat && dev.hat !== "NONE") rows.push(["HAT", dev.hat, "8-way POV"]);
+    if (rows.length) makeTable(`${label} Bindings`, ["Input", "Function", "Shift / Tempo"], rows);
+  }
+
+  const macroRows = Object.entries(cfg.macros || {}).map(([n, spec]) => {
+    const steps = (spec && spec.steps) ? spec.steps.map(x => typeof x === "string" ? x : x.action) : (Array.isArray(spec) ? spec : []);
+    return [n, steps.join(" → ")];
+  });
+  if (macroRows.length) makeTable("Defined Macros", ["Macro", "Sequence"], macroRows);
+  target.appendChild(grid);
+}
+
+document.getElementById("btn-kneeboard").addEventListener("click", () => {
+  closeToolsPopover();
+  buildKneeboardDOM(document.getElementById("kneeboard-body"));
+  document.getElementById("kneeboard-dialog").showModal();
+});
+document.getElementById("kneeboard-close").addEventListener("click", () => {
+  document.getElementById("kneeboard-dialog").close();
+});
+document.getElementById("btn-kneeboard-print").addEventListener("click", () => {
+  const pa = document.getElementById("kneeboard-print-area");
+  buildKneeboardDOM(pa);
+  document.getElementById("kneeboard-dialog").close();
+  document.body.classList.add("print-kneeboard");
+  window.print();
+});
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("print-kneeboard");
+});
+document.getElementById("btn-kneeboard-download").addEventListener("click", () => {
+  const pa = document.getElementById("kneeboard-print-area");
+  buildKneeboardDOM(pa);
+  const docHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>VKB FlightDeck Kneeboard</title><style>body{font-family:system-ui,sans-serif;padding:20px;color:#0f172a;background:#fff}h3{margin:10px 0 4px;color:#0369a1;font-size:13px}table{width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px}th,td{border:1px solid #cbd5e1;padding:4px 8px;text-align:left}.kb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.kb-card{border:1px solid #cbd5e1;border-radius:8px;padding:10px}</style></head><body><h1>VKB FlightDeck Kneeboard</h1>${pa.innerHTML}</body></html>`;
+  const blob = new Blob([docHtml], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.html`; a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.getElementById("btn-kneeboard-svg").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/kneeboard.svg");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const svg = await res.text();
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.svg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  } catch (e) {
+    showToast("SVG export failed: " + e.message, true);
+  }
+});
+document.getElementById("btn-kneeboard-png").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/kneeboard.svg");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const svgText = await res.text();
+    const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("Could not rasterize SVG"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = (img.naturalWidth || 1200) * 2;
+    canvas.height = (img.naturalHeight || 800) * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.png`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }, "image/png");
+  } catch (e) {
+    showToast("PNG export failed: " + e.message, true);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Live Curve Dot Preview
+// ---------------------------------------------------------------------------
+function updateCurveLiveDot(data) {
+  const dot = document.getElementById("curve-live-dot");
+  if (!dot) return;
+  const { role, dz, expo, sat, points } = activeCurveParams();
+  const xOut = data.xbox || {};
+  let mag = 0;
+  if (role === "LY") mag = Math.abs(Number(xOut.ly || 0)) / 32767;
+  else if (role === "LX" || role === "global") mag = Math.max(Math.abs(Number(xOut.lx || 0)), Math.abs(Number(xOut.ly || 0))) / 32767;
+  else if (role === "RX") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
+  else if (role === "RY") mag = Math.abs(Number(xOut.ry || 0)) / 32767;
+  else if (role === "THROTTLE") mag = Number(data.throttle_norm || 0);
+  else if (role === "TWIST_YAW" || role === "RUDDER_YAW") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
+  mag = Math.max(0, Math.min(1, mag));
+  if (mag < 0.005) {
+    dot.style.display = "none";
+    return;
+  }
+  let y = 0;
+  if (mag >= dz) {
+    const m = Math.min(1, (mag - dz) / Math.max(1e-6, 1 - dz));
+    y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
+  }
+  dot.setAttribute("cx", (mag * 140).toFixed(1));
+  dot.setAttribute("cy", (84 - y * 84).toFixed(1));
+  dot.style.display = "";
+}
+
+// ---------------------------------------------------------------------------
+// Community Profile Share Codes (VKB1:...)
+// ---------------------------------------------------------------------------
+async function generateShareCode() {
+  const out = document.getElementById("share-code-out");
+  const meta = document.getElementById("share-code-meta");
+  meta.textContent = "Encoding…";
+  try {
+    const res = await fetch("/api/share/encode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: cfg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    out.value = d.code || "";
+    meta.textContent = `${(d.code || "").length} chars — ready to paste into Discord, Reddit, or GitHub.`;
+  } catch (e) {
+    meta.textContent = "Encode failed: " + e.message;
+  }
+}
+
+function openShareCodeModal() {
+  closeToolsPopover();
+  document.getElementById("share-code-dialog").showModal();
+  generateShareCode();
+}
+
+document.getElementById("btn-share-code").addEventListener("click", openShareCodeModal);
+document.getElementById("btn-share-gen").addEventListener("click", generateShareCode);
+document.getElementById("btn-share-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("share-code-out").value || "");
+    showToast("Copied VKB1 share code!");
+  } catch {
+    showToast("Copy failed — select code manually.", true);
+  }
+});
+document.getElementById("btn-share-apply").addEventListener("click", async () => {
+  const code = document.getElementById("share-code-in").value.trim();
+  const st = document.getElementById("share-import-status");
+  if (!code) { st.textContent = "Paste a VKB1:... code first."; return; }
+  try {
+    const res = await fetch("/api/share/decode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    cfg = d.config;
+    setDirty(true);
+    renderAll();
+    st.textContent = "Decoded! Click Save & Apply to activate.";
+    showToast("Loaded shared profile — Save & Apply to activate.");
+  } catch (e) {
+    st.textContent = "Decode error: " + e.message;
+  }
+});
+document.getElementById("share-code-close").addEventListener("click", () => {
+  document.getElementById("share-code-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Reactive LED Palette Editor (Per-Profile, RAM-Only 0xA5 0x0A)
+// ---------------------------------------------------------------------------
+const DEFAULT_LED_PALETTE = {
+  paused: { label: "Paused", rgb: [7, 4, 0], mode: "fast_blink" },
+  shift: { label: "Shift Layer", rgb: [0, 7, 7], mode: "constant" },
+  sim_caution: { label: "Sim Master Caution", rgb: [7, 0, 0], mode: "ultra_fast" },
+  sim_silent: { label: "Sim Silent Running", rgb: [7, 3, 0], mode: "fast_blink" },
+  sim_hardpoints: { label: "Sim Hardpoints Out", rgb: [7, 0, 0], mode: "constant" },
+  sim_gear: { label: "Sim Landing Gear", rgb: [0, 7, 0], mode: "constant" },
+  sim_supercruise: { label: "Sim Supercruise", rgb: [0, 6, 7], mode: "slow_blink" },
+  afterburner: { label: "Afterburner Detent", rgb: [7, 0, 0], mode: "fast_blink" },
+  a1_mouse: { label: "A1 Mouse Mode", rgb: [7, 0, 7], mode: "constant" },
+  mode_dial_1: { label: "Mode Dial Pos 1", rgb: [0, 7, 0], mode: "constant" },
+  mode_dial_2: { label: "Mode Dial Pos 2", rgb: [0, 3, 7], mode: "constant" },
+  mode_dial_3: { label: "Mode Dial Pos 3", rgb: [7, 6, 0], mode: "constant" },
+  mode_dial_4: { label: "Mode Dial Pos 4", rgb: [5, 0, 7], mode: "constant" },
+  mode_dial_5: { label: "Mode Dial Pos 5", rgb: [7, 3, 0], mode: "constant" },
+  idle: { label: "Idle / Default", rgb: [0, 1, 4], mode: "constant" },
+};
+let ledPaletteDraft = {};
+
+function rgb3ToCss(rgb) {
+  const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
+  return `rgb(${c(rgb[0])}, ${c(rgb[1])}, ${c(rgb[2])})`;
+}
+
+function renderLedPaletteModal() {
+  const host = document.getElementById("led-palette-rows");
+  host.textContent = "";
+  for (const [key, def] of Object.entries(DEFAULT_LED_PALETTE)) {
+    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], mode: def.mode };
+    ledPaletteDraft[key] = { rgb: [...(cur.rgb || def.rgb)], mode: cur.mode || def.mode };
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:28px 150px 56px 56px 56px 128px auto;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);";
+    const sw = document.createElement("div");
+    sw.style.cssText = `width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb)};`;
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font-size:12px;font-weight:600;color:var(--text);";
+    lbl.textContent = def.label;
+    const chInputs = [0, 1, 2].map(ci => {
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.max = "7";
+      inp.className = "dlg-input"; inp.style.marginBottom = "0";
+      inp.title = ["Red (0-7)", "Green (0-7)", "Blue (0-7)"][ci];
+      inp.value = String(ledPaletteDraft[key].rgb[ci]);
+      inp.addEventListener("input", () => {
+        ledPaletteDraft[key].rgb[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
+        sw.style.background = rgb3ToCss(ledPaletteDraft[key].rgb);
+      });
+      return inp;
+    });
+    const mSel = document.createElement("select");
+    mSel.className = "dlg-select"; mSel.style.marginBottom = "0";
+    for (const mv of ["off", "constant", "slow_blink", "fast_blink", "ultra_fast"]) {
+      const o = document.createElement("option"); o.value = mv; o.textContent = mv;
+      mSel.appendChild(o);
+    }
+    mSel.value = ledPaletteDraft[key].mode;
+    mSel.addEventListener("change", () => { ledPaletteDraft[key].mode = mSel.value; });
+    const testBtn = document.createElement("button");
+    testBtn.type = "button"; testBtn.className = "small"; testBtn.textContent = "Test";
+    testBtn.addEventListener("click", async () => {
+      const st = document.getElementById("led-palette-preview-out");
+      const [r1, g1, b1] = ledPaletteDraft[key].rgb;
+      const ledId = Number((cfg.settings && cfg.settings.reactive_led_id) ?? 10);
+      try {
+        const res = await fetch("/api/hw/led/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ led_id: ledId, r1, g1, b1, led_mode: ledPaletteDraft[key].mode }),
+        });
+        const d = await res.json();
+        st.textContent = `[DRY RUN · ${def.label}] CRC=${d.crc_hex} | ${d.frame_hex}`;
+      } catch (e) {
+        st.textContent = "Preview failed: " + e.message;
+      }
+    });
+    row.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, testBtn);
+    host.appendChild(row);
+  }
+}
+
+function openLedPaletteModal() {
+  closeToolsPopover();
+  ledPaletteDraft = JSON.parse(JSON.stringify(cfg.reactive_led_palette || {}));
+  renderLedPaletteModal();
+  document.getElementById("led-palette-dialog").showModal();
+}
+
+document.getElementById("btn-menu-led-palette").addEventListener("click", openLedPaletteModal);
+document.getElementById("btn-led-palette").addEventListener("click", openLedPaletteModal);
+document.getElementById("led-palette-reset").addEventListener("click", () => {
+  ledPaletteDraft = {};
+  renderLedPaletteModal();
+});
+document.getElementById("led-palette-cancel").addEventListener("click", () => {
+  document.getElementById("led-palette-dialog").close();
+});
+document.getElementById("led-palette-save").addEventListener("click", () => {
+  cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
+  setDirty(true);
+  document.getElementById("led-palette-dialog").close();
+  showToast("Applied Reactive LED Palette — Save & Apply to activate.");
+});
+
+// ---------------------------------------------------------------------------
+// Profile Diff Viewer
+// ---------------------------------------------------------------------------
+async function runProfileDiff() {
+  const left = document.getElementById("diff-left").value;
+  const right = document.getElementById("diff-right").value;
+  const sum = document.getElementById("diff-summary");
+  const rowsHost = document.getElementById("profile-diff-rows");
+  sum.textContent = "Comparing…";
+  rowsHost.textContent = "";
+  try {
+    const res = await fetch("/api/profiles/diff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ left, right, current_config: cfg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    sum.textContent = d.identical ? "Profiles are identical (0 differences)." : `${d.change_count} difference(s) found.`;
+    for (const ch of d.changes || []) {
+      const r = document.createElement("div");
+      r.style.cssText = "display:grid;grid-template-columns:180px 1fr 1fr;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font:11.5px/1.35 var(--mono);";
+      const k = document.createElement("span");
+      k.style.color = "var(--accent)";
+      k.textContent = `${ch.section}.${ch.key}`;
+      const b = document.createElement("span");
+      b.style.color = "#f85149";
+      b.textContent = ch.before === undefined || ch.before === null ? "—" : (typeof ch.before === "object" ? JSON.stringify(ch.before) : String(ch.before));
+      const a = document.createElement("span");
+      a.style.color = "#3fb97a";
+      a.textContent = ch.after === undefined || ch.after === null ? "—" : (typeof ch.after === "object" ? JSON.stringify(ch.after) : String(ch.after));
+      r.append(k, b, a);
+      rowsHost.appendChild(r);
+    }
+  } catch (e) {
+    sum.textContent = "Diff error: " + e.message;
+  }
+}
+
+async function openProfileDiffModal() {
+  closeToolsPopover();
+  const names = await refreshProfiles();
+  for (const [id, defVal] of [["diff-left", "__saved__"], ["diff-right", "__active__"]]) {
+    const sel = document.getElementById(id);
+    sel.textContent = "";
+    for (const [val, lbl] of [["__saved__", "Saved Active Config"], ["__active__", "Current Unsaved Edits"], ...names.map(n => [n, `Profile: ${n}`])]) {
+      const o = document.createElement("option");
+      o.value = val; o.textContent = lbl;
+      sel.appendChild(o);
+    }
+    sel.value = defVal;
+  }
+  document.getElementById("profile-diff-dialog").showModal();
+  runProfileDiff();
+}
+
+document.getElementById("btn-profile-diff").addEventListener("click", openProfileDiffModal);
+document.getElementById("btn-run-profile-diff").addEventListener("click", runProfileDiff);
+document.getElementById("profile-diff-close").addEventListener("click", () => {
+  document.getElementById("profile-diff-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Axis-to-Button Bands & Button-to-Axis Ramps
+// ---------------------------------------------------------------------------
+let axisBandsDraft = [];
+
+function renderAxisBandsModal() {
+  const host = document.getElementById("axis-bands-list");
+  host.textContent = "";
+  if (!axisBandsDraft.length) {
+    const emp = document.createElement("div");
+    emp.style.cssText = "font-size:12px;color:var(--muted);padding:4px 0;";
+    emp.textContent = "No Axis-to-Button bands configured yet. Click + Add Band above.";
+    host.appendChild(emp);
+    return;
+  }
+  axisBandsDraft.forEach((b, idx) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:86px 96px 66px 66px 1fr auto;gap:6px;align-items:center;";
+    const sSel = document.createElement("select"); sSel.className = "dlg-select"; sSel.style.marginBottom = "0";
+    for (const sv of ["stick", "throttle", "aux"]) {
+      const o = document.createElement("option"); o.value = sv; o.textContent = sv;
+      sSel.appendChild(o);
+    }
+    sSel.value = b.side || "throttle";
+    sSel.addEventListener("change", () => { b.side = sSel.value; });
+    const axSel = document.createElement("select"); axSel.className = "dlg-select"; axSel.style.marginBottom = "0";
+    for (const av of ["ABS_X", "ABS_Y", "ABS_Z", "ABS_RX", "ABS_RY", "ABS_RZ"]) {
+      const o = document.createElement("option"); o.value = av; o.textContent = av;
+      axSel.appendChild(o);
+    }
+    axSel.value = b.axis || "ABS_Z";
+    axSel.addEventListener("change", () => { b.axis = axSel.value; });
+    const loInp = document.createElement("input"); loInp.type = "number"; loInp.step = "0.05"; loInp.min = "0"; loInp.max = "1";
+    loInp.className = "dlg-input"; loInp.style.marginBottom = "0"; loInp.value = String(b.min ?? 0.0);
+    loInp.addEventListener("change", () => { b.min = Math.max(0, Math.min(1, parseFloat(loInp.value) || 0)); });
+    const hiInp = document.createElement("input"); hiInp.type = "number"; hiInp.step = "0.05"; hiInp.min = "0"; hiInp.max = "1";
+    hiInp.className = "dlg-input"; hiInp.style.marginBottom = "0"; hiInp.value = String(b.max ?? 0.3);
+    hiInp.addEventListener("change", () => { b.max = Math.max(0, Math.min(1, parseFloat(hiInp.value) || 0)); });
+    const actSel = document.createElement("select"); actSel.className = "dlg-select"; actSel.style.marginBottom = "0";
+    populateActionSelect(actSel, b.action || "KB_F");
+    actSel.addEventListener("change", () => { b.action = actSel.value; });
+    const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
+    del.addEventListener("click", () => { axisBandsDraft.splice(idx, 1); renderAxisBandsModal(); });
+    row.append(sSel, axSel, loInp, hiInp, actSel, del);
+    host.appendChild(row);
+  });
+}
+
+function openAxisBandsModal() {
+  closeToolsPopover();
+  axisBandsDraft = JSON.parse(JSON.stringify(cfg.axis_bands || []));
+  const ramps = Array.isArray(cfg.button_ramps) ? cfg.button_ramps : [];
+  const r1 = ramps.find(r => r && r.id === 1) || { target_axis: "AUX_SLIDER", rate: 0.45, default_val: 0.5 };
+  const r2 = ramps.find(r => r && r.id === 2) || { target_axis: "RY", rate: 0.45, default_val: 0.5 };
+  document.getElementById("ramp-1-target").value = r1.target_axis || "AUX_SLIDER";
+  document.getElementById("ramp-1-rate").value = String(r1.rate ?? 0.45);
+  document.getElementById("ramp-1-default").value = String(r1.default_val ?? 0.5);
+  document.getElementById("ramp-2-target").value = r2.target_axis || "RY";
+  document.getElementById("ramp-2-rate").value = String(r2.rate ?? 0.45);
+  document.getElementById("ramp-2-default").value = String(r2.default_val ?? 0.5);
+  renderAxisBandsModal();
+  document.getElementById("axis-bands-dialog").showModal();
+}
+
+document.getElementById("btn-axis-bands").addEventListener("click", openAxisBandsModal);
+document.getElementById("btn-axis-band-add").addEventListener("click", () => {
+  axisBandsDraft.push({ side: "stick", axis: "ABS_Z", min: 0.70, max: 1.0, action: "KB_F", enabled: true });
+  renderAxisBandsModal();
+});
+document.getElementById("axis-bands-cancel").addEventListener("click", () => {
+  document.getElementById("axis-bands-dialog").close();
+});
+document.getElementById("axis-bands-save").addEventListener("click", () => {
+  cfg.axis_bands = JSON.parse(JSON.stringify(axisBandsDraft));
+  cfg.button_ramps = [
+    {
+      id: 1,
+      name: "Aux Slider Ramp",
+      target_axis: document.getElementById("ramp-1-target").value,
+      rate: Math.max(0.05, Math.min(2.0, parseFloat(document.getElementById("ramp-1-rate").value) || 0.45)),
+      default_val: Math.max(0, Math.min(1, parseFloat(document.getElementById("ramp-1-default").value) || 0.5)),
+    },
+    {
+      id: 2,
+      name: "Camera / Zoom Ramp",
+      target_axis: document.getElementById("ramp-2-target").value,
+      rate: Math.max(0.05, Math.min(2.0, parseFloat(document.getElementById("ramp-2-rate").value) || 0.45)),
+      default_val: Math.max(0, Math.min(1, parseFloat(document.getElementById("ramp-2-default").value) || 0.5)),
+    },
+  ];
+  setDirty(true);
+  document.getElementById("axis-bands-dialog").close();
+  showToast("Applied Axis Bands & Button Ramps — Save & Apply to activate.");
+});
+
+// ---------------------------------------------------------------------------
+// Custom Audio Cues Modal
+// ---------------------------------------------------------------------------
+const CUE_EVENTS = ["detent", "dial", "shift_on", "shift_off", "pause", "resume", "ministick", "trim"];
+let customCuesDraft = {};
+
+function openAudioCuesModal() {
+  customCuesDraft = { ...((cfg.settings && cfg.settings.custom_audio_cues) || {}) };
+  const host = document.getElementById("audio-cues-rows");
+  host.textContent = "";
+  for (const kind of CUE_EVENTS) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;";
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font:600 12px var(--mono);color:var(--text);";
+    lbl.textContent = kind;
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.className = "dlg-input"; inp.style.marginBottom = "0";
+    inp.placeholder = "(built-in theme synth) or /path/to/sound.wav";
+    inp.value = customCuesDraft[kind] || "";
+    inp.addEventListener("input", () => { customCuesDraft[kind] = inp.value.trim(); });
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "small"; btn.textContent = "Test";
+    btn.addEventListener("click", async () => {
+      const st = document.getElementById("audio-cues-status");
+      try {
+        const res = await fetch("/api/audio/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind, theme: (cfg.settings && cfg.settings.audio_theme) || "fighter", custom_path: inp.value.trim() }),
+        });
+        const d = await res.json();
+        st.textContent = d.ok ? `[TESTED · ${kind}] ${d.path}` : `Error: ${d.error}`;
+      } catch (e) {
+        st.textContent = "Audio test failed: " + e.message;
+      }
+    });
+    row.append(lbl, inp, btn);
+    host.appendChild(row);
+  }
+  document.getElementById("audio-cues-dialog").showModal();
+}
+
+document.getElementById("btn-audio-cues").addEventListener("click", openAudioCuesModal);
+document.getElementById("audio-cues-cancel").addEventListener("click", () => {
+  document.getElementById("audio-cues-dialog").close();
+});
+document.getElementById("audio-cues-save").addEventListener("click", () => {
+  cfg.settings ||= {};
+  const cleaned = {};
+  for (const [k, v] of Object.entries(customCuesDraft)) {
+    if (v) cleaned[k] = v;
+  }
+  cfg.settings.custom_audio_cues = cleaned;
+  setDirty(true);
+  document.getElementById("audio-cues-dialog").close();
+  showToast("Applied Audio Cues — Save & Apply to activate.");
+});
+
+// ---------------------------------------------------------------------------
+// 1-Click Bazzite / SteamOS Setup & Self-Updater
+// ---------------------------------------------------------------------------
+async function refreshSetupStatus() {
+  const list = document.getElementById("setup-status-list");
+  list.textContent = "Checking local setup…";
+  try {
+    const res = await fetch("/api/setup/status");
+    const d = await res.json();
+    document.getElementById("setup-version-badge").textContent = `v${d.version} (build ${d.build_id})`;
+    document.getElementById("setup-udev-cmd").value = d.udev_command || "";
+    const rows = [
+      ["Desktop Launcher", d.desktop_installed, d.desktop_path],
+      ["KDE Tray Autostart", d.tray_autostart_installed, d.autostart_path],
+      ["App Icon (256×256)", d.icon_installed, "hicolor/256x256/apps"],
+      ["/dev/uinput Writable", d.uinput_ok, "Xbox / Keyboard / Mouse"],
+      ["/dev/uhid Writable", d.uhid_ok, "T.Flight Hotas 4"],
+      ["udev Rule (70-vkb-flightdeck.rules)", d.udev_installed, "Non-root hidraw access"],
+    ];
+    list.textContent = "";
+    for (const [label, ok, detail] of rows) {
+      const r = document.createElement("div");
+      r.style.cssText = "display:grid;grid-template-columns:46px 1fr;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const b = document.createElement("span");
+      b.textContent = ok ? "OK" : "TODO";
+      b.style.cssText = `font:700 10.5px var(--mono);color:${ok ? "#3fb97a" : "#e3b341"};`;
+      const txt = document.createElement("div");
+      txt.innerHTML = "";
+      const s = document.createElement("strong");
+      s.textContent = label + " ";
+      const m = document.createElement("span");
+      m.style.cssText = "color:var(--muted);font-size:11px;";
+      m.textContent = detail || "";
+      txt.append(s, m);
+      r.append(b, txt);
+      list.appendChild(r);
+    }
+  } catch (e) {
+    list.textContent = "Failed to load setup status: " + e.message;
+  }
+}
+
+function openSetupModal() {
+  closeToolsPopover();
+  document.getElementById("setup-dialog").showModal();
+  refreshSetupStatus();
+}
+
+document.getElementById("btn-setup-updates").addEventListener("click", openSetupModal);
+document.getElementById("btn-check-updates").addEventListener("click", async () => {
+  const out = document.getElementById("update-status-out");
+  out.textContent = "Checking GitHub Releases…";
+  try {
+    const res = await fetch("/api/update-check");
+    const d = await res.json();
+    if (!d.ok) {
+      out.textContent = `Could not reach GitHub Releases: ${d.error}`;
+      return;
+    }
+    if (d.update_available) {
+      out.textContent = `Update available: ${d.latest_tag} (you have v${d.current_version}). Visit ${d.release_url}`;
+    } else {
+      out.textContent = `Up to date — running v${d.current_version} (latest: ${d.latest_tag}).`;
+    }
+  } catch (e) {
+    out.textContent = "Update check failed: " + e.message;
+  }
+});
+document.getElementById("btn-install-desktop").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/setup/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tray_autostart: true }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    showToast("Installed desktop launcher & KDE tray autostart!");
+    refreshSetupStatus();
+  } catch (e) {
+    showToast("Install failed: " + e.message, true);
+  }
+});
+document.getElementById("btn-copy-udev-cmd").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("setup-udev-cmd").value || "");
+    showToast("Copied sudo udev rules command!");
+  } catch {
+    showToast("Copy failed — select command manually.", true);
+  }
+});
+document.getElementById("setup-close").addEventListener("click", () => {
+  document.getElementById("setup-dialog").close();
+});
+
+document.getElementById("btn-pause").addEventListener("click", async () => {
+  closeToolsPopover();
+  const res = await fetch("/api/pause", { method: "POST" });
+  const d = await res.json();
+  updatePauseBtn(d.paused);
+  showToast(d.paused ? "Virtual Pad Paused" : "Virtual Pad Resumed", d.paused);
+});
+document.getElementById("btn-save-profile").addEventListener("click", async () => {
+  closeToolsPopover();
+  const name = await showModal({
+    title: "Save Profile",
+    message: "Enter a profile name (letters, numbers, - or _):",
+    okLabel: "Save Profile",
+    inputDefault: "ac8-custom",
+  });
+  if (!name) return;
+  const res = await fetch("/api/profiles", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name, config: cfg }) });
+  if (res.ok) { await refreshProfiles(); showToast(`Profile "${name}" saved!`); }
+  else { showToast("Could not save profile", true); }
+});
+document.getElementById("btn-del-profile").addEventListener("click", async () => {
+  closeToolsPopover();
+  const names = await refreshProfiles();
+  if (!names.length) { showToast("No saved profiles to delete", true); return; }
+  const name = await showModal({
+    title: "Delete Profile",
+    message: "Choose a saved profile to delete:",
+    okLabel: "Delete Profile",
+    danger: true,
+    selectOptions: names,
+  });
+  if (!name) return;
+  await fetch("/api/profiles/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
+  await refreshProfiles(); showToast(`Deleted "${name}"`);
+});
+

@@ -40,14 +40,19 @@ if BIN_DIR not in sys.path:
 
 def _compute_build_id():
     h = hashlib.sha256()
-    for p in (
+    paths = [
         __file__,
         os.path.join(BIN_DIR, "ui", "configurator.html"),
         os.path.join(BIN_DIR, "ui", "configurator.css"),
-        os.path.join(BIN_DIR, "ui", "configurator.js"),
         os.path.join(BIN_DIR, "port", "web_ui.html"),
         os.path.join(BIN_DIR, "port", "hud.html"),
-    ):
+    ]
+    js_dir = os.path.join(BIN_DIR, "ui", "js")
+    if os.path.isdir(js_dir):
+        for name in sorted(os.listdir(js_dir)):
+            if name.endswith(".js"):
+                paths.append(os.path.join(js_dir, name))
+    for p in paths:
         try:
             with open(p, "rb") as fh:
                 h.update(fh.read())
@@ -57,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.3.4"
 
 
 def _resolve_icon_path(filename):
@@ -1168,8 +1173,13 @@ def _load_html_page():
         html = fh.read()
     with open(os.path.join(ui_dir, "configurator.css"), "r", encoding="utf-8") as fh:
         css = fh.read()
-    with open(os.path.join(ui_dir, "configurator.js"), "r", encoding="utf-8") as fh:
-        js = fh.read()
+    js_dir = os.path.join(ui_dir, "js")
+    js_parts = []
+    for name in sorted(os.listdir(js_dir)):
+        if name.endswith(".js"):
+            with open(os.path.join(js_dir, name), "r", encoding="utf-8") as fh:
+                js_parts.append(fh.read())
+    js = "\n".join(js_parts)
     return html.replace("/* __CONFIGURATOR_CSS__ */", css).replace("/* __CONFIGURATOR_JS__ */", js)
 
 

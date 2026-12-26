@@ -30,8 +30,10 @@ jobs:
 
       - name: Syntax check embedded JS in UI files
         run: |
-          node --check ui/configurator.js
-          echo "JS OK: ui/configurator.js"
+          for f in ui/js/*.js; do
+            node --check "$f"
+            echo "JS OK: $f"
+          done
           python3 - <<'PY'
           import re, subprocess, tempfile, os
           for path in ("port/web_ui.html", "port/hud.html"):

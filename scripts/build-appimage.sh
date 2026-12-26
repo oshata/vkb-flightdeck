@@ -36,11 +36,12 @@ if [[ -f "$ROOT/assets/vkb-flightdeck.svg" ]]; then
 fi
 chmod +x "$SHARE/vkb-ac8-configurator.py" "$SHARE/vkb-ac8-hotas.py" "$SHARE/vkb-tray.py" "$SHARE/vkb-ac8-launch.sh"
 
-mkdir -p "$SHARE/port" "$SHARE/tools" "$SHARE/ui"
+mkdir -p "$SHARE/port" "$SHARE/tools" "$SHARE/ui/js"
 cp "$ROOT/port/"*.py "$SHARE/port/"
 cp "$ROOT/port/web_ui.html" "$SHARE/port/"
 cp "$ROOT/port/hud.html" "$SHARE/port/"
-cp "$ROOT/ui/"* "$SHARE/ui/"
+cp "$ROOT/ui/"*.html "$ROOT/ui/"*.css "$SHARE/ui/"
+cp "$ROOT/ui/js/"*.js "$SHARE/ui/js/"
 cp "$ROOT/tools/crc16.py" "$SHARE/tools/"
 
 cp "$ROOT/assets/vkb-flightdeck.png" "$APPDIR/vkb-flightdeck.png"

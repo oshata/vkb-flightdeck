@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes to **VKB FlightDeck** are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
+
+## [0.3.4] - Unreleased (`main`)
+
+### Added
+- Modular frontend split under `ui/js/` (`01-catalog.js` through `06-telemetry-init.js`), keeping `vkb-ac8-configurator.py` focused on the backend server (~1.6k lines).
+- True sim telemetry sync (`port/sim_telemetry.py`): reads Elite Dangerous `Status.json` and optional DCS World `Export.lua` UDP to drive `/hud` **Cockpit Annunciators** and sim-synced Reactive Cockpit LEDs.
+- Real-time axis jitter and polling-rate (Hz) sparkline profiler in Axis Monitor and Live Virtual Controller Tester.
+- First-launch 3-step **Quick Setup Wizard** (*Hardware → Game & Output Mode → Linux & Steam Readiness*).
+- `scripts/update-appimage.sh` (with `--dry-run` and SHA-256 verification), `CONTRIBUTING.md`, and `docs/hardware_shakeout.md`.
+
+### Changed
+- Version stays on `0.3.x` (`0.3.4`) until a `0.4.0` milestone is explicitly cut.
+- AppImage build script and CI now validate and bundle `ui/js/*.js` individually.
+
+## [0.3.3] - 2026-12-25
+
+### Added
+- Visual per-profile **Reactive LED Palette Editor** (`#led-palette-dialog`) for RAM-only `0xA5 0x0A` state colors and blink modes `[Experimental]`.
+- Second-monitor / OBS-ready **Telemetry HUD** (`/hud`, `?transparent=1`, `?compact=1`).
+- Interactive step-by-step **Macro Sequence Editor** (`tap`/`press`/`release`/`wait`) with **● Record Live** input capture.
+- **Steam / Proton Auto-Discovery** (`port/steam_discovery.py`) and direct game-folder sim binding export with automatic `.bak` backups.
+- Undo / Redo (`Ctrl+Z` / `Ctrl+Y`), **Profile Diff Viewer** (`port/share.py`), **Axis-to-Button Bands**, **Button-to-Axis Ramps** (`RAMP_1_*`/`RAMP_2_*`), **Flight Curve Presets**, and **Asymmetric Pitch Curves**.
+- Upgraded KDE Plasma / AppIndicator system tray (`vkb-tray.py`) with Output Mode submenu, Grab/Reactive LED toggles, and `/hud` shortcut.
+- Cockpit audio themes (*Subtle Clicks*, *Fighter Cockpit*, *Sci-Fi Bridge*) and custom `.wav` callout overrides.
+- Modernized GitHub Actions workflow (`v7`/`v3` actions, Node 24) with automated `--smoke-ui` AppImage testing.
+
+## [0.3.2] - 2026-12-25
+
+### Added
+- **Cockpit Mouse-Look** (`MOUSE_X` / `MOUSE_Y`, `MOUSE_LEFT` / `RIGHT` / `MIDDLE`, 3-way A1 ministick toggle `analog → hat → mouse`).
+- **Live Virtual Controller Tester & System Diagnostics** (`#tester-dialog`, `GET /api/diagnostics`).
+- **RAM-Only RGB LED Lab `[Experimental]`** (`port/led.py`, exact `ProfileIDChange` `0xA5 0x0A` wire format).
+- **Sim Binding File Exporter** (`port/sim_export.py`) for Elite Dangerous (`.binds`), Star Citizen (`.xml`), and DCS World (`.diff.lua`).
+- **Reactive Cockpit LEDs**, **Software Trim**, **Live Curve Dot**, **OpenTrack 6DoF UDP**, **1-Click Setup & Self-Updater**, **Profile Share Codes** (`VKB1:`), **SVG/PNG Kneeboard**, and direct **USBPcap `.pcap`/`.pcapng` Importer**.
+- Enabled GitHub Pages at `https://oshata.github.io/vkb-flightdeck/`.
+
+## [0.3.1] - 2026-12-24
+
+### Added
+- Desktop OSD alerts (`notify-send`) and synthesized PipeWire audio cues.
+- **Combined Virtual HOTAS** mode (32 buttons, 8 axes).
+- **STECS Split Dual-Throttle** modes (`combined`, `independent`, `diff_yaw`, `right_aux`).
+- **Gladiator EVO Base & A1 Ministick** dual-mode toggle (`TOGGLE_A1_MODE`).
+- Deeper read-only NJoy32 Next-Gen NVRAM table decoder (`+0x270` encoders/POV, `+0x470` booleans/axis2btn, `+0x800` physical buttons, `+0x9E0` logical slots).
+
+## [0.3.0] - 2026-12-23
+
+### Added
+- Initial unified **VKB FlightDeck** release combining the visual configurator, `evdev` → `uinput`/`uhid` bridge, KDE tray applet, and embedded Hardware Bench (`[Experimental]`).
+- Software Throttle Detents with live gauge and physical `Cap` capture.
+- STECS 5-Position Mode Dial switcher (`B3`–`B7`).
+- Dedicated virtual mouse wheel `UInput` and STECS Thumb Roller / Encoder presets.
+- Official dark-mode VKB diagrams and verified read-only NJoy32 `Type=6` profile/CPUID reads with automatic `SYS_Encode` RC4 decryption.
