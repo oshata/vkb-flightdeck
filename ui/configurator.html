@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<title>VKB FlightDeck</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png" />
+<link rel="shortcut icon" href="/icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<style>
+/* __CONFIGURATOR_CSS__ */
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-zone">
+      <div class="brand-title">
+        <img src="/icon.png" alt="" width="24" height="24" style="border-radius:6px;display:block;flex:none;" />
+        <span>VKB FlightDeck</span>
+      </div>
+      <span id="bridge-pill" class="pill bad">Bridge: Stopped</span>
+      <button id="btn-bridge" type="button" class="small">Start Bridge</button>
+    </div>
+
+    <div class="tablist" role="tablist" aria-label="Workspace views">
+      <button id="tab-stick" type="button" role="tab" aria-selected="true" tabindex="0">Gladiator EVO R</button>
+      <button id="tab-throttle" type="button" role="tab" aria-selected="false" tabindex="-1">STECS Mini</button>
+      <button id="tab-aux" type="button" role="tab" aria-selected="false" tabindex="-1">Pedals / Aux</button>
+      <button id="tab-both" type="button" role="tab" aria-selected="false" tabindex="-1">Side-by-Side</button>
+      <button id="tab-hw" type="button" role="tab" aria-selected="false" tabindex="-1"
+              title="USB HID protocol bench [Experimental]: scan, backup/diff, NVRAM inspector, and experimental flash writes/masks/short commands">Hardware Bench [Experimental]</button>
+    </div>
+
+    <div class="actions">
+      <select id="profile-select" class="bar-sel" aria-label="Load profile"><option value="">Load Profile…</option></select>
+      <button id="btn-tools" type="button" popovertarget="tools-menu" aria-haspopup="menu" aria-expanded="false">Tools <span class="chev" aria-hidden="true">▾</span></button>
+      <div id="tools-menu" popover="auto" class="menu-popover" role="menu" aria-label="FlightDeck tools">
+        <div class="menu-heading">Profiles</div>
+        <button id="btn-save-profile" type="button" class="menu-item" role="menuitem">Save Profile…</button>
+        <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
+        <button id="btn-export" type="button" class="menu-item" role="menuitem">Export JSON</button>
+        <button id="btn-import" type="button" class="menu-item" role="menuitem">Import JSON…</button>
+        <button id="btn-bundle-export" type="button" class="menu-item" role="menuitem">Export Bundle Pack…</button>
+        <button id="btn-bundle-import" type="button" class="menu-item" role="menuitem">Import Bundle Pack…</button>
+        <input id="bundle-import-file" type="file" accept=".json,application/json" style="display:none;" />
+        <hr class="menu-sep" aria-hidden="true" />
+        <div class="menu-heading">Bridge &amp; Game</div>
+        <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
+        <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
+        <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
+        <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
+        <button id="btn-detents" type="button" class="menu-item" role="menuitem">Throttle Detents…</button>
+        <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
+        <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
+        <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
+        <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
+        <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
+        <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
+        <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
+        <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
+        <button id="btn-profile-diff" type="button" class="menu-item" role="menuitem">Compare / Diff Profiles…</button>
+        <button id="btn-axis-bands" type="button" class="menu-item" role="menuitem">Axis Bands &amp; Button Ramps…</button>
+        <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
+        <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
+        <button id="btn-wizard" type="button" class="menu-item" role="menuitem">Quick Setup Wizard…</button>
+        <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
+        <hr class="menu-sep" aria-hidden="true" />
+        <div class="menu-heading">Reset &amp; App</div>
+        <button id="btn-clear" type="button" class="menu-item danger-text" role="menuitem">Clear All Bindings…</button>
+        <button id="btn-reset" type="button" class="menu-item danger-text" role="menuitem">Reset Defaults…</button>
+        <button id="btn-quit" type="button" class="menu-item danger-text" role="menuitem">Quit FlightDeck</button>
+      </div>
+      <input id="import-file" type="file" accept=".json,application/json" style="display:none;" />
+      <button id="btn-save" type="button" class="primary" title="Save &amp; Apply (Ctrl+S)">
+        <span class="dirty-dot" aria-hidden="true"></span>
+        <span>Save &amp; Apply</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="bar hotas-only">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
+      <button id="btn-wizard-pill" type="button" class="small" style="display:none;border-color:var(--accent);color:var(--accent);" title="Run the 3-step guided setup wizard">✨ Quick Setup</button>
+      <button id="btn-undo" type="button" class="small" disabled title="Undo (Ctrl+Z)">↶</button>
+      <button id="btn-redo" type="button" class="small" disabled title="Redo (Ctrl+Y)">↷</button>
+      <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
+      <span id="live-pill" class="pill">Press any button or move an axis…</span>
+      <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
+      <button id="btn-bar-detents" type="button" class="toggle small" title="Configure software throttle detents (Idle Cutoff, Cruise, Afterburner)">Detents</button>
+      <button id="btn-bar-mode-dial" type="button" class="toggle small" title="Assign profiles or detent presets to the 5-position STECS Mode Dial">Mode Dial</button>
+      <button id="btn-bar-tester" type="button" class="toggle small" title="Open Live Virtual Controller Tester &amp; Steam Input Diagnostics">Tester</button>
+      <button id="btn-tuning" type="button" class="toggle small">Tuning</button>
+      <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
+    </div>
+  </div>
+
+  <div id="shift-banner" class="shift-banner hotas-only">
+    <span>SHIFT LAYER ACTIVE — Changes here apply only while holding your Shift modifier button.</span>
+    <span style="font-family:var(--mono);font-size:11px;">Hold STECS SYS+START (B1+B2) 1s in-game to pause virtual pad</span>
+  </div>
+
+  <div id="arm-banner" class="arm-banner hotas-only">
+    <span id="arm-text">Armed — press a physical button on your device to link it.</span>
+    <button id="btn-disarm" type="button" class="small">Cancel (Esc)</button>
+  </div>
+
+  <div id="unconfirmed-banner" class="unconfirmed-banner hotas-only"></div>
+
+  <div id="detect-banner" class="detect-banner hotas-only">
+    <span id="detect-text">Detected USB hardware</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="btn-detect-apply" type="button" class="small primary">Apply Detected Models</button>
+      <button id="btn-detect-dismiss" type="button" class="small">Dismiss</button>
+    </div>
+  </div>
+
+  <div id="conflict-panel" class="conflict-panel hotas-only"></div>
+
+  <div id="tuning-panel" class="tuning-grid hotas-only" style="display:none;">
+    <div class="panel-card">
+      <div class="panel-title">
+        <span>Output &amp; Game Profile</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-tuning-gladiator" type="button" class="small" title="Configure Gladiator EVO A1 Ministick dual-mode, base wheel, En1, and Sw1">Gladiator Base…</button>
+          <button id="btn-tuning-encoders" type="button" class="small" title="Quick presets for STECS Thumb Roller, Side Encoder, and Ring Finger Encoder">Roller &amp; Encoders…</button>
+          <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
+        </div>
+      </div>
+      <div class="inline-selects">
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">Game
+          <select id="opt-game" class="bar-sel" style="margin-left:6px;">
+            <option value="ac8">Ace Combat 7 / 8</option>
+            <option value="acz">Ace Combat Zero (Steam)</option>
+            <option value="pw">Project Wingman</option>
+            <option value="sws">Star Wars: Squadrons</option>
+            <option value="dcs">DCS World</option>
+            <option value="elite">Elite Dangerous</option>
+            <option value="msfs">Microsoft Flight Simulator 2024</option>
+            <option value="wt">War Thunder</option>
+            <option value="il2">IL-2 Sturmovik: Great Battles</option>
+            <option value="sc">Star Citizen (6DoF HOSAS)</option>
+            <option value="elite_hosas">Elite Dangerous (6DoF HOSAS)</option>
+            <option value="generic">Generic Flight Sim (Custom)</option>
+          </select>
+        </label>
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">Mode
+          <select id="opt-mode" class="bar-sel" style="margin-left:6px;">
+            <option value="xbox">Xbox 360 + Keyboard (Recommended)</option>
+            <option value="thrustmaster">Thrustmaster T.Flight HOTAS (uhid)</option>
+            <option value="hotas">Combined Virtual HOTAS (32 Btns, 8 Axes)</option>
+          </select>
+        </label>
+      </div>
+      <div class="hw-models-row">
+        <label class="hw-model-field">Stick Hardware
+          <select id="opt-stick-model" class="bar-sel">
+            <option value="gladiator_scg_rh">Gladiator EVO (SCG Right)</option>
+            <option value="gladiator_scg_lh">Gladiator EVO (SCG Left) [Unconfirmed]</option>
+            <option value="ota_left_stick">Gladiator EVO Omni Throttle (SCG L) [Unconfirmed]</option>
+            <option value="gunfighter_mcg">Gunfighter Mk.III/IV (MCG Pro/Ult) [Unconfirmed]</option>
+            <option value="gladiator_f14">Gladiator EVO (F-14 Combat Edition) [Unconfirmed]</option>
+            <option value="gunfighter_f14">Gunfighter Mk.III/IV (F-14 Combat Edition) [Unconfirmed]</option>
+            <option value="gladiator_kg12">Gladiator EVO (WWII Combat / KG12) [Unconfirmed]</option>
+            <option value="gunfighter_kg12">Gunfighter Mk.III/IV (WWII Combat / KG12) [Unconfirmed]</option>
+          </select>
+        </label>
+        <label class="hw-model-field">Throttle Hardware
+          <select id="opt-throttle-model" class="bar-sel">
+            <option value="stecs_mini">STECS Mini / Mini Plus</option>
+            <option value="stecs_max">STECS Standard / Max (+ STEM &amp; ATEM) [Unconfirmed]</option>
+            <option value="stecs_stg_lh">STECS Space Throttle Grip (STG Left) [Unconfirmed]</option>
+            <option value="stecs_stg_lh_max">STECS Space Max (STG L + STEM &amp; ATEM) [Unconfirmed]</option>
+            <option value="ota_left">Gladiator EVO Omni Throttle (SCG L) [Unconfirmed]</option>
+            <option value="gnx_thq">GNX THQ (Throttle Quadrant) [Unconfirmed]</option>
+            <option value="gnx_thq_ww2">GNX THQ WWII (Throttle Quadrant) [Unconfirmed]</option>
+            <option value="gnx_sem">GNX SEM (Side Extension Module) [Unconfirmed]</option>
+          </select>
+        </label>
+        <label class="hw-model-field">Pedals / Aux Module
+          <select id="opt-aux-model" class="bar-sel">
+            <option value="none">None / Not Connected</option>
+            <option value="trudder">VKB T-Rudder Pedals Mk.IV/V [Unconfirmed]</option>
+            <option value="gnx_sem_aux">GNX SEM (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_thq_aux">GNX THQ (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_thq_ww2_aux">GNX THQ WWII (Aux Module) [Unconfirmed]</option>
+            <option value="gnx_fsm_ga">GNX FSM-GA (Autopilot Panel) [Unconfirmed]</option>
+          </select>
+        </label>
+      </div>
+      <div class="toggle-chips">
+        <label title="Hide raw VKB devices from Steam/Proton so games only see the clean virtual pad">
+          <input type="checkbox" id="opt-grab" /> Grab Raw VKB
+        </label>
+        <label class="xbox-only-ctrl" title="Xbox-only: keep LT=0 when throttle is at 0%-4% idle">
+          <input type="checkbox" id="opt-cutoff" /> Menu-Safe 0%
+        </label>
+        <label class="xbox-only-ctrl" title="Xbox-only: auto-engage High-G Turn (LT+RT) when pulling Pitch >85% while throttling/braking">
+          <input type="checkbox" id="opt-smarthg" /> Smart High-G
+        </label>
+        <label><input type="checkbox" id="opt-invy" /> Inv Pitch</label>
+        <label class="xbox-only-ctrl" title="Xbox-only: invert right-stick camera Y axis"><input type="checkbox" id="opt-invry" /> Inv CamY</label>
+        <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
+        <label title="Reverse pedal / rudder yaw direction"><input type="checkbox" id="opt-invrud" /> Inv Rudder</label>
+        <label title="Automatically load mapped profiles when a matching game process launches"><input type="checkbox" id="opt-autoswitch" /> Auto Profile Switch</label>
+        <label title="Show non-blocking KDE/desktop OSD toast when switching Mode Dial, Detents, Shift, A1 Mode, or Pause"><input type="checkbox" id="opt-osd" /> OSD Alerts</label>
+        <label title="Play subtle synthesized PipeWire audio clicks/chimes for detents, Mode Dial, Shift, and Pause"><input type="checkbox" id="opt-audio-cues" /> Audio Cues</label>
+        <select id="opt-audio-theme" class="bar-sel" aria-label="Audio cue theme" style="padding:2px 6px;font-size:11.5px;">
+          <option value="fighter">Fighter Cockpit</option>
+          <option value="subtle">Subtle Clicks</option>
+          <option value="scifi">Sci-Fi Bridge</option>
+        </select>
+        <button id="btn-audio-cues" type="button" class="small" title="Configure custom .wav callouts and test audio themes">Audio Cues…</button>
+      </div>
+      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">STECS Split Levers
+          <select id="opt-split-mode" class="bar-sel" style="margin-left:6px;">
+            <option value="combined">Combined (Averaged)</option>
+            <option value="independent">Independent L / R (HOTAS mode)</option>
+            <option value="diff_yaw">Differential Thrust Yaw Assist</option>
+            <option value="right_aux">Right Lever = Secondary Axis</option>
+          </select>
+        </label>
+        <label id="split-right-role-wrap" style="font-size:12px;font-weight:600;color:var(--muted);display:none;">Right Lever Role
+          <select id="opt-split-right-role" class="bar-sel" style="margin-left:6px;">
+            <option value="AUX_SLIDER">Aux Slider (HOTAS)</option>
+            <option value="RY">Camera Y (RY)</option>
+            <option value="STEP_WHEEL">Mouse Wheel Up/Down</option>
+            <option value="STEP_ZOOM">Zoom (Numpad +/-)</option>
+            <option value="STEP_RADAR">Radar / Flaps ([ / ])</option>
+            <option value="STEP_TRIM">Trim / Page (PgUp / PgDn)</option>
+            <option value="STEP_CUSTOM">Custom Step Actions</option>
+          </select>
+        </label>
+      </div>
+      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:12px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="RAM-only live LED updates via ProfileIDChange (0xA5 0x0A). Zero flash writes.">
+          <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs <span style="font:700 10px var(--mono);color:#e3b341;">[Exp]</span>
+        </label>
+        <label style="font-size:12px;color:var(--muted);">LED ID
+          <input id="opt-reactive-led-id" type="number" min="0" max="127" value="10" style="width:58px;margin-left:4px;" />
+        </label>
+        <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors and blink modes for Reactive Cockpit LEDs">Palette…</button>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
+          <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
+        </label>
+        <label style="font-size:12px;color:var(--muted);">Port
+          <input id="opt-opentrack-port" type="number" min="1024" max="65535" value="4242" style="width:68px;margin-left:4px;" />
+        </label>
+        <label style="font-size:12px;color:var(--muted);">Target
+          <select id="opt-opentrack-target" class="bar-sel" style="margin-left:4px;">
+            <option value="camera">Camera (RX/RY)</option>
+            <option value="mouse">Mouse Cursor</option>
+          </select>
+        </label>
+        <label style="font-size:12px;color:var(--muted);" title="Normalized step size per TRIM_* button press">Trim Step
+          <input id="opt-trim-step" type="number" min="0.005" max="0.15" step="0.005" value="0.025" style="width:68px;margin-left:4px;" />
+        </label>
+      </div>
+      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:10px;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Poll Elite Dangerous Status.json and DCS Export.lua UDP for live cockpit annunciators &amp; sim-synced LEDs">
+          <input type="checkbox" id="opt-sim-telemetry" /> Sim Telemetry Sync
+        </label>
+        <label style="font-size:12px;color:var(--muted);">DCS Port
+          <input id="opt-sim-telemetry-port" type="number" min="1024" max="65535" value="47895" style="width:72px;margin-left:4px;" />
+        </label>
+        <input id="opt-elite-status-path" type="text" placeholder="Elite Status.json (auto-detect)" style="flex:1;min-width:180px;font-size:11.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);" />
+        <button id="btn-dcs-export-lua" type="button" class="small">Get DCS Export.lua</button>
+      </div>
+      <div id="mode-hint" class="mode-hint"></div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-title">
+        <span>Response Curve &amp; Deadzones</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <select id="opt-curve-axis" class="bar-sel" aria-label="Curve target axis" style="font-size:11px;padding:2px 6px;">
+            <option value="global">Global Default</option>
+            <option value="LX">Roll (LX)</option>
+            <option value="LY">Pitch (LY)</option>
+            <option value="TWIST_YAW">Yaw Twist</option>
+            <option value="RUDDER_YAW">Rudder Pedals</option>
+            <option value="THROTTLE">Throttle</option>
+            <option value="RX">Camera X (RX)</option>
+            <option value="RY">Camera Y (RY)</option>
+            <option value="STRAFE_X">6DoF Strafe X (A/D)</option>
+            <option value="STRAFE_Y">6DoF Strafe Y (Space/Ctrl)</option>
+            <option value="STRAFE_Z">6DoF Strafe Z (W/S)</option>
+          </select>
+          <select id="opt-curve-preset" class="bar-sel" aria-label="Flight curve preset" style="font-size:11px;padding:2px 6px;">
+            <option value="">Preset…</option>
+            <option value="linear">Linear (1:1)</option>
+            <option value="aar">Air-to-Air Refueling</option>
+            <option value="gunner">Precision Gunner</option>
+            <option value="arcade">Arcade Snap</option>
+            <option value="heli">Helicopter Collective</option>
+            <option value="hover">6DoF Fine Hover</option>
+          </select>
+          <button id="btn-curve-points" type="button" class="small" title="Edit multi-point custom curve for this axis">Custom Points…</button>
+          <button id="btn-curve-reset" type="button" class="small" title="Reset per-axis override to Global Default">Reset Axis</button>
+        </div>
+      </div>
+      <div class="curve-row">
+        <svg id="curve-svg" width="156" height="96" viewBox="0 0 140 84"
+             style="background:var(--panel);border:1px solid var(--border);border-radius:6px;flex-shrink:0;">
+          <rect id="dz-rect" x="0" y="0" width="6" height="84" fill="rgba(224, 165, 66, 0.14)"/>
+          <line x1="0" y1="42" x2="140" y2="42" stroke="#2a303c" stroke-width="1"/>
+          <line x1="70" y1="0" x2="70" y2="84" stroke="#2a303c" stroke-width="1"/>
+          <line x1="0" y1="84" x2="140" y2="0" stroke="#394152" stroke-width="1" stroke-dasharray="3 3"/>
+          <path id="curve-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.25" stroke-linecap="round"/>
+          <path id="curve-neg-path" d="" fill="none" stroke="#e3b341" stroke-width="1.6" stroke-dasharray="3 2" stroke-linecap="round" style="display:none;"/>
+          <circle id="curve-live-dot" cx="0" cy="84" r="4" fill="#3fb97a" stroke="#0d1117" stroke-width="1.5" style="display:none;"/>
+        </svg>
+        <div class="sliders-grid">
+          <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.20" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
+          <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
+          <label class="slider-row" title="Asymmetric negative-direction expo (e.g. finer push vs. faster pull on Pitch)"><span>Neg Expo</span><input type="range" id="opt-neg-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-neg-expo" class="slider-val">sym</span></label>
+          <label class="slider-row" title="Maximum output clamp (effective on per-axis curves)"><span>Saturation</span><input type="range" id="opt-sat" min="0.25" max="1.0" step="0.05" /><span id="lbl-sat" class="slider-val">100%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: digital LB/RB yaw threshold on stick twist"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: throttle midpoint dividing LT brake and RT thrust"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
+          <label class="slider-row xbox-only-ctrl" title="Xbox-only: neutral throttle deadband around center"><span>Deadband</span><input type="range" id="opt-tdb" min="0.02" max="0.15" step="0.01" /><span id="lbl-tdb" class="slider-val">5%</span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar" id="axis-monitor" style="display:none; flex-direction:column; align-items:stretch; gap:8px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <div style="font-weight:700; font-size:12px;">Live Raw Axis Diagnostics &amp; Calibration Wizard:</div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span id="cal-status" style="font-size:11px;color:var(--muted);">No custom calibration</span>
+        <button id="btn-cal-start" type="button" class="small">Start Calibration</button>
+        <button id="btn-cal-center" type="button" class="small" style="display:none;">Capture Centers</button>
+        <button id="btn-cal-apply" type="button" class="small primary" style="display:none;">Apply Calibration</button>
+        <button id="btn-cal-clear" type="button" class="small danger-text">Clear Cal</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font:11.5px var(--mono);">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+        <span>Poll Rate: <strong id="profiler-hz" style="color:var(--accent);">0.0 Hz</strong></span>
+        <span>Peak Jitter: <strong id="profiler-jitter" style="color:var(--text);">0.00%</strong></span>
+        <span>Suggested Deadzone: <strong id="profiler-rec-dz" style="color:#3fb97a;">2.0%</strong></span>
+      </div>
+      <svg id="profiler-sparkline" width="180" height="28" viewBox="0 0 180 28" style="background:#0d1117;border:1px solid var(--border);border-radius:5px;">
+        <polyline id="profiler-spark-line" fill="none" stroke="#4d9de0" stroke-width="1.6" points="0,14 180,14"/>
+      </svg>
+    </div>
+    <div id="axis-monitor-grid" class="axis-grid"></div>
+  </div>
+
+  <div class="sheet-wrap" id="sheet-wrap">
+    <div id="sheet-stick" class="sheet"></div>
+    <div id="sheet-throttle" class="sheet" style="display:none;"></div>
+    <div id="stecs-ext-deck" class="deck-embedded" style="display:none;"></div>
+    <div id="sheet-aux" class="sheet deck-mode" style="display:none;"></div>
+  </div>
+  <div class="checklist-bar hotas-only">
+    <span class="checklist-lbl">Quick Check</span>
+    <div class="chk-row" id="checklist"></div>
+  </div>
+  <div id="hw-bench-wrap" style="display:none;">
+    <iframe id="hw-bench-frame" title="VKB Hardware Protocol Bench"
+            data-src="/hardware?api=/api/hw&amp;embed=1&amp;theme=dark"
+            style="width:100%; height:calc(100vh - 76px); min-height:700px; border:0; border-radius:0; background:var(--bg);"></iframe>
+  </div>
+</div>
+
+<dialog id="modal-dialog" closedby="any" aria-labelledby="modal-title">
+  <h1 id="modal-title">Confirm</h1>
+  <p id="modal-message"></p>
+  <input id="modal-input" class="dlg-input" type="text" hidden />
+  <select id="modal-select" class="dlg-select" hidden></select>
+  <form method="dialog">
+    <div class="dlg-actions">
+      <button id="modal-cancel" type="submit" value="cancel" autofocus>Cancel</button>
+      <button id="modal-ok" type="submit" value="ok" class="primary">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="watchers-dialog" closedby="any" aria-labelledby="watchers-title" style="--dlg-w: 560px;">
+  <h1 id="watchers-title">Per-Game Auto Profile Switchers</h1>
+  <p>Map a running process name substring to a saved profile. When <strong>Auto Profile Switch</strong> is enabled in Tuning, the bridge loads the matching profile when the game launches.</p>
+  <div id="watchers-list" class="watchers-list"></div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <input id="watcher-new-pat" class="dlg-input" type="text" placeholder="Process substring (e.g. DCS.exe)" style="margin-bottom:0;" />
+    <button id="btn-watcher-add" type="button" class="small">Add</button>
+    <button id="btn-watchers-scan" type="button" class="small">Scan Steam Library</button>
+  </div>
+  <div id="watchers-scan-out" style="display:grid;gap:4px;margin-top:8px;font-size:12px;color:var(--muted);"></div>
+  <div class="dlg-actions">
+    <button id="watchers-cancel" type="button">Cancel</button>
+    <button id="watchers-save" type="button" class="primary">Save Watchers</button>
+  </div>
+</dialog>
+
+<dialog id="tempo-macros-dialog" closedby="any" aria-labelledby="tempo-macros-title" style="--dlg-w: 680px;">
+  <h1 id="tempo-macros-title">Software Tempo (Short / Long Press) &amp; Multi-Key Macros</h1>
+  <p>Configure software-level <strong>Tempo</strong> triggers (short tap vs. hold beyond threshold) and sequential multi-action <strong>Macros</strong> executed by the FlightDeck bridge.</p>
+  <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:10px;">
+    <span>Default Hold Threshold (ms):</span>
+    <input id="tempo-ms-input" class="dlg-input" type="number" min="100" max="1500" step="25" style="width:100px;margin-bottom:0;padding:4px 8px;" />
+  </label>
+  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Tempo Rules (Normal Layer)</div>
+  <div id="tempo-rules-list" class="watchers-list" style="max-height:150px;"></div>
+  <div style="display:grid;grid-template-columns:86px 64px minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin-bottom:12px;">
+    <select id="tempo-new-side" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"><option value="stick">stick</option><option value="throttle">throttle</option><option value="aux">aux</option></select>
+    <input id="tempo-new-btn" class="dlg-input" type="number" min="1" max="128" placeholder="B#" style="margin-bottom:0;padding:5px 6px;min-width:0;" />
+    <select id="tempo-new-short" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"></select>
+    <select id="tempo-new-long" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"></select>
+    <button id="btn-tempo-add" type="button" class="small">Add</button>
+  </div>
+  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Multi-Key Macros (bindable via "⚡ Macro: name")</div>
+  <div id="macros-list" class="watchers-list" style="max-height:140px;"></div>
+  <div style="display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:6px;align-items:center;">
+    <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
+    <input id="macro-new-steps" class="dlg-input" type="text" placeholder="X, B, FLARES (comma-separated)" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
+    <button id="btn-macro-add" type="button" class="small">Add</button>
+  </div>
+  <div style="margin-top:10px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Interactive Macro Sequence Editor</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-macro-step-add" type="button" class="small">+ Add Step</button>
+        <button id="btn-macro-record" type="button" class="small" title="Record live physical button presses into the active macro sequence">● Record Live</button>
+      </div>
+    </div>
+    <div id="macro-edit-status" style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Click Edit on a macro above or type a name and add steps.</div>
+    <div id="macro-steps-editor" style="display:grid;gap:5px;max-height:170px;overflow-y:auto;"></div>
+  </div>
+  <div class="dlg-actions">
+    <button id="tempo-macros-cancel" type="button">Cancel</button>
+    <button id="tempo-macros-save" type="button" class="primary">Apply Tempo &amp; Macros</button>
+  </div>
+</dialog>
+
+<dialog id="kneeboard-dialog" closedby="any" aria-labelledby="kneeboard-title" style="--dlg-w: 820px; max-height: 85vh; overflow-y: auto;">
+  <h1 id="kneeboard-title">Printable Kneeboard Reference Sheet</h1>
+  <div id="kneeboard-body" class="kb-sheet"></div>
+  <div class="dlg-actions">
+    <button id="btn-kneeboard-svg" type="button">Download SVG</button>
+    <button id="btn-kneeboard-png" type="button">Download PNG</button>
+    <button id="btn-kneeboard-download" type="button">Download HTML</button>
+    <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
+    <button id="kneeboard-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="curve-editor-dialog" closedby="any" aria-labelledby="curve-editor-title" style="--dlg-w: 580px;">
+  <h1 id="curve-editor-title">Multi-Point Custom Curve Editor</h1>
+  <p id="curve-editor-axis-lbl">Drag points to shape the axis response curve (X = physical input, Y = virtual output).</p>
+  <svg id="curve-editor-svg" width="460" height="240" viewBox="0 0 460 240"
+       style="width:100%;height:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;touch-action:none;display:block;margin-bottom:10px;">
+    <line x1="20" y1="220" x2="440" y2="220" stroke="#394152" stroke-width="1"/>
+    <line x1="20" y1="20" x2="20" y2="220" stroke="#394152" stroke-width="1"/>
+    <line x1="125" y1="20" x2="125" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="230" y1="20" x2="230" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="335" y1="20" x2="335" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="440" y1="20" x2="440" y2="220" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="170" x2="440" y2="170" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="120" x2="440" y2="120" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="70" x2="440" y2="70" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="20" x2="440" y2="20" stroke="#232833" stroke-width="1"/>
+    <line x1="20" y1="220" x2="440" y2="20" stroke="#475569" stroke-width="1" stroke-dasharray="4 4"/>
+    <path id="curve-editor-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.5" stroke-linecap="round"/>
+    <g id="curve-editor-handles"></g>
+  </svg>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+    <button id="btn-cp-linear" type="button" class="small">Linear</button>
+    <button id="btn-cp-soft" type="button" class="small">Soft Center</button>
+    <button id="btn-cp-scurve" type="button" class="small">S-Curve</button>
+    <button id="btn-cp-aggr" type="button" class="small">Aggressive</button>
+    <button id="btn-cp-clear" type="button" class="small danger-text">Clear Custom Points</button>
+  </div>
+  <div id="curve-editor-readout" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></div>
+  <div class="dlg-actions">
+    <button id="curve-editor-cancel" type="button">Cancel</button>
+    <button id="curve-editor-apply" type="button" class="primary">Apply Curve</button>
+  </div>
+</dialog>
+
+<dialog id="bundle-import-dialog" closedby="any" aria-labelledby="bundle-import-title" style="--dlg-w: 480px;">
+  <h1 id="bundle-import-title">Import FlightDeck Bundle Pack</h1>
+  <p id="bundle-import-summary">Review bundle contents before importing.</p>
+  <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+    <label style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="bundle-opt-active" checked /> Apply bundle active configuration
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="bundle-opt-overwrite" checked /> Overwrite existing profiles with the same name
+    </label>
+  </div>
+  <div class="dlg-actions">
+    <button id="bundle-import-cancel" type="button">Cancel</button>
+    <button id="bundle-import-confirm" type="button" class="primary">Import Bundle</button>
+  </div>
+</dialog>
+
+<dialog id="detents-dialog" closedby="any" aria-labelledby="detents-title" style="--dlg-w: 790px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="detents-title">Throttle Detents (Software — Safe, No Flashing)</h1>
+  <p>Place your STECS handle against a physical detent bump and click <strong>Cap</strong> to lock in its exact position. Works in both Xbox and Thrustmaster modes.</p>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
+      <input type="checkbox" id="detents-enabled" /> Enable Throttle Detents
+    </label>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+      <select id="detents-preset-sel" class="dlg-select" style="width:auto;min-width:210px;margin-bottom:0;padding:4px 8px;font-size:12px;"></select>
+      <button id="btn-detent-load-preset" type="button" class="small">Load Preset</button>
+      <button id="btn-detent-save-preset" type="button" class="small">Save Preset…</button>
+      <button id="btn-detent-del-preset" type="button" class="small danger-text">Delete</button>
+    </div>
+  </div>
+  <div class="detent-gauge-wrap">
+    <div class="detent-gauge-head">
+      <span id="detents-live-pct">Live STECS Throttle: —</span>
+      <span id="detents-live-active">Active: none</span>
+    </div>
+    <div id="detents-gauge" class="detent-gauge">
+      <div id="detents-live-needle" class="detent-live-needle" style="left:0%;"></div>
+    </div>
+    <div class="detent-ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+  </div>
+  <div class="detent-hdr">
+    <span>Name</span><span>Pos %</span><span>Width %</span><span>Mode</span><span>Snap %</span><span>Action</span><span>Trigger</span><span></span>
+  </div>
+  <div id="detents-list" class="watchers-list" style="max-height:240px;margin-top:0;"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+    <button id="btn-detent-add" type="button" class="small">+ Add Detent</button>
+    <button id="btn-detent-capture-new" type="button" class="small">+ Capture at Current Throttle</button>
+  </div>
+  <div class="dlg-actions">
+    <button id="detents-cancel" type="button">Cancel</button>
+    <button id="detents-save" type="button" class="primary">Apply Detents</button>
+  </div>
+</dialog>
+
+<dialog id="mode-dial-dialog" closedby="any" aria-labelledby="mode-dial-title" style="--dlg-w: 690px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="mode-dial-title">STECS 5-Position Mode Dial Switcher</h1>
+  <p>Turn the 5-position rotary dial on your STECS Mini (<code>B3</code>–<code>B7</code>) to switch FlightDeck <strong>Game Profiles</strong> or <strong>Throttle Detent Presets</strong> on the fly. Dial mappings stay intact across profile switches.</p>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
+      <input type="checkbox" id="mode-dial-enabled" /> Enable 5-Position Mode Dial Switcher
+    </label>
+    <span id="mode-dial-live-pill" class="pill">Dial: —</span>
+  </div>
+  <div id="mode-dial-list" class="watchers-list" style="max-height:320px;"></div>
+  <div class="dlg-actions">
+    <button id="mode-dial-cancel" type="button">Cancel</button>
+    <button id="mode-dial-save" type="button" class="primary">Apply Mode Dial</button>
+  </div>
+</dialog>
+
+<dialog id="roller-encoders-dialog" closedby="any" aria-labelledby="roller-encoders-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="roller-encoders-title">STECS Thumb Roller &amp; Encoders</h1>
+  <p>Configure the STECS Mini <strong>Thumb Roller</strong> (<code>ABS_Z</code>), <strong>Side Encoder</strong> (<code>B15</code>/<code>B14</code>), and <strong>Ring Finger Encoder</strong> (<code>B12</code>/<code>B13</code>), or load a 1-click sim preset.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+    <button id="btn-enc-preset-fighter" type="button" class="small">Fighter Sim (DCS / MSFS)</button>
+    <button id="btn-enc-preset-space" type="button" class="small">Space Sim (SC / Elite)</button>
+    <button id="btn-enc-preset-arcade" type="button" class="small">Arcade Combat (AC / PW)</button>
+  </div>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Thumb Roller (ABS_Z)</div>
+      <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Roller Mode
+          <select id="enc-roller-role" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;grid-template-columns:120px 1fr 72px;gap:8px;align-items:center;font-size:12px;color:var(--muted);">
+          <span>Step Sensitivity</span>
+          <input id="enc-roller-steps" type="range" min="8" max="48" step="2" />
+          <span id="enc-roller-steps-lbl" style="font-family:var(--mono);color:var(--text);text-align:right;">24 steps</span>
+        </label>
+        <div id="enc-roller-custom-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Custom Step Up
+            <select id="enc-roller-up" class="dlg-select" style="margin-bottom:0;"></select>
+          </label>
+          <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Custom Step Down
+            <select id="enc-roller-down" class="dlg-select" style="margin-bottom:0;"></select>
+          </label>
+        </div>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Side Encoder (B15 Up / B14 Down)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Side Up (B15)
+          <select id="enc-side-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Side Down (B14)
+          <select id="enc-side-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Ring Finger Encoder (B12 Up / B13 Down)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Ring Up (B12)
+          <select id="enc-ring-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Ring Down (B13)
+          <select id="enc-ring-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="roller-encoders-cancel" type="button">Cancel</button>
+    <button id="roller-encoders-save" type="button" class="primary">Apply Roller &amp; Encoders</button>
+  </div>
+</dialog>
+
+<dialog id="gladiator-base-dialog" closedby="any" aria-labelledby="gladiator-base-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="gladiator-base-title">Gladiator EVO Base &amp; A1 Ministick</h1>
+  <p>Configure the <strong>A1 Ministick</strong> dual-mode toggle (Analog Camera ↔ 4/8-way POV Hat), <strong>Base Wheel</strong> (<code>ABS_Z</code>), <strong>En1 Encoder</strong> (<code>B23</code>/<code>B24</code>), and <strong>Sw1 Switch</strong> (<code>B25</code>/<code>B26</code>).</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+    <button id="btn-glad-preset-flight" type="button" class="small">Flight Sim</button>
+    <button id="btn-glad-preset-space" type="button" class="small">Space Sim</button>
+    <button id="btn-glad-preset-arcade" type="button" class="small">Arcade Combat</button>
+  </div>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">A1 Ministick (Dual-Mode)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Default Mode
+          <select id="glad-a1-mode" class="dlg-select" style="margin-bottom:0;">
+            <option value="analog">Analog Camera (RX / RY)</option>
+            <option value="hat">POV / D-Pad Hat Mode</option>
+            <option value="mouse">Cockpit Mouse Cursor (REL_X / REL_Y)</option>
+          </select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">A1 Center Click (B20)
+          <select id="glad-a1-click" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
+          <input id="glad-cycle-mouse" type="checkbox" checked /> Include Mouse Cursor in 3-way A1 toggle (Analog → Hat → Mouse)
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">Mouse Speed
+          <input id="glad-mouse-speed" type="range" min="4" max="40" step="1" value="14" style="width:110px;" />
+          <span id="glad-mouse-speed-val" style="font-family:var(--mono);color:var(--text);min-width:24px;text-align:right;">14</span>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Wheel (ABS_Z)</div>
+      <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Wheel Role
+        <select id="glad-wheel-role" class="dlg-select" style="margin-bottom:0;"></select>
+      </label>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Encoder En1 (B23 / B24)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">En1 Up (B23)
+          <select id="glad-en1-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">En1 Down (B24)
+          <select id="glad-en1-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Switch Sw1 (B25 / B26)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Sw1 Up (B25)
+          <select id="glad-sw1-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Sw1 Down (B26)
+          <select id="glad-sw1-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="gladiator-base-cancel" type="button">Cancel</button>
+    <button id="gladiator-base-save" type="button" class="primary">Apply Gladiator Base</button>
+  </div>
+</dialog>
+
+<dialog id="tester-dialog" closedby="any" aria-labelledby="tester-title" style="--dlg-w: 790px; max-height: 90vh; overflow-y: auto;">
+  <h1 id="tester-title">Live Virtual Controller Tester &amp; Diagnostics</h1>
+  <p id="tester-mode-summary">Live virtual output state (axes, POV hat, buttons) plus Linux / Steam Input readiness checks.</p>
+  <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:12px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Virtual Axes (8)</div>
+      <div id="tester-axes" style="display:grid;gap:6px;"></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:10px;align-content:start;">
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">POV Hat / D-Pad</div>
+        <div id="tester-hat" style="display:grid;grid-template-columns:repeat(3,34px);gap:4px;justify-content:center;"></div>
+      </div>
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">A1 Ministick Mode</div>
+        <div id="tester-a1-mode" style="font:600 12px/1.3 var(--mono);color:var(--text);">analog</div>
+      </div>
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Software Trim</div>
+        <div id="tester-trim-readout" style="font:600 11.5px/1.3 var(--mono);color:var(--text);">P:0% R:0% Y:0%</div>
+      </div>
+    </div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Virtual Buttons (32)</div>
+    <div id="tester-buttons" style="display:grid;grid-template-columns:repeat(8,1fr);gap:5px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">System &amp; Steam Input Diagnostics</div>
+      <button id="btn-tester-refresh-diag" type="button" class="small">Re-check</button>
+    </div>
+    <div id="tester-profiler-line" style="font:11.5px var(--mono);color:var(--muted);margin-bottom:6px;">Polling: 0.0 Hz | Jitter: 0.00% | Suggested DZ: 2.0%</div>
+    <div id="tester-diag-list" style="display:grid;gap:6px;font-size:12px;"></div>
+  </div>
+  <div class="dlg-actions">
+    <button id="btn-tester-open-hud" type="button">Open /hud Overlay</button>
+    <button id="tester-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="sim-export-dialog" closedby="any" aria-labelledby="sim-export-title" style="--dlg-w: 700px; max-height: 90vh; overflow-y: auto;">
+  <h1 id="sim-export-title">Export Sim Binding Files</h1>
+  <p>Generate starter binding files mapped from your active FlightDeck configuration for <strong>Elite Dangerous</strong>, <strong>Star Citizen</strong>, or <strong>DCS World</strong>.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+    <button id="btn-sim-exp-elite" type="button" class="small primary">Elite Dangerous (.binds)</button>
+    <button id="btn-sim-exp-sc" type="button" class="small">Star Citizen (.xml)</button>
+    <button id="btn-sim-exp-dcs" type="button" class="small">DCS World (.diff.lua)</button>
+  </div>
+  <div id="sim-export-meta" style="font:600 11.5px/1.3 var(--mono);color:var(--muted);margin-bottom:6px;">Select a simulator above to preview.</div>
+  <textarea id="sim-export-preview" readonly spellcheck="false" style="width:100%;height:260px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:12px/1.45 var(--mono);resize:vertical;"></textarea>
+  <div style="margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);display:grid;gap:6px;">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Direct Save to Steam / Proton Config Folder</div>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+      <input id="sim-export-dest" type="text" class="dlg-input" placeholder="/path/to/game/bindings/folder" style="margin-bottom:0;font-family:var(--mono);font-size:11.5px;" />
+      <button id="sim-export-save-direct" type="button" class="small primary">Save to Game Folder (.bak)</button>
+    </div>
+    <div id="sim-export-save-status" style="font-size:11.5px;color:var(--muted);">Auto-backs up any existing file before overwriting.</div>
+  </div>
+  <div class="dlg-actions">
+    <button id="sim-export-copy" type="button">Copy</button>
+    <button id="sim-export-download" type="button" class="primary">Download File</button>
+    <button id="sim-export-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="share-code-dialog" closedby="any" aria-labelledby="share-code-title" style="--dlg-w: 620px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="share-code-title">Community Profile Share Code</h1>
+  <p>Generate a compact <code>VKB1:…</code> code to share your active profile in one paste, or import someone else's code below.</p>
+  <div style="display:grid;gap:12px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Export Active Profile</span>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-share-gen" type="button" class="small">Regenerate</button>
+          <button id="btn-share-copy" type="button" class="small primary">Copy Code</button>
+        </div>
+      </div>
+      <textarea id="share-code-out" readonly spellcheck="false" style="width:100%;height:96px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+      <div id="share-code-meta" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Ready.</div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Import Share Code</div>
+      <textarea id="share-code-in" placeholder="Paste VKB1:... code here" spellcheck="false" style="width:100%;height:84px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+        <span id="share-import-status" style="font-size:11.5px;color:var(--muted);">Replaces current unsaved config (click Save &amp; Apply afterward).</span>
+        <button id="btn-share-apply" type="button" class="small primary">Decode &amp; Load</button>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="share-code-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="setup-dialog" closedby="any" aria-labelledby="setup-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="setup-title">Bazzite / SteamOS Setup &amp; Updates</h1>
+  <p>Check for new GitHub Releases, install the desktop launcher + KDE tray autostart without <code>sudo</code>, and copy the optional <code>udev</code> rule command for non-root <code>hidraw</code> access.</p>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Installed Version</div>
+        <div id="setup-version-badge" style="font:700 13px/1.3 var(--mono);color:var(--text);">v0.3.2</div>
+        <div id="update-status-out" style="font-size:11.5px;color:var(--muted);margin-top:3px;">Click Check for Updates to query GitHub Releases.</div>
+      </div>
+      <button id="btn-check-updates" type="button" class="small primary">Check for Updates</button>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Desktop &amp; Permissions Status</div>
+        <button id="btn-install-desktop" type="button" class="small primary">Install Launcher &amp; Tray Autostart</button>
+      </div>
+      <div id="setup-status-list" style="display:grid;gap:5px;font-size:12px;"></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Optional Non-Root HID Access (udev)</div>
+        <button id="btn-copy-udev-cmd" type="button" class="small">Copy Command</button>
+      </div>
+      <input id="setup-udev-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11.5px;" />
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="setup-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 680px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="led-palette-title">Reactive LED Palette <span style="font:700 11px var(--mono);color:#e3b341;vertical-align:middle;">[Experimental]</span></h1>
+  <p>Customize per-profile RGB colors (<code>0–7</code> per channel) and blink modes for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes).</p>
+  <div id="led-palette-rows" style="display:grid;gap:6px;"></div>
+  <div id="led-palette-preview-out" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any row to preview the exact RAM-only HID frame.</div>
+  <div class="dlg-actions">
+    <button id="led-palette-reset" type="button">Reset Defaults</button>
+    <button id="led-palette-cancel" type="button">Cancel</button>
+    <button id="led-palette-save" type="button" class="primary">Apply Palette</button>
+  </div>
+</dialog>
+
+<dialog id="profile-diff-dialog" closedby="any" aria-labelledby="profile-diff-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="profile-diff-title">Compare / Diff Profiles</h1>
+  <p>Compare unsaved edits against your saved config, or inspect every binding/curve/detent difference between two saved profiles.</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:10px;">
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Left (Before)
+      <select id="diff-left" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Right (After)
+      <select id="diff-right" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <button id="btn-run-profile-diff" type="button" class="small primary">Compare</button>
+  </div>
+  <div id="diff-summary" style="font:600 12px/1.3 var(--mono);color:var(--muted);margin-bottom:8px;">Select two profiles and click Compare.</div>
+  <div id="profile-diff-rows" style="display:grid;gap:4px;max-height:360px;overflow-y:auto;"></div>
+  <div class="dlg-actions">
+    <button id="profile-diff-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="axis-bands-dialog" closedby="any" aria-labelledby="axis-bands-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="axis-bands-title">Axis-to-Button Bands &amp; Button-to-Axis Ramps</h1>
+  <p>Trigger virtual actions inside normalized <code>[0.00–1.00]</code> bands on any axis, and configure smooth button-held virtual axis ramps (<code>RAMP_1_*</code> / <code>RAMP_2_*</code>).</p>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:10px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Axis-to-Button Bands</span>
+      <button id="btn-axis-band-add" type="button" class="small">+ Add Band</button>
+    </div>
+    <div id="axis-bands-list" style="display:grid;gap:6px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Button-to-Axis Ramping</div>
+    <div style="display:grid;gap:8px;">
+      <div style="display:grid;grid-template-columns:80px 1fr 90px 90px;gap:6px;align-items:center;font-size:12px;">
+        <strong>Ramp 1</strong>
+        <select id="ramp-1-target" class="dlg-select" style="margin-bottom:0;"><option value="AUX_SLIDER">Aux Slider (HOTAS / LT)</option><option value="RX">Camera X (RX)</option><option value="RY">Camera Y (RY)</option><option value="THROTTLE">Throttle</option></select>
+        <input id="ramp-1-rate" type="number" step="0.05" min="0.05" max="2.0" value="0.45" class="dlg-input" style="margin-bottom:0;" title="Speed per second (0.05-2.0)" />
+        <input id="ramp-1-default" type="number" step="0.05" min="0" max="1" value="0.50" class="dlg-input" style="margin-bottom:0;" title="Reset default (0-1)" />
+      </div>
+      <div style="display:grid;grid-template-columns:80px 1fr 90px 90px;gap:6px;align-items:center;font-size:12px;">
+        <strong>Ramp 2</strong>
+        <select id="ramp-2-target" class="dlg-select" style="margin-bottom:0;"><option value="RY">Camera Y (RY)</option><option value="RX">Camera X (RX)</option><option value="AUX_SLIDER">Aux Slider (HOTAS / LT)</option><option value="THROTTLE">Throttle</option></select>
+        <input id="ramp-2-rate" type="number" step="0.05" min="0.05" max="2.0" value="0.45" class="dlg-input" style="margin-bottom:0;" title="Speed per second (0.05-2.0)" />
+        <input id="ramp-2-default" type="number" step="0.05" min="0" max="1" value="0.50" class="dlg-input" style="margin-bottom:0;" title="Reset default (0-1)" />
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="axis-bands-cancel" type="button">Cancel</button>
+    <button id="axis-bands-save" type="button" class="primary">Apply Bands &amp; Ramps</button>
+  </div>
+</dialog>
+
+<dialog id="audio-cues-dialog" closedby="any" aria-labelledby="audio-cues-title" style="--dlg-w: 600px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="audio-cues-title">Cockpit Audio Themes &amp; Custom WAV Callouts</h1>
+  <p>Pick a built-in cue theme in Tuning or override individual events with your own local <code>.wav</code> file paths.</p>
+  <div id="audio-cues-rows" style="display:grid;gap:6px;"></div>
+  <div id="audio-cues-status" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any event to verify synthesis or custom file lookup.</div>
+  <div class="dlg-actions">
+    <button id="audio-cues-cancel" type="button">Cancel</button>
+    <button id="audio-cues-save" type="button" class="primary">Apply Audio Cues</button>
+  </div>
+</dialog>
+
+<dialog id="wizard-dialog" closedby="any" aria-labelledby="wizard-title" style="--dlg-w: 640px;">
+  <h1 id="wizard-title">VKB FlightDeck Quick Setup Wizard</h1>
+  <p id="wiz-step-lbl" style="font:700 11.5px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Step 1 of 3 — Hardware</p>
+  <div id="wiz-step-1" style="display:grid;gap:10px;">
+    <p style="margin:0;">Select the VKB controllers you're using (unconfirmed models are clearly labeled).</p>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Stick
+      <select id="wiz-stick" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Throttle
+      <select id="wiz-throttle" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Pedals / Aux
+      <select id="wiz-aux" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+  </div>
+  <div id="wiz-step-2" style="display:none;gap:10px;">
+    <p style="margin:0;">Choose your primary game and preferred virtual controller output mode.</p>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Primary Game Preset
+      <select id="wiz-game" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Virtual Output Mode
+      <select id="wiz-mode" class="dlg-select" style="margin-bottom:0;">
+        <option value="xbox">Xbox 360 + Keyboard (Recommended for Ace Combat)</option>
+        <option value="thrustmaster">Thrustmaster T.Flight Hotas 4 (/dev/uhid)</option>
+        <option value="hotas">Combined Virtual HOTAS (32 Btns, 8 Axes)</option>
+      </select>
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
+      <input id="wiz-apply-preset" type="checkbox" checked /> Load recommended starter bindings for selected game
+    </label>
+  </div>
+  <div id="wiz-step-3" style="display:none;gap:10px;">
+    <p style="margin:0;">Check Linux permissions and copy the optional Steam Launch Option so Proton sees your clean virtual device.</p>
+    <div id="wiz-diag-summary" style="font:12px/1.45 var(--mono);padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--muted);">Checking…</div>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Optional Steam Launch Option
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+        <input id="wiz-steam-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11.5px;" />
+        <button id="btn-wiz-copy-steam" type="button" class="small">Copy</button>
+      </div>
+    </label>
+  </div>
+  <div class="dlg-actions">
+    <button id="btn-wiz-back" type="button" style="display:none;">Back</button>
+    <button id="btn-wiz-skip" type="button">Skip</button>
+    <button id="btn-wiz-next" type="button" class="primary">Next</button>
+    <button id="btn-wiz-finish" type="button" class="primary" style="display:none;">Finish &amp; Save</button>
+  </div>
+</dialog>
+
+<div id="kneeboard-print-area" style="display:none;"></div>
+
+<div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
+
+<script>
+/* __CONFIGURATOR_JS__ */
+</script>
+</body>
+</html>

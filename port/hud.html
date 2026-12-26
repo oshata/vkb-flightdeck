@@ -218,6 +218,18 @@
         <div class="label" style="margin-top:8px;">Active Outputs / Buttons</div>
         <div id="hud-btns" class="btns-box"><span class="hint">idle</span></div>
 
+        <div class="label" style="margin-top:8px;">Cockpit Annunciators <span id="hud-sim-src" class="pill" style="margin-left:6px;padding:1px 7px;font-size:9.5px;">SIM: OFF</span></div>
+        <div id="hud-annunciators" class="pills">
+          <span id="ann-gear" class="pill">GEAR</span>
+          <span id="ann-flaps" class="pill">FLAPS</span>
+          <span id="ann-hpts" class="pill">HPTS</span>
+          <span id="ann-sc" class="pill">SC</span>
+          <span id="ann-scoop" class="pill">SCOOP</span>
+          <span id="ann-fa" class="pill">FA-OFF</span>
+          <span id="ann-ab" class="pill">AB</span>
+          <span id="ann-warn" class="pill">WARN</span>
+        </div>
+
         <div class="hint" style="margin-top:auto;">Tip: append <code>?transparent=1</code> for OBS Browser Source or <code>?compact=1</code> for a strip layout.</div>
       </div>
     </div>
@@ -307,6 +319,24 @@
             btnHost.appendChild(c);
           }
         }
+
+        const sim = d.sim_telemetry || {};
+        const simSrc = document.getElementById("hud-sim-src");
+        if (sim.connected) {
+          simSrc.textContent = "SIM: " + String(sim.sim || "LIVE").toUpperCase();
+          simSrc.className = "pill ok";
+        } else {
+          simSrc.textContent = "SIM: OFF";
+          simSrc.className = "pill";
+        }
+        document.getElementById("ann-gear").className = "pill" + (sim.gear ? " ok" : "");
+        document.getElementById("ann-flaps").className = "pill" + (sim.flaps ? " on" : "");
+        document.getElementById("ann-hpts").className = "pill" + (sim.hardpoints ? " danger" : "");
+        document.getElementById("ann-sc").className = "pill" + (sim.supercruise ? " on" : "");
+        document.getElementById("ann-scoop").className = "pill" + (sim.cargo_scoop ? " warn" : "");
+        document.getElementById("ann-fa").className = "pill" + (sim.fa_off ? " warn" : "");
+        document.getElementById("ann-ab").className = "pill" + (sim.afterburner ? " danger" : "");
+        document.getElementById("ann-warn").className = "pill" + ((sim.master_caution || sim.overheating) ? " danger" : "");
       } catch {
         conn.textContent = "OFFLINE";
         conn.className = "pill danger";

@@ -129,6 +129,11 @@ def send_led_test(
 DEFAULT_REACTIVE_RULES: dict[str, dict] = {
     "paused": {"rgb": (7, 4, 0), "mode": "fast_blink"},
     "shift": {"rgb": (0, 7, 7), "mode": "constant"},
+    "sim_caution": {"rgb": (7, 0, 0), "mode": "ultra_fast"},
+    "sim_silent": {"rgb": (7, 3, 0), "mode": "fast_blink"},
+    "sim_hardpoints": {"rgb": (7, 0, 0), "mode": "constant"},
+    "sim_gear": {"rgb": (0, 7, 0), "mode": "constant"},
+    "sim_supercruise": {"rgb": (0, 6, 7), "mode": "slow_blink"},
     "afterburner": {"rgb": (7, 0, 0), "mode": "fast_blink"},
     "a1_mouse": {"rgb": (7, 0, 7), "mode": "constant"},
     "mode_dial_1": {"rgb": (0, 7, 0), "mode": "constant"},
@@ -177,10 +182,21 @@ def compute_reactive_led_entries(
     dial_txt = str(st.get("active_mode_dial") or "")
     a1_mode = str(st.get("a1_mode") or ("hat" if st.get("a1_hat_mode") else "analog")).lower()
 
+    sim = st.get("sim_telemetry") if isinstance(st.get("sim_telemetry"), dict) else {}
     if st.get("paused"):
         key = "paused"
     elif st.get("shift_held"):
         key = "shift"
+    elif sim.get("connected") and (sim.get("master_caution") or sim.get("overheating")):
+        key = "sim_caution"
+    elif sim.get("connected") and sim.get("silent_running"):
+        key = "sim_silent"
+    elif sim.get("connected") and sim.get("hardpoints"):
+        key = "sim_hardpoints"
+    elif sim.get("connected") and sim.get("gear"):
+        key = "sim_gear"
+    elif sim.get("connected") and sim.get("supercruise"):
+        key = "sim_supercruise"
     elif any(("afterburner" in d) or (d in ("ab", "ab_detent")) or re.search(r"\bab\b", d) for d in detents):
         key = "afterburner"
     elif a1_mode == "mouse":

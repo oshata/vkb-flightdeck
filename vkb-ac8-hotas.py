@@ -17,6 +17,7 @@ Features:
 """
 
 import argparse
+from collections import deque
 import json
 import math
 import os
@@ -134,6 +135,9 @@ DEFAULT_SETTINGS = {
     "opentrack_yaw_scale": 45.0,
     "opentrack_pitch_scale": 35.0,
     "opentrack_target": "camera",
+    "sim_telemetry_enabled": False,
+    "sim_telemetry_port": 47895,
+    "elite_status_path": "",
 }
 
 DEFAULT_WATCHERS = {
@@ -507,6 +511,35 @@ def step_button_ramp(cur: float, direction: int, rate: float, dt: float) -> floa
     """Integrate a button-controlled virtual axis ramp [0..1]."""
     spd = max(0.05, min(2.0, float(rate)))
     return max(0.0, min(1.0, float(cur) + float(direction) * spd * max(0.0, min(0.1, float(dt)))))
+
+
+def compute_axis_profiler_stats(samples, lo: int, hi: int) -> dict:
+    """Compute polling rate (Hz), noise span, jitter %, and suggested deadzone from (ts, val) samples."""
+    if not samples:
+        return {"hz": 0.0, "span": 0, "jitter_pct": 0.0, "recommended_deadzone": 0.02, "recent": []}
+    pts = list(samples)
+    vals = [float(v) for _t, v in pts]
+    span_range = max(1.0, float(hi - lo))
+    vmin, vmax = min(vals), max(vals)
+    raw_span = vmax - vmin
+    mean = sum(vals) / len(vals)
+    var = sum((v - mean) ** 2 for v in vals) / len(vals)
+    stddev = math.sqrt(var)
+    jitter_pct = round((stddev / span_range) * 100.0, 3)
+    rec_dz = max(0.01, min(0.15, round((raw_span / span_range) * 1.5, 3)))
+    hz = 0.0
+    if len(pts) >= 2:
+        dt = float(pts[-1][0]) - float(pts[0][0])
+        if dt > 1e-4:
+            hz = round(min(2000.0, (len(pts) - 1) / dt), 1)
+    recent = [round((float(v) - float(lo)) / span_range, 4) for _t, v in pts[-32:]]
+    return {
+        "hz": hz,
+        "span": int(round(raw_span)),
+        "jitter_pct": jitter_pct,
+        "recommended_deadzone": rec_dz,
+        "recent": recent,
+    }
 
 
 RAMP_ACTIONS = {
@@ -1037,6 +1070,15 @@ class AC8HotasBridge:
             self._reactive_led = ReactiveLedController()
         except Exception:
             self._reactive_led = None
+        self._sim_telem = None
+        try:
+            from port.sim_telemetry import SimTelemetryReader
+            self._sim_telem = SimTelemetryReader()
+        except Exception:
+            self._sim_telem = None
+        self.sim_telemetry = {"sim": "", "connected": False}
+        self._prof_samples = {}
+        self._prof_event_ts = deque(maxlen=128)
         self._last_detent_notify = {}
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
@@ -1340,12 +1382,32 @@ class AC8HotasBridge:
             "xbox": self.xbox_out,
             "hosas": getattr(self, "hosas_out", {"strafe_x": 0, "strafe_y": 0, "strafe_z": 0}),
             "trim": dict(getattr(self, "trim", {"pitch": 0.0, "roll": 0.0, "yaw": 0.0})),
+            "sim_telemetry": dict(getattr(self, "sim_telemetry", {"sim": "", "connected": False})),
+            "profiler": self._build_profiler_payload(now),
         }
         try:
             self.sock.sendto(json.dumps(payload).encode("utf-8"), TELEMETRY_ADDR)
         except OSError:
             pass
         self._update_reactive_leds()
+
+    def _build_profiler_payload(self, now: float | None = None) -> dict:
+        t = time.monotonic() if now is None else float(now)
+        ts_q = getattr(self, "_prof_event_ts", None)
+        overall_hz = 0.0
+        if ts_q:
+            recent = [x for x in ts_q if (t - x) <= 1.0]
+            if len(recent) >= 2:
+                dt = recent[-1] - recent[0]
+                if dt > 1e-4:
+                    overall_hz = round(min(2000.0, (len(recent) - 1) / dt), 1)
+        axes_stats = {}
+        ps = getattr(self, "_prof_samples", None) or {}
+        for key, dq in ps.items():
+            side, ax = key.split(":", 1)
+            lo, hi = self._axis_range(side, ax, default=(0, 4095))
+            axes_stats[key] = compute_axis_profiler_stats(dq, lo, hi)
+        return {"hz": overall_hz, "axes": axes_stats}
 
     def _update_reactive_leds(self, now: float | None = None):
         ctrl = getattr(self, "_reactive_led", None)
@@ -1366,6 +1428,7 @@ class AC8HotasBridge:
             "a1_mode": getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog"),
             "a1_hat_mode": bool(getattr(self, "a1_hat_mode", False)),
             "active_mode_dial": getattr(self, "active_mode_dial", ""),
+            "sim_telemetry": dict(getattr(self, "sim_telemetry", {})),
         }
         try:
             ctrl.update(state, enabled=True, led_id=led_id, rules=palette, now=now)
@@ -2019,6 +2082,18 @@ class AC8HotasBridge:
             self._mouse_rem_x = 0.0
             self._mouse_rem_y = 0.0
         self._poll_opentrack(t)
+        sim_reader = getattr(self, "_sim_telem", None)
+        if sim_reader is not None:
+            s_cfg = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+            try:
+                self.sim_telemetry = sim_reader.poll(
+                    enabled=bool(s_cfg.get("sim_telemetry_enabled", False)),
+                    port=int(s_cfg.get("sim_telemetry_port", 47895)),
+                    elite_path=str(s_cfg.get("elite_status_path", "")),
+                    now=t,
+                )
+            except Exception:
+                pass
         rdirs = getattr(self, "_ramp_dirs", None)
         if rdirs and any(v != 0 for v in rdirs.values()):
             last_rt = float(getattr(self, "_last_ramp_tick", 0.0))
@@ -2344,6 +2419,18 @@ class AC8HotasBridge:
 
             target = dev_cfg.get("axes", {}).get(axis_name, "")
             b_lo, b_hi, _b_ctr = self._axis_cal(side, axis_name, default=(0, 4095))
+            ts_ev = time.monotonic() if now is None else float(now)
+            if not hasattr(self, "_prof_samples"):
+                self._prof_samples = {}
+            if not hasattr(self, "_prof_event_ts"):
+                self._prof_event_ts = deque(maxlen=128)
+            pk = f"{side}:{axis_name}"
+            dq = self._prof_samples.get(pk)
+            if dq is None:
+                dq = deque(maxlen=64)
+                self._prof_samples[pk] = dq
+            dq.append((ts_ev, ev.value))
+            self._prof_event_ts.append(ts_ev)
             self._process_axis_bands(side, axis_name, ev.value, b_lo, b_hi, now=now)
             if (
                 target == "THROTTLE"
@@ -2717,6 +2804,11 @@ class AC8HotasBridge:
             if getattr(self, "_reactive_led", None) is not None:
                 try:
                     self._reactive_led.close()
+                except Exception:
+                    pass
+            if getattr(self, "_sim_telem", None) is not None:
+                try:
+                    self._sim_telem.close()
                 except Exception:
                     pass
             self._close_ui()

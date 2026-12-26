@@ -574,7 +574,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         # /api/meta version
         st_m, meta = self._req("/api/meta")
         self.assertEqual(st_m, 200)
-        self.assertEqual(meta["version"], "0.3.3")
+        self.assertEqual(meta["version"], self.cfg_mod.APP_VERSION)
 
         # Semver + update checker (mocked opener, no live network)
         self.assertGreater(self.cfg_mod._parse_semver("v0.3.3"), self.cfg_mod._parse_semver("0.3.2"))
@@ -596,7 +596,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         # /api/setup/status
         st_st, setup = self._req("/api/setup/status")
         self.assertEqual(st_st, 200)
-        self.assertEqual(setup["version"], "0.3.3")
+        self.assertEqual(setup["version"], self.cfg_mod.APP_VERSION)
         self.assertIn("udev_command", setup)
 
         # Share encode/decode round-trip
@@ -776,6 +776,35 @@ class UnifiedFlightDeckTests(unittest.TestCase):
             "RAMP_2_RESET",
         ):
             self.assertIn(needle, root_html)
+
+    def test_v040_modular_ui_wizard_telemetry_and_smoke(self):
+        for fn in ("configurator.html", "configurator.css", "configurator.js"):
+            self.assertTrue((ROOT / "ui" / fn).is_file(), f"Missing ui/{fn}")
+
+        st_lua, lua_bytes = self._req("/api/sim-telemetry/dcs-lua")
+        self.assertEqual(st_lua, 200)
+        self.assertIn(b"LuaExportAfterNextFrame", lua_bytes)
+
+        st_r, root_bytes = self._req("/")
+        self.assertEqual(st_r, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="wizard-dialog"',
+            'id="btn-wizard"',
+            'id="btn-wizard-pill"',
+            'id="opt-sim-telemetry"',
+            'id="btn-dcs-export-lua"',
+            'id="profiler-hz"',
+            'id="profiler-sparkline"',
+            'id="tester-profiler-line"',
+            "sim_caution",
+        ):
+            self.assertIn(needle, root_html)
+
+        st_h, hud_bytes = self._req("/hud")
+        self.assertEqual(st_h, 200)
+        self.assertIn(b"hud-annunciators", hud_bytes)
+        self.assertEqual(self.cfg_mod.main(["--smoke-ui"]), 0)
 
 
 class _FakeTm:
@@ -2265,6 +2294,75 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertIn("Virtual HOTAS", tray_mod.status_label_for_state({"bridge_running": True, "output_mode": "hotas"}))
         self.assertIn("Paused", tray_mod.status_label_for_state({"bridge_running": True, "paused": True}))
         self.assertIn("Stopped", tray_mod.status_label_for_state({"bridge_running": False}))
+
+    def test_sim_telemetry_elite_dcs_and_reactive_leds(self):
+        from port.led import compute_reactive_led_entries
+        from port.sim_telemetry import (
+            ELITE_FLAGS,
+            SimTelemetryReader,
+            generate_dcs_export_lua,
+            parse_dcs_udp_packet,
+            parse_elite_status,
+        )
+
+        flags = ELITE_FLAGS["landing_gear"] | ELITE_FLAGS["hardpoints"] | ELITE_FLAGS["overheating"]
+        es = parse_elite_status(json.dumps({"Flags": flags, "Pips": [4, 2, 6]}))
+        self.assertTrue(es["connected"])
+        self.assertEqual(es["sim"], "elite")
+        self.assertTrue(es["gear"])
+        self.assertTrue(es["hardpoints"])
+        self.assertTrue(es["master_caution"])
+        self.assertEqual(es["pips"], [4, 2, 6])
+
+        dcs = parse_dcs_udp_packet(json.dumps({"sim": "dcs", "aircraft": "F-16C", "gear": True, "flaps": True, "afterburner": True}).encode())
+        self.assertIsNotNone(dcs)
+        self.assertEqual(dcs["aircraft"], "F-16C")
+        self.assertTrue(dcs["afterburner"])
+        self.assertIsNone(parse_dcs_udp_packet(b"{bad"))
+        self.assertIn("LuaExportAfterNextFrame", generate_dcs_export_lua(47999))
+
+        with tempfile.TemporaryDirectory() as td:
+            sp = pathlib.Path(td) / "Status.json"
+            sp.write_text(json.dumps({"Flags": ELITE_FLAGS["landing_gear"] | ELITE_FLAGS["supercruise"]}), encoding="utf-8")
+            reader = SimTelemetryReader()
+            try:
+                st = reader.poll(enabled=True, port=0, elite_path=str(sp), now=10.0)
+                self.assertTrue(st["connected"])
+                self.assertTrue(st["gear"])
+                self.assertTrue(st["supercruise"])
+            finally:
+                reader.close()
+
+        # Sim-synced reactive LED priorities
+        self.assertEqual(compute_reactive_led_entries({"sim_telemetry": {"connected": True, "master_caution": True}})[0], "sim_caution")
+        self.assertEqual(compute_reactive_led_entries({"sim_telemetry": {"connected": True, "hardpoints": True}})[0], "sim_hardpoints")
+        self.assertEqual(compute_reactive_led_entries({"sim_telemetry": {"connected": True, "gear": True}})[0], "sim_gear")
+        self.assertEqual(compute_reactive_led_entries({"sim_telemetry": {"connected": True, "supercruise": True}})[0], "sim_supercruise")
+        self.assertEqual(compute_reactive_led_entries({"paused": True, "sim_telemetry": {"connected": True, "master_caution": True}})[0], "paused")
+
+    def test_axis_jitter_and_polling_rate_profiler(self):
+        from evdev import ecodes
+        mod = self.hotas_mod
+
+        samples = [(1.0 + i * 0.01, 2048 + (10 if i % 2 == 0 else -10)) for i in range(11)]
+        st = mod.compute_axis_profiler_stats(samples, 0, 4095)
+        self.assertAlmostEqual(st["hz"], 100.0, delta=1.0)
+        self.assertEqual(st["span"], 20)
+        self.assertGreater(st["jitter_pct"], 0.0)
+        self.assertGreaterEqual(st["recommended_deadzone"], 0.01)
+        self.assertEqual(len(st["recent"]), 11)
+
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b._prof_samples = {}
+        from collections import deque
+        b._prof_event_ts = deque(maxlen=128)
+        b.axis_ranges["stick"]["ABS_X"] = (0, 4095)
+        for i in range(5):
+            b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_X, 2048 + i), now=2.0 + i * 0.01)
+        prof = b._build_profiler_payload(now=2.05)
+        self.assertIn("stick:ABS_X", prof["axes"])
+        self.assertGreater(prof["hz"], 50.0)
 
 
 if __name__ == "__main__":

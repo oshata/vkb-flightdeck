@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-154%20passing-3fb97a?style=flat-square" alt="154 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-157%20passing-3fb97a?style=flat-square" alt="157 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -62,7 +62,10 @@ python3 -m port --mock ui
 - **Live Virtual Tester & Diagnostics:** Built-in 8-axis, POV hat, 32-button grid, A1 mode, and trim readout with `/dev/uinput`, `/dev/uhid`, udev, and Steam Input double-input checks.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs & Per-Profile Palette `[Experimental]`:** Opt-in RAM-only LED state driver (`0xA5 0x0A`, zero flash writes) with a custom RGB/blink-mode palette editor for Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial 1–5.
-- **Second-Monitor / OBS Telemetry HUD (`/hud`):** Standalone overlay (`?transparent=1`, `?compact=1`) showing stick crosshair, throttle needle, detents, Mode Dial, Trim, and active buttons.
+- **Second-Monitor / OBS Telemetry HUD (`/hud`):** Standalone overlay (`?transparent=1`, `?compact=1`) showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators**.
+- **True Sim Telemetry Sync (Elite + DCS):** Reads Elite Dangerous `Status.json` (Proton auto-detect) and DCS World `Export.lua` UDP to drive `/hud` annunciators and sim-synced Reactive Cockpit LEDs.
+- **Axis Jitter & Polling-Rate (Hz) Profiler:** Real-time polling rate, peak jitter %, suggested deadzone, and live sparkline inside Axis Monitor & Tester.
+- **First-Launch Quick Setup Wizard:** Guided 3-step onboarding (*Hardware → Game & Mode → Steam/Linux Readiness*).
 - **Interactive Macro Editor & Live Recorder:** Step-by-step `tap` / `press` / `release` / `wait` sequence builder with **Record Live** input capture.
 - **Steam / Proton Auto-Discovery & Direct Sim Export:** Scans Steam libraries (`libraryfolders.vdf` / `compatdata`) to suggest Game Watchers and save Elite/Star Citizen/DCS bindings directly with automatic `.bak` backups.
 - **Undo/Redo, Profile Diff, Axis Bands & Button Ramps:** `Ctrl+Z` / `Ctrl+Y` history, side-by-side profile diff viewer, custom axis-to-button bands, smooth button-held virtual axis ramps, flight curve presets, and asymmetric pitch curves.
@@ -97,6 +100,8 @@ python3 -m port --mock ui
 | ![OBS Telemetry HUD](docs/screenshots/telemetry-hud.png) | ![Reactive LED Palette Editor](docs/screenshots/led-palette.png) |
 | **Profile Diff Viewer** | **Axis Bands & Button Ramps** |
 | ![Compare and Diff Profiles](docs/screenshots/profile-diff.png) | ![Axis Bands and Button Ramps](docs/screenshots/axis-bands.png) |
+| **Quick Setup Wizard** | **Telemetry HUD w/ Annunciators** |
+| ![First-Launch Setup Wizard](docs/screenshots/setup-wizard.png) | ![OBS Telemetry HUD with Annunciators](docs/screenshots/telemetry-hud.png) |
 
 <p align="center">
   <img src="docs/screenshots/hardware-bench.png" width="90%" alt="Hardware Bench [Experimental]" /><br />
@@ -131,20 +136,21 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 154 tests passing
+python3 -m unittest discover -s tests -q   # 157 tests passing
 ```
 
 #### Project Layout
 
 | Path | Purpose |
 | --- | --- |
-| `vkb-ac8-configurator.py` | Unified web UI (diagrams, Detents, Mode Dial, Roller/Encoders, embedded Hardware Bench) |
-| `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Virtual Wheel) / `uhid` (T.Flight Hotas 4) daemon |
+| `vkb-ac8-configurator.py` | Local web server & API backend (~1.6k lines, loads modular `ui/` assets) |
+| `ui/` | Split frontend assets (`configurator.html`, `configurator.css`, `configurator.js`) |
+| `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Mouse) / `uhid` (T.Flight Hotas 4) daemon |
 | `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray applet |
-| `port/` | Stdlib-only VKBDevCfg HID protocol port (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `share`, `steam_discovery`, `hud.html`) |
+| `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_telemetry`, `share`, `steam_discovery`, `hud.html`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
-| `tests/` | 154 offline unit & integration tests |
+| `tests/` | 157 offline unit & integration tests |
 
 Proprietary Windows binaries (`VKBDevCfg-C.exe`) and large disassembly dumps (`disasm/text.asm`) are excluded via `.gitignore`.
 
