@@ -2388,6 +2388,290 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertIn("stick:ABS_X", prof["axes"])
         self.assertGreater(prof["hz"], 50.0)
 
+    def test_diagnostic_bundle_redaction_and_zip_endpoint(self):
+        import io
+        import socket
+        import threading
+        import urllib.request
+        import zipfile
+        from unittest import mock
+        from port.diagnostics_bundle import build_diagnostic_bundle_zip, redact_obj, redact_sensitive_text
+
+        sample = (
+            "Path /home/pilot42/Games/config.json and C:\\Users\\pilot42\\Saved "
+            "email pilot42@example.com token ghp_1234567890abcdef1234 "
+            "Authorization: Bearer supersecret123 FIREBASE_TOKEN=abc123xyz"
+        )
+        red = redact_sensitive_text(sample, home_dir="/home/pilot42", username="pilot42")
+        self.assertNotIn("/home/pilot42", red)
+        self.assertNotIn("pilot42@example.com", red)
+        self.assertNotIn("ghp_1234567890abcdef1234", red)
+        self.assertNotIn("supersecret123", red)
+        self.assertNotIn("abc123xyz", red)
+        self.assertIn("<redacted-email>", red)
+        self.assertIn("<redacted-token>", red)
+
+        obj_red = redact_obj(
+            {"path": "/home/pilot42/test", "items": ["pilot42@example.com", 42, True, None]},
+            home_dir="/home/pilot42",
+            username="pilot42",
+        )
+        self.assertEqual(obj_red["path"], "~/test")
+        self.assertEqual(obj_red["items"], ["<redacted-email>", 42, True, None])
+
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as tf:
+            tf.write("bridge ok\npath=/home/pilot42/vkb.json token=ghp_abcdefghijklmnop\n")
+            log_path = tf.name
+        try:
+            fname, zbytes = build_diagnostic_bundle_zip(
+                app_version="0.3.5",
+                build_id="deadbeef",
+                diagnostics={"summary": {"pass": 3, "warn": 1, "fail": 0}, "checks": [{"status": "warn", "label": "Steam", "detail": "/home/pilot42"}]},
+                setup_status={"desktop_path": "/home/pilot42/.local/share/applications/vkb.desktop"},
+                active_config={"settings": {"output_mode": "xbox", "elite_status_path": "/home/pilot42/Status.json"}},
+                profile_names=["default"],
+                last_input={"devices": {"stick": "Gladiator EVO R"}},
+                bridge_log_path=log_path,
+                home_dir="/home/pilot42",
+                username="pilot42",
+            )
+        finally:
+            os.unlink(log_path)
+
+        self.assertTrue(fname.startswith("vkb-flightdeck-diag-0.3.5-"))
+        self.assertTrue(fname.endswith(".zip"))
+        with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+            names = set(zf.namelist())
+            for expected in (
+                "README.txt", "summary.json", "diagnostics.json", "setup_status.json",
+                "active_config.json", "last_input.json", "bridge_log_tail.txt", "issue_template.md",
+            ):
+                self.assertIn(expected, names)
+            log_txt = zf.read("bridge_log_tail.txt").decode("utf-8")
+            self.assertNotIn("/home/pilot42", log_txt)
+            self.assertNotIn("ghp_abcdefghijklmnop", log_txt)
+            self.assertIn("<redacted-token>", log_txt)
+            issue_txt = zf.read("issue_template.md").decode("utf-8")
+            self.assertIn("Gladiator EVO R", issue_txt)
+            self.assertIn("WARN", issue_txt)
+
+        spec = importlib.util.spec_from_file_location("vkb_cfg_diag", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                try:
+                    op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    with op.open(f"http://127.0.0.1:{srv.server_address[1]}/api/diagnostics/bundle", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertEqual(resp.headers.get("Content-Type"), "application/zip")
+                        body = resp.read()
+                    with zipfile.ZipFile(io.BytesIO(body), "r") as zf:
+                        summary = json.loads(zf.read("summary.json").decode("utf-8"))
+                        self.assertEqual(summary["app_version"], cfg_mod.APP_VERSION)
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+    def test_sim_telemetry_starcitizen_xplane_and_msfs(self):
+        import socket
+        import struct
+        from port.sim_telemetry import (
+            SimTelemetryReader,
+            generate_msfs_bridge_script,
+            parse_sim_udp_packet,
+            parse_starcitizen_log_lines,
+            parse_xplane_udp_packet,
+        )
+
+        sc = parse_starcitizen_log_lines([
+            "<2026-12-26> [Vehicle Control Flow] Granted vehicle=AEGS_Gladius",
+            "<2026-12-26> Landing Gear deployed",
+            "<2026-12-26> Quantum drive spooling",
+            "<2026-12-26> Master mode switched to SCM combat",
+            "<2026-12-26> IFCS decoupled=1",
+            "<2026-12-26> Heat warning overheat",
+        ])
+        self.assertTrue(sc["connected"])
+        self.assertEqual(sc["sim"], "starcitizen")
+        self.assertEqual(sc["aircraft"], "AEGS_Gladius")
+        self.assertTrue(sc["gear"])
+        self.assertTrue(sc["supercruise"])
+        self.assertTrue(sc["hardpoints"])
+        self.assertTrue(sc["fa_off"])
+        self.assertTrue(sc["overheating"])
+        self.assertTrue(sc["master_caution"])
+
+        sc = parse_starcitizen_log_lines([
+            "<2026-12-26> Landing Gear retracted",
+            "<2026-12-26> Quantum travel exit complete",
+            "<2026-12-26> Master mode switched to NAV",
+            "<2026-12-26> IFCS decoupled=0",
+            "<2026-12-26> Heat warning cleared",
+            "<2026-12-26> Landing complete touchdown",
+        ], sc)
+        self.assertFalse(sc["gear"])
+        self.assertFalse(sc["supercruise"])
+        self.assertFalse(sc["hardpoints"])
+        self.assertFalse(sc["fa_off"])
+        self.assertFalse(sc["overheating"])
+        self.assertFalse(sc["master_caution"])
+        self.assertTrue(sc["landed"])
+        sc = parse_starcitizen_log_lines(["<2026-12-26> Liftoff"], sc)
+        self.assertFalse(sc["landed"])
+
+        # X-Plane binary DATA packet
+        xp_pkt = (
+            b"DATA\x00"
+            + struct.pack("<i8f", 13, 0.0, 0.0, 0.0, 0.5, 0.0, 0.4, 0.0, 0.0)
+            + struct.pack("<i8f", 14, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            + struct.pack("<i8f", 42, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+            + struct.pack("<i8f", 127, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        )
+        xp = parse_xplane_udp_packet(xp_pkt)
+        self.assertIsNotNone(xp)
+        self.assertEqual(xp["sim"], "xplane")
+        self.assertTrue(xp["flaps"])
+        self.assertTrue(xp["airbrake"])
+        self.assertTrue(xp["gear"])
+        self.assertTrue(xp["afterburner"])
+        self.assertTrue(xp["master_caution"])
+        self.assertIsNone(parse_xplane_udp_packet(b"BAD!"))
+
+        # Unified UDP parser for X-Plane binary & MSFS JSON
+        self.assertEqual(parse_sim_udp_packet(xp_pkt)["sim"], "xplane")
+        msfs = parse_sim_udp_packet(json.dumps({
+            "sim": "msfs", "aircraft": "C172", "gear": True, "flaps": True, "airbrake": False,
+        }).encode("utf-8"))
+        self.assertEqual(msfs["sim"], "msfs")
+        self.assertEqual(msfs["aircraft"], "C172")
+        self.assertTrue(msfs["flaps"])
+
+        bridge_py = generate_msfs_bridge_script(47999)
+        self.assertIn("SimConnect", bridge_py)
+        self.assertIn("47999", bridge_py)
+
+        # Reader: incremental Star Citizen Game.log + live localhost X-Plane UDP
+        with tempfile.TemporaryDirectory() as td:
+            log_p = pathlib.Path(td) / "Game.log"
+            log_p.write_text("<1> OnEnterVehicle vehicle=ANVL_Arrow\n", encoding="utf-8")
+            reader = SimTelemetryReader(udp_timeout_s=5.0)
+            try:
+                st1 = reader.poll(enabled=True, port=0, sc_log_path=str(log_p), now=1.0)
+                self.assertEqual(st1["sim"], "starcitizen")
+                self.assertEqual(st1["aircraft"], "ANVL_Arrow")
+
+                with open(log_p, "a", encoding="utf-8") as fh:
+                    fh.write("<2> Landing gear deployed\n")
+                st2 = reader.poll(enabled=True, port=0, sc_log_path=str(log_p), now=2.0)
+                self.assertTrue(st2["gear"])
+
+                # Pick an ephemeral UDP port and bind reader to it
+                probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                probe.bind(("127.0.0.1", 0))
+                free_port = probe.getsockname()[1]
+                probe.close()
+
+                reader.poll(enabled=True, port=free_port, sc_log_path=str(log_p), now=3.0)
+                sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    sender.sendto(xp_pkt, ("127.0.0.1", free_port))
+                finally:
+                    sender.close()
+                st3 = reader.poll(enabled=True, port=free_port, sc_log_path=str(log_p), now=3.1)
+                self.assertEqual(st3["sim"], "xplane")
+                self.assertTrue(st3["afterburner"])
+            finally:
+                reader.close()
+
+    def test_community_profile_library_and_http_api(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        from unittest import mock
+        from port.profile_library import (
+            COMMUNITY_PROFILES,
+            build_library_config,
+            get_library_profile,
+            list_library_profiles,
+        )
+        from port.share import decode_share_code, encode_share_code
+
+        self.assertEqual(len(COMMUNITY_PROFILES), 8)
+        self.assertGreaterEqual(len(list_library_profiles(category="Space Sim")), 3)
+        self.assertTrue(any(p["id"] == "dcs-fa18c-modern" for p in list_library_profiles(query="fa18c")))
+
+        spec = importlib.util.spec_from_file_location("vkb_cfg_lib", ROOT / "vkb-ac8-configurator.py")
+        cfg_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cfg_mod)
+
+        base = json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG))
+        base["pdf_slots"]["stick"]["CUSTOM_SLOT"] = {"type": "btn", "btn": "42"}
+        base["axis_cal"] = {"stick": {"ABS_X": {"min": 10, "max": 4000, "center": 2000}}}
+        base["settings"]["onboarding_done"] = True
+
+        for entry in COMMUNITY_PROFILES:
+            merged = cfg_mod.normalize_config(build_library_config(entry["id"], base))
+            self.assertEqual(merged["pdf_slots"]["stick"]["CUSTOM_SLOT"]["btn"], "42")
+            self.assertEqual(merged["axis_cal"]["stick"]["ABS_X"]["min"], 10)
+            self.assertTrue(merged["settings"]["onboarding_done"])
+            code = encode_share_code(merged)
+            self.assertTrue(code.startswith("VKB1:"))
+            decoded = decode_share_code(code)
+            self.assertEqual(decoded["settings"]["game"], entry["game"])
+
+        self.assertIsNone(get_library_profile("does-not-exist"))
+
+        with tempfile.TemporaryDirectory() as td:
+            pdir = os.path.join(td, "profiles")
+            cpath = os.path.join(td, "bindings.json")
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", cpath), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", pdir):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/library", timeout=5) as resp:
+                        lib = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(len(lib["profiles"]), 8)
+
+                    with op.open(f"{base_url}/api/library/item?id=dcs-fa18c-modern", timeout=5) as resp:
+                        item = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(item["share_code"].startswith("VKB1:"))
+                    self.assertEqual(item["config"]["settings"]["game"], "dcs")
+
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        op.open(f"{base_url}/api/library/item?id=missing", timeout=5)
+                    self.assertEqual(ctx.exception.code, 404)
+                    ctx.exception.close()
+
+                    req = urllib.request.Request(
+                        f"{base_url}/api/library/install",
+                        data=json.dumps({"id": "msfs-ga-precision", "apply_active": True, "save_as": "msfs-test"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(req, timeout=5) as resp:
+                        inst = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(inst["ok"])
+                    self.assertEqual(inst["saved_name"], "msfs-test")
+                    self.assertTrue(os.path.isfile(os.path.join(pdir, "msfs-test.json")))
+                    saved_active = json.loads(pathlib.Path(cpath).read_text(encoding="utf-8"))
+                    self.assertEqual(saved_active["settings"]["game"], "msfs")
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -3,7 +3,18 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
-## [0.3.4] - Unreleased (`main`)
+## [0.3.5] - Unreleased (`main`)
+
+### Added
+- **One-click Diagnostic / Bug-Report ZIP Bundle** (`port/diagnostics_bundle.py`, `GET /api/diagnostics/bundle`): packages redacted logs, `/api/diagnostics`, setup status, active config, hardware state, and a ready-to-paste `issue_template.md` into a downloadable ZIP from both **Tester** and **Setup & Updates**.
+- **Expanded Sim Telemetry Adapters** (`port/sim_telemetry.py`): adds incremental **Star Citizen `Game.log`** event parsing, **X-Plane binary `DATA` UDP** decoding, a downloadable **MSFS SimConnect UDP bridge** (`/api/sim-telemetry/msfs-bridge`), and a `BRK` annunciator + aircraft readout on `/hud`.
+- **Curated Community Profile Library** (`port/profile_library.py`, `/api/library`, `/api/library/item`, `/api/library/install`): in-app searchable browser with 8 starter profiles across Arcade, Combat Sim, Space Sim, and Civilian categories that preserve personal `pdf_slots`, calibration, watchers, and Mode Dial mappings.
+
+### Changed
+- Version bumped to `0.3.5` (staying on `0.3.x` as requested; no release tag cut yet).
+- CI now compile-checks `port/diagnostics_bundle.py` and `port/profile_library.py`.
+
+## [0.3.4] - 2026-12-26 (`main`)
 
 ### Added
 - Modular frontend split under `ui/js/` (`01-catalog.js` through `06-telemetry-init.js`), keeping `vkb-ac8-configurator.py` focused on the backend server (~1.6k lines).

@@ -139,6 +139,27 @@ function openTesterModal() {
 document.getElementById("btn-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-bar-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-tester-refresh-diag").addEventListener("click", refreshDiagnostics);
+async function downloadDiagnosticBundle() {
+  try {
+    const res = await fetch("/api/diagnostics/bundle");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : "vkb-flightdeck-diagnostics.zip";
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast("Downloaded redacted diagnostic ZIP bundle!");
+  } catch (e) {
+    showToast("Diagnostic bundle failed: " + e.message, true);
+  }
+}
+
+document.getElementById("btn-tester-diag-bundle").addEventListener("click", downloadDiagnosticBundle);
+document.getElementById("btn-setup-diag-bundle").addEventListener("click", downloadDiagnosticBundle);
 document.getElementById("btn-tester-open-hud").addEventListener("click", () => {
   window.open("/hud", "_blank");
 });
@@ -907,6 +928,246 @@ document.getElementById("btn-pause").addEventListener("click", async () => {
   updatePauseBtn(d.paused);
   showToast(d.paused ? "Virtual Pad Paused" : "Virtual Pad Resumed", d.paused);
 });
+// ---------------------------------------------------------------------------
+// Community Profile Library Browser
+// ---------------------------------------------------------------------------
+let libCategories = ["All"];
+let libProfiles = [];
+let libActiveCategory = "All";
+let libSelectedId = "";
+let libSelectedPayload = null;
+
+function renderLibraryCategories() {
+  const host = document.getElementById("lib-cat-bar");
+  if (!host) return;
+  host.textContent = "";
+  for (const cat of libCategories) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "small" + (cat === libActiveCategory ? " primary" : "");
+    btn.textContent = cat;
+    btn.addEventListener("click", () => {
+      libActiveCategory = cat;
+      renderLibraryCategories();
+      fetchLibraryProfiles();
+    });
+    host.appendChild(btn);
+  }
+}
+
+function renderLibraryCards() {
+  const host = document.getElementById("lib-cards");
+  if (!host) return;
+  host.textContent = "";
+  if (!libProfiles.length) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding:14px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:12px;";
+    empty.textContent = "No matching profiles found.";
+    host.appendChild(empty);
+    return;
+  }
+  for (const p of libProfiles) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const active = p.id === libSelectedId;
+    btn.style.cssText =
+      `text-align:left;display:grid;gap:4px;padding:9px 11px;border-radius:8px;cursor:pointer;` +
+      `border:1px solid ${active ? "var(--accent)" : "var(--border)"};` +
+      `background:${active ? "rgba(77,157,224,0.14)" : "var(--card)"};color:var(--text);`;
+    const title = document.createElement("div");
+    title.style.cssText = "font-size:12.5px;font-weight:700;line-height:1.25;";
+    title.textContent = p.name;
+    const meta = document.createElement("div");
+    meta.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;font:600 10.5px var(--mono);color:var(--muted);";
+    meta.textContent = `${p.category} · ${String(p.output_mode || "").toUpperCase()} · ${p.hardware}`;
+    btn.append(title, meta);
+    btn.addEventListener("click", () => selectLibraryProfile(p.id));
+    host.appendChild(btn);
+  }
+}
+
+function renderLibraryDetail(entry, payload) {
+  const host = document.getElementById("lib-detail");
+  if (!host) return;
+  host.textContent = "";
+  if (!entry) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "color:var(--muted);font-size:12.5px;";
+    empty.textContent = "Select a profile on the left to preview its bindings, curves, detents, and actions.";
+    host.appendChild(empty);
+    return;
+  }
+
+  const h2 = document.createElement("div");
+  h2.style.cssText = "font-size:15px;font-weight:700;color:var(--text);";
+  h2.textContent = entry.name;
+
+  const badges = document.createElement("div");
+  badges.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+  for (const [txt, cls] of [
+    [entry.category, "pill on"],
+    [String(entry.output_mode || "").toUpperCase(), "pill"],
+    [entry.hardware, "pill"],
+  ]) {
+    const sp = document.createElement("span");
+    sp.className = cls;
+    sp.textContent = txt;
+    badges.appendChild(sp);
+  }
+
+  const desc = document.createElement("div");
+  desc.style.cssText = "font-size:12.5px;line-height:1.45;color:var(--muted);";
+  desc.textContent = entry.description || "";
+
+  const hlWrap = document.createElement("div");
+  const hlTitle = document.createElement("div");
+  hlTitle.style.cssText = "font:700 10.5px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;";
+  hlTitle.textContent = "Highlights";
+  const ul = document.createElement("ul");
+  ul.style.cssText = "margin:0;padding-left:18px;display:grid;gap:3px;font-size:12px;color:var(--text);";
+  for (const h of entry.highlights || []) {
+    const li = document.createElement("li");
+    li.textContent = h;
+    ul.appendChild(li);
+  }
+  hlWrap.append(hlTitle, ul);
+
+  const stats = entry.stats || {};
+  const statsBox = document.createElement("div");
+  statsBox.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:6px;";
+  for (const [lbl, val] of [
+    ["Stick Btns", stats.stick_buttons ?? 0],
+    ["Throttle Btns", stats.throttle_buttons ?? 0],
+    ["Detents", stats.detents ?? 0],
+    ["Curves", stats.curves ?? 0],
+  ]) {
+    const c = document.createElement("div");
+    c.style.cssText = "padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);text-align:center;";
+    const v = document.createElement("div");
+    v.style.cssText = "font:700 14px var(--mono);color:var(--accent);";
+    v.textContent = String(val);
+    const l = document.createElement("div");
+    l.style.cssText = "font:600 10px var(--mono);color:var(--muted);";
+    l.textContent = lbl;
+    c.append(v, l);
+    statsBox.appendChild(c);
+  }
+
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px;border-top:1px solid var(--border);";
+  const btnLoad = document.createElement("button");
+  btnLoad.id = "btn-lib-load";
+  btnLoad.type = "button";
+  btnLoad.className = "small primary";
+  btnLoad.textContent = "Load into Editor";
+  btnLoad.addEventListener("click", async () => {
+    try {
+      const data = payload || await (await fetch("/api/library/item?id=" + encodeURIComponent(entry.id))).json();
+      if (!data.config) throw new Error(data.error || "Missing profile config");
+      cfg = data.config;
+      setDirty(true);
+      renderAll();
+      document.getElementById("profile-library-dialog").close();
+      showToast(`Loaded "${entry.name}" — click Save & Apply to activate.`);
+    } catch (e) {
+      showToast("Load failed: " + e.message, true);
+    }
+  });
+
+  const btnSave = document.createElement("button");
+  btnSave.id = "btn-lib-save-profile";
+  btnSave.type = "button";
+  btnSave.className = "small";
+  btnSave.textContent = "Save to My Profiles…";
+  btnSave.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/library/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: entry.id, apply_active: false, save_as: entry.id }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      await refreshProfiles();
+      showToast(`Saved "${d.saved_name || entry.id}" to My Profiles (ready for Mode Dial)!`);
+    } catch (e) {
+      showToast("Save failed: " + e.message, true);
+    }
+  });
+
+  const btnShare = document.createElement("button");
+  btnShare.id = "btn-lib-copy-share";
+  btnShare.type = "button";
+  btnShare.className = "small";
+  btnShare.textContent = "Copy VKB1 Share Code";
+  btnShare.addEventListener("click", async () => {
+    try {
+      const data = payload || await (await fetch("/api/library/item?id=" + encodeURIComponent(entry.id))).json();
+      await navigator.clipboard.writeText(data.share_code || "");
+      showToast(`Copied VKB1 share code for ${entry.id}!`);
+    } catch {
+      showToast("Copy failed — clipboard unavailable.", true);
+    }
+  });
+
+  actions.append(btnLoad, btnSave, btnShare);
+  host.append(h2, badges, desc, hlWrap, statsBox, actions);
+}
+
+async function selectLibraryProfile(id) {
+  libSelectedId = id;
+  libSelectedPayload = null;
+  renderLibraryCards();
+  const entry = libProfiles.find(p => p.id === id);
+  renderLibraryDetail(entry, null);
+  try {
+    const res = await fetch("/api/library/item?id=" + encodeURIComponent(id));
+    if (!res.ok) return;
+    const data = await res.json();
+    if (libSelectedId === id) {
+      libSelectedPayload = data;
+      renderLibraryDetail(entry || data.profile, data);
+    }
+  } catch {}
+}
+
+async function fetchLibraryProfiles() {
+  const q = (document.getElementById("lib-search")?.value || "").trim();
+  const qs = new URLSearchParams();
+  if (libActiveCategory && libActiveCategory !== "All") qs.set("category", libActiveCategory);
+  if (q) qs.set("q", q);
+  try {
+    const res = await fetch("/api/library" + (qs.toString() ? `?${qs}` : ""));
+    if (!res.ok) return;
+    const data = await res.json();
+    libCategories = data.categories || ["All"];
+    libProfiles = data.profiles || [];
+    renderLibraryCategories();
+    if (!libProfiles.some(p => p.id === libSelectedId)) {
+      libSelectedId = libProfiles[0]?.id || "";
+      libSelectedPayload = null;
+    }
+    renderLibraryCards();
+    if (libSelectedId) {
+      selectLibraryProfile(libSelectedId);
+    } else {
+      renderLibraryDetail(null, null);
+    }
+  } catch {}
+}
+
+function openProfileLibraryModal() {
+  closeToolsPopover();
+  document.getElementById("profile-library-dialog").showModal();
+  fetchLibraryProfiles();
+}
+
+document.getElementById("btn-profile-library").addEventListener("click", openProfileLibraryModal);
+document.getElementById("lib-search").addEventListener("input", () => fetchLibraryProfiles());
+document.getElementById("profile-library-close").addEventListener("click", () => {
+  document.getElementById("profile-library-dialog").close();
+});
+
 document.getElementById("btn-save-profile").addEventListener("click", async () => {
   closeToolsPopover();
   const name = await showModal({

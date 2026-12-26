@@ -138,6 +138,7 @@ DEFAULT_SETTINGS = {
     "sim_telemetry_enabled": False,
     "sim_telemetry_port": 47895,
     "elite_status_path": "",
+    "sc_log_path": "",
 }
 
 DEFAULT_WATCHERS = {
@@ -2090,6 +2091,7 @@ class AC8HotasBridge:
                     enabled=bool(s_cfg.get("sim_telemetry_enabled", False)),
                     port=int(s_cfg.get("sim_telemetry_port", 47895)),
                     elite_path=str(s_cfg.get("elite_status_path", "")),
+                    sc_log_path=str(s_cfg.get("sc_log_path", "")),
                     now=t,
                 )
             except Exception:

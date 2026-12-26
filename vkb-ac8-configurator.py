@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.4"
+APP_VERSION = "0.3.5"
 
 
 def _resolve_icon_path(filename):
@@ -81,10 +81,17 @@ def _data_dir():
     return BIN_DIR
 
 from port.config import Config as HwConfig
+from port.diagnostics_bundle import build_diagnostic_bundle_zip
 from port.led import DEFAULT_REACTIVE_RULES, LED_MODES, normalize_reactive_rules
+from port.profile_library import (
+    LIBRARY_CATEGORIES,
+    build_library_config,
+    get_library_profile,
+    list_library_profiles,
+)
 from port.share import decode_share_code, diff_configs, encode_share_code, render_kneeboard_svg
 from port.sim_export import export_sim_profile
-from port.sim_telemetry import generate_dcs_export_lua
+from port.sim_telemetry import generate_dcs_export_lua, generate_msfs_bridge_script
 from port.steam_discovery import discover_installed_sims, save_sim_export_to_dir
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
                       handle_api_post as hw_handle_post,
@@ -173,6 +180,7 @@ DEFAULT_SETTINGS = {
     "sim_telemetry_enabled": False,
     "sim_telemetry_port": 47895,
     "elite_status_path": "",
+    "sc_log_path": "",
     "onboarding_done": False,
 }
 
@@ -1235,6 +1243,36 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/sim-telemetry/msfs-bridge":
+            port_val = int((load_config().get("settings") or {}).get("sim_telemetry_port", 47895))
+            body = generate_msfs_bridge_script(port_val).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/x-python; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="VKB-FlightDeck-MSFS-Bridge.py"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/library":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            cat = (qs.get("category") or [""])[0]
+            q = (qs.get("q") or [""])[0]
+            self._json(200, {
+                "categories": list(LIBRARY_CATEGORIES),
+                "profiles": list_library_profiles(category=cat, query=q),
+            })
+        elif path == "/api/library/item":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            pid = (qs.get("id") or [""])[0].strip()
+            entry = get_library_profile(pid)
+            if entry is None:
+                self._json(404, {"error": f"Unknown library profile: {pid!r}"})
+                return
+            merged = normalize_config(build_library_config(pid, load_config()))
+            self._json(200, {
+                "profile": entry,
+                "config": merged,
+                "share_code": encode_share_code(merged),
+            })
         elif path in ("/icon.png", "/favicon.ico"):
             p = _resolve_icon_path("vkb-flightdeck.png")
             if p:
@@ -1304,6 +1342,25 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/api/diagnostics":
             self._json(200, run_system_diagnostics(load_config()))
+        elif path == "/api/diagnostics/bundle":
+            cfg_now = load_config()
+            with last_input_lock:
+                snap = json.loads(json.dumps(last_input))
+            fname, zbytes = build_diagnostic_bundle_zip(
+                app_version=APP_VERSION,
+                build_id=APP_BUILD_ID,
+                diagnostics=run_system_diagnostics(cfg_now),
+                setup_status=get_setup_status(),
+                active_config=cfg_now,
+                profile_names=list_profiles(),
+                last_input=snap,
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.end_headers()
+            self.wfile.write(zbytes)
         elif path == "/api/export/sim":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             target = (qs.get("target") or ["elite"])[0]
@@ -1368,6 +1425,29 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             delete_profile(data["name"])
             self._json(200, {"ok": True})
+        elif path == "/api/library/install":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            pid = str(data.get("id") or "").strip()
+            apply_active = bool(data.get("apply_active", True))
+            save_as = str(data.get("save_as") or "").strip()
+            try:
+                merged = normalize_config(build_library_config(pid, load_config()))
+                saved_name = ""
+                if save_as:
+                    saved_name = save_profile(save_as, merged)
+                if apply_active:
+                    save_config(merged)
+                self._json(200, {
+                    "ok": True,
+                    "profile_id": pid,
+                    "saved_name": saved_name,
+                    "applied": apply_active,
+                    "config": merged,
+                })
+            except Exception as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/bundle/import":
             length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1592,6 +1672,9 @@ def main(argv=None):
                     ("/api/kneeboard.svg", b"<svg"),
                     ("/api/steam/discover", b"installed_sims"),
                     ("/api/sim-telemetry/dcs-lua", b"LuaExportAfterNextFrame"),
+                    ("/api/sim-telemetry/msfs-bridge", b"SimConnect"),
+                    ("/api/diagnostics/bundle", b"PK\x03\x04"),
+                    ("/api/library", b"ac7-8-ace-detents"),
                 ):
                     with op.open(base + route, timeout=5) as resp:
                         body = resp.read()

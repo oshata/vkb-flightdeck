@@ -107,6 +107,8 @@ function renderSettings() {
   document.getElementById("opt-sim-telemetry").checked = !!s.sim_telemetry_enabled;
   document.getElementById("opt-sim-telemetry-port").value = String(Number(s.sim_telemetry_port) || 47895);
   document.getElementById("opt-elite-status-path").value = s.elite_status_path || "";
+  const scEl = document.getElementById("opt-sc-log-path");
+  if (scEl) scEl.value = s.sc_log_path || "";
   const wp = document.getElementById("btn-wizard-pill");
   if (wp) wp.style.display = s.onboarding_done ? "none" : "inline-flex";
   const sm = s.throttle_split_mode || "combined";
@@ -415,6 +417,7 @@ async function load() {
   else if (modalParam === "axis-bands") openAxisBandsModal();
   else if (modalParam === "audio-cues") openAudioCuesModal();
   else if (modalParam === "wizard") openWizardModal();
+  else if (modalParam === "library") openProfileLibraryModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     document.getElementById("kneeboard-dialog").showModal();
@@ -521,12 +524,25 @@ document.getElementById("opt-trim-step").addEventListener("change", e => { cfg.s
 document.getElementById("opt-sim-telemetry").addEventListener("change", e => { cfg.settings.sim_telemetry_enabled = e.target.checked; setDirty(true); });
 document.getElementById("opt-sim-telemetry-port").addEventListener("change", e => { cfg.settings.sim_telemetry_port = Math.max(1024, Math.min(65535, Number(e.target.value) || 47895)); setDirty(true); });
 document.getElementById("opt-elite-status-path").addEventListener("change", e => { cfg.settings.elite_status_path = e.target.value.trim(); setDirty(true); });
+const _scLogEl = document.getElementById("opt-sc-log-path");
+if (_scLogEl) {
+  _scLogEl.addEventListener("change", e => { cfg.settings.sc_log_path = e.target.value.trim(); setDirty(true); });
+}
 document.getElementById("btn-dcs-export-lua").addEventListener("click", () => {
   const a = document.createElement("a");
   a.href = "/api/sim-telemetry/dcs-lua";
   a.download = "VKB-FlightDeck-Export.lua";
   a.click();
 });
+const _msfsBtn = document.getElementById("btn-msfs-bridge");
+if (_msfsBtn) {
+  _msfsBtn.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = "/api/sim-telemetry/msfs-bridge";
+    a.download = "VKB-FlightDeck-MSFS-Bridge.py";
+    a.click();
+  });
+}
 document.getElementById("opt-split-mode").addEventListener("change", e => {
   cfg.settings.throttle_split_mode = e.target.value;
   document.getElementById("split-right-role-wrap").style.display = (e.target.value === "right_aux") ? "inline-flex" : "none";
