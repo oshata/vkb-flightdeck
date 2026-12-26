@@ -13,17 +13,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install Python test dependencies
         run: python3 -m pip install --upgrade pip evdev pillow
@@ -32,7 +32,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import re, subprocess, tempfile, os, sys
-          for path in ("vkb-ac8-configurator.py", "port/web_ui.html"):
+          for path in ("vkb-ac8-configurator.py", "port/web_ui.html", "port/hud.html"):
               text = open(path, encoding="utf-8").read()
               m = re.search(r"<script>\s*(.*?)\s*</script>", text, re.DOTALL)
               assert m, f"No <script> block found in {path}"
@@ -47,7 +47,7 @@ jobs:
           PY
 
       - name: Compile-check Python modules
-        run: python3 -m py_compile vkb-tray.py port/led.py port/sim_export.py port/share.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
+        run: python3 -m py_compile vkb-tray.py port/led.py port/sim_export.py port/share.py port/steam_discovery.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
 
       - name: Run unit test suite
         run: python3 -m unittest discover -s tests -v
@@ -59,7 +59,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install AppImage build tools
         run: |
@@ -70,13 +70,14 @@ jobs:
       - name: Build x86_64 AppImage
         run: bash scripts/build-appimage.sh
 
-      - name: Smoke test AppImage CLI
+      - name: Smoke test AppImage CLI & UI
         run: |
           ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --cli --help
+          ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --smoke-ui
           (cd dist && sha256sum VKB-FlightDeck-x86_64.AppImage > VKB-FlightDeck-x86_64.AppImage.sha256)
 
       - name: Upload AppImage build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VKB-FlightDeck-x86_64-AppImage
           path: |
@@ -85,7 +86,7 @@ jobs:
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/VKB-FlightDeck-x86_64.AppImage

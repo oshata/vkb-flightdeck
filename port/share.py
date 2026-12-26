@@ -18,6 +18,7 @@ _SHARE_SECTIONS = (
     "detents",
     "mode_dial",
     "axis_curves",
+    "reactive_led_palette",
 )
 _EXPECTED_KEYS = ("settings", "stick", "throttle")
 

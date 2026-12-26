@@ -1256,6 +1256,7 @@ class AC8HotasBridge:
         if getattr(self, "_suppress_side_effects", False) and getattr(ctrl, "_link", None) is None:
             return
         led_id = int(settings.get("reactive_led_id", 10))
+        palette = (getattr(self, "config", None) or {}).get("reactive_led_palette") or None
         state = {
             "paused": bool(getattr(self, "paused", False)),
             "shift_held": bool(getattr(self, "shift_held", False)),
@@ -1265,7 +1266,7 @@ class AC8HotasBridge:
             "active_mode_dial": getattr(self, "active_mode_dial", ""),
         }
         try:
-            ctrl.update(state, enabled=True, led_id=led_id, now=now)
+            ctrl.update(state, enabled=True, led_id=led_id, rules=palette, now=now)
         except Exception:
             pass
 
@@ -1765,20 +1766,31 @@ class AC8HotasBridge:
         t = time.monotonic() if now is None else now
         for step in steps:
             if isinstance(step, str):
-                act, hold_ms, delay_ms = step.strip(), 50, 60
+                kind, act, hold_ms, delay_ms = "tap", step.strip(), 50, 60
             elif isinstance(step, dict):
+                kind = str(step.get("kind", "tap")).strip().lower()
                 act = str(step.get("action", "")).strip()
                 hold_ms = int(step.get("hold_ms", 50))
                 delay_ms = int(step.get("delay_ms", 60))
             else:
                 continue
+            if kind == "wait":
+                t += max(0.01, delay_ms / 1000.0)
+                continue
             if not act or act.startswith("MACRO:"):
                 continue
-            hold_s = max(0.01, hold_ms / 1000.0)
-            delay_s = max(hold_s + 0.005, delay_ms / 1000.0)
-            self._macro_queue.append((t, act, 1))
-            self._macro_queue.append((t + hold_s, act, 0))
-            t += delay_s
+            if kind == "press":
+                self._macro_queue.append((t, act, 1))
+                t += max(0.005, delay_ms / 1000.0)
+            elif kind == "release":
+                self._macro_queue.append((t, act, 0))
+                t += max(0.005, delay_ms / 1000.0)
+            else:
+                hold_s = max(0.01, hold_ms / 1000.0)
+                delay_s = max(hold_s + 0.005, delay_ms / 1000.0)
+                self._macro_queue.append((t, act, 1))
+                self._macro_queue.append((t + hold_s, act, 0))
+                t += delay_s
         self.tick_timers(now=time.monotonic() if now is None else now)
 
     def tick_timers(self, now: float | None = None):

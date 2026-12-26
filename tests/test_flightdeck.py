@@ -574,7 +574,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         # /api/meta version
         st_m, meta = self._req("/api/meta")
         self.assertEqual(st_m, 200)
-        self.assertEqual(meta["version"], "0.3.2")
+        self.assertEqual(meta["version"], "0.3.3")
 
         # Semver + update checker (mocked opener, no live network)
         self.assertGreater(self.cfg_mod._parse_semver("v0.3.3"), self.cfg_mod._parse_semver("0.3.2"))
@@ -596,7 +596,7 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         # /api/setup/status
         st_st, setup = self._req("/api/setup/status")
         self.assertEqual(st_st, 200)
-        self.assertEqual(setup["version"], "0.3.2")
+        self.assertEqual(setup["version"], "0.3.3")
         self.assertIn("udev_command", setup)
 
         # Share encode/decode round-trip
@@ -665,6 +665,53 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         hw_html = hw_bytes.decode("utf-8")
         self.assertIn('id="imp-pcap-file"', hw_html)
         self.assertIn('id="imp-pcap-btn"', hw_html)
+
+    def test_v033_hud_palette_macros_steam_and_smoke_ui(self):
+        # /hud route
+        st_h, hud_bytes = self._req("/hud")
+        self.assertEqual(st_h, 200)
+        hud_html = hud_bytes.decode("utf-8")
+        for needle in ("hud-stick-dot", "hud-thr-fill", "hud-trim-p", "hud-detents", "hud-btns"):
+            self.assertIn(needle, hud_html)
+
+        # /api/steam/discover
+        st_sd, sd = self._req("/api/steam/discover")
+        self.assertEqual(st_sd, 200)
+        self.assertIn("steam_libraries", sd)
+        self.assertIn("installed_sims", sd)
+        self.assertIn("export_dirs", sd)
+
+        # /api/export/sim/save (direct save with .bak)
+        with tempfile.TemporaryDirectory() as td:
+            st_sv1, r1 = self._req("/api/export/sim/save", method="POST", body={"target": "elite", "dest_dir": td})
+            self.assertEqual(st_sv1, 200)
+            self.assertTrue(pathlib.Path(r1["path"]).is_file())
+            self.assertEqual(r1["backup_path"], "")
+            st_sv2, r2 = self._req("/api/export/sim/save", method="POST", body={"target": "elite", "dest_dir": td})
+            self.assertEqual(st_sv2, 200)
+            self.assertTrue(r2["backup_path"] and pathlib.Path(r2["backup_path"]).is_file())
+
+        # New UI markers
+        st_r, root_bytes = self._req("/")
+        self.assertEqual(st_r, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="led-palette-dialog"',
+            'id="btn-led-palette"',
+            'id="btn-menu-led-palette"',
+            'id="btn-open-hud"',
+            'id="btn-tester-open-hud"',
+            'id="macro-steps-editor"',
+            'id="btn-macro-step-add"',
+            'id="btn-macro-record"',
+            'id="btn-watchers-scan"',
+            'id="sim-export-dest"',
+            'id="sim-export-save-direct"',
+        ):
+            self.assertIn(needle, root_html)
+
+        # --smoke-ui CLI check
+        self.assertEqual(self.cfg_mod.main(["--smoke-ui"]), 0)
 
 
 class _FakeTm:
@@ -2007,6 +2054,87 @@ class HotasBridgeModeTests(unittest.TestCase):
 
         with self.assertRaises(CaptureError):
             parse_usbpcap_bytes(b"not a pcap at all................")
+
+    def test_reactive_led_custom_palette_and_macro_kinds(self):
+        from port.led import ReactiveLedController, normalize_reactive_rules
+        from port.mock import MockLink
+
+        merged = normalize_reactive_rules({"shift": {"rgb": [99, -2, 5], "mode": "slow_blink"}, "idle": {"mode": "bogus"}})
+        self.assertEqual(merged["shift"]["rgb"], (7, 0, 5))
+        self.assertEqual(merged["shift"]["mode"], "slow_blink")
+        self.assertEqual(merged["idle"]["mode"], "constant")
+
+        sent = []
+        link = MockLink()
+        orig = link.send_feature
+        link.send_feature = lambda buf: (sent.append(bytes(buf)), orig(buf))[1]
+        ctrl = ReactiveLedController(link=link, min_interval=0.0)
+        res = ctrl.update(
+            {"shift_held": True},
+            enabled=True,
+            led_id=12,
+            rules={"shift": {"rgb": [7, 0, 0], "mode": "ultra_fast"}},
+            now=1.0,
+        )
+        self.assertIsNotNone(res)
+        self.assertEqual(res["reactive_state"], "shift")
+        self.assertEqual(sent[0][8], 12)  # led_id
+        self.assertEqual(sent[0][9] & 0x07, 7)  # red channel = 7
+
+        # Macro step kinds: press, wait, release, tap
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b.emit_telemetry = lambda: None
+        b._macro_queue = []
+        b.config["macros"] = {
+            "seq": {
+                "steps": [
+                    {"kind": "press", "action": "A", "delay_ms": 50},
+                    {"kind": "wait", "delay_ms": 100},
+                    {"kind": "release", "action": "A", "delay_ms": 40},
+                    {"kind": "tap", "action": "B", "hold_ms": 30, "delay_ms": 50},
+                ]
+            }
+        }
+        b.trigger_macro("seq", now=10.0)
+        acts = [(round(ts - 10.0, 3), act, val) for ts, act, val in b._macro_queue]
+        # Note: tick_timers(now=10.0) runs at end of trigger_macro, popping t=10.0 press A immediately
+        self.assertTrue(any(act == "A" and val == 0 and ts >= 0.14 for ts, act, val in acts))
+        self.assertTrue(any(act == "B" and val == 1 and ts >= 0.18 for ts, act, val in acts))
+        self.assertTrue(any(act == "B" and val == 0 and ts >= 0.21 for ts, act, val in acts))
+
+    def test_steam_discovery_and_direct_sim_save(self):
+        from port.steam_discovery import discover_installed_sims, parse_vdf_paths, save_sim_export_to_dir
+
+        vdf = '''
+        "libraryfolders" {
+            "0" { "path" "/home/user/.local/share/Steam" }
+            "1" { "path" "/mnt/games\\\\SteamLibrary" }
+        }
+        '''
+        paths = parse_vdf_paths(vdf)
+        self.assertEqual(paths, ["/home/user/.local/share/Steam", "/mnt/games\\SteamLibrary"])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td) / "Steam"
+            sapps = root / "steamapps"
+            (sapps / "compatdata" / "359320" / "pfx" / "drive_c/users/steamuser/AppData/Local/Frontier Developments/Elite Dangerous/Options/Bindings").mkdir(parents=True)
+            (sapps / "appmanifest_359320.acf").write_text('"AppState" { "name" "Elite Dangerous" }', encoding="utf-8")
+            (sapps / "libraryfolders.vdf").write_text(f'"libraryfolders" {{ "0" {{ "path" "{root}" }} }}', encoding="utf-8")
+
+            res = discover_installed_sims([str(root)])
+            self.assertEqual(len(res["installed_sims"]), 1)
+            self.assertEqual(res["installed_sims"][0]["watcher"], "EliteDangerous64")
+            self.assertTrue(res["export_dirs"]["elite"].endswith("Options/Bindings"))
+
+            out_dir = pathlib.Path(td) / "out"
+            out_dir.mkdir()
+            cfg = {"settings": {"deadzone": 0.04}, "stick": {"axes": {"ABS_X": "LX"}, "buttons": {"1": "A"}}}
+            s1 = save_sim_export_to_dir(cfg, "dcs", str(out_dir))
+            self.assertTrue(pathlib.Path(s1["path"]).is_file())
+            self.assertEqual(s1["backup_path"], "")
+            s2 = save_sim_export_to_dir(cfg, "dcs", str(out_dir))
+            self.assertTrue(s2["backup_path"].endswith(".bak"))
 
 
 if __name__ == "__main__":

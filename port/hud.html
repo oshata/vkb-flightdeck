@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VKB FlightDeck — Telemetry HUD</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: rgba(20, 25, 34, 0.90);
+      --border: #2a3342;
+      --text: #eceff4;
+      --muted: #8b96a8;
+      --accent: #4d9de0;
+      --ok: #3fb97a;
+      --warn: #e3b341;
+      --danger: #f85149;
+      --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    body.transparent { background: transparent; }
+    .hud-wrap {
+      max-width: 1080px;
+      margin: 28px auto;
+      padding: 16px 20px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      display: grid;
+      gap: 14px;
+    }
+    body.compact .hud-wrap { margin: 8px; padding: 10px 14px; }
+    .hud-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #11161f;
+      color: var(--muted);
+      font: 700 11px/1.3 var(--mono);
+      letter-spacing: 0.03em;
+    }
+    .pill.on { background: rgba(77, 157, 224, 0.18); border-color: var(--accent); color: var(--accent); }
+    .pill.ok { background: rgba(63, 185, 122, 0.16); border-color: var(--ok); color: var(--ok); }
+    .pill.warn { background: rgba(227, 179, 65, 0.18); border-color: var(--warn); color: var(--warn); }
+    .pill.danger { background: rgba(248, 81, 73, 0.2); border-color: var(--danger); color: var(--danger); }
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 200px 130px 1fr;
+      gap: 14px;
+      align-items: stretch;
+    }
+    body.compact .hud-grid { grid-template-columns: 150px 104px 1fr; gap: 10px; }
+    .card {
+      background: rgba(13, 17, 23, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+    .label {
+      font: 700 10.5px/1.2 var(--mono);
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .thr-track {
+      width: 34px;
+      height: 150px;
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      position: relative;
+      overflow: hidden;
+      margin: 0 auto;
+    }
+    .thr-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 0%;
+      background: linear-gradient(180deg, #f85149 0%, #4d9de0 30%, #3fb97a 100%);
+      transition: height 60ms linear;
+    }
+    .thr-pct { text-align: center; font: 700 13px var(--mono); color: var(--text); }
+    .detents { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; min-height: 20px; }
+    .trim-row {
+      display: grid;
+      grid-template-columns: 54px 1fr 48px;
+      gap: 8px;
+      align-items: center;
+      font: 600 11.5px var(--mono);
+    }
+    .trim-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      position: relative;
+    }
+    .trim-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #3b4658;
+    }
+    .trim-dot {
+      position: absolute;
+      top: -2px;
+      width: 10px;
+      height: 10px;
+      margin-left: -5px;
+      border-radius: 50%;
+      background: var(--accent);
+      left: 50%;
+    }
+    .btns-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 30px;
+      align-content: flex-start;
+    }
+    .btn-chip {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      background: rgba(77, 157, 224, 0.2);
+      color: var(--text);
+      font: 700 11.5px var(--mono);
+    }
+    .hint { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    @media (max-width: 720px) {
+      .hud-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-wrap">
+    <div class="hud-top">
+      <div class="brand">
+        <span>VKB FlightDeck Telemetry HUD</span>
+        <span id="hud-conn" class="pill warn">POLLING</span>
+      </div>
+      <div class="pills">
+        <span id="hud-mode" class="pill on">XBOX</span>
+        <span id="hud-dial" class="pill">DIAL: —</span>
+        <span id="hud-a1" class="pill">A1: ANALOG</span>
+        <span id="hud-shift" class="pill">SHIFT</span>
+        <span id="hud-grab" class="pill">GRAB</span>
+        <span id="hud-paused" class="pill">PAUSED</span>
+      </div>
+    </div>
+
+    <div class="hud-grid">
+      <div class="card">
+        <div class="label">Stick X / Y</div>
+        <svg viewBox="0 0 140 140" width="160" height="160" style="margin:0 auto;background:#0a0d12;border:1px solid var(--border);border-radius:8px;">
+          <line x1="70" y1="0" x2="70" y2="140" stroke="#1f2733" stroke-width="1"/>
+          <line x1="0" y1="70" x2="140" y2="70" stroke="#1f2733" stroke-width="1"/>
+          <circle cx="70" cy="70" r="52" fill="none" stroke="#1d2531" stroke-dasharray="4 4"/>
+          <path id="hud-trim-cross" d="M66,70 L74,70 M70,66 L70,74" stroke="#e3b341" stroke-width="1.5"/>
+          <circle id="hud-stick-dot" cx="70" cy="70" r="6" fill="#4d9de0" stroke="#eceff4" stroke-width="1.5"/>
+        </svg>
+        <div id="hud-stick-txt" class="hint" style="text-align:center;">X: 0% &nbsp; Y: 0%</div>
+      </div>
+
+      <div class="card">
+        <div class="label" style="text-align:center;">Throttle</div>
+        <div class="thr-track">
+          <div id="hud-thr-fill" class="thr-fill"></div>
+        </div>
+        <div id="hud-thr-pct" class="thr-pct">0%</div>
+        <div id="hud-detents" class="detents"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Software Trim</div>
+        <div class="trim-row">
+          <span>PITCH</span>
+          <div class="trim-track"><div class="trim-center"></div><div id="hud-trim-p" class="trim-dot"></div></div>
+          <span id="hud-trim-p-val" style="text-align:right;">+0%</span>
+        </div>
+        <div class="trim-row">
+          <span>ROLL</span>
+          <div class="trim-track"><div class="trim-center"></div><div id="hud-trim-r" class="trim-dot"></div></div>
+          <span id="hud-trim-r-val" style="text-align:right;">+0%</span>
+        </div>
+        <div class="trim-row">
+          <span>YAW</span>
+          <div class="trim-track"><div class="trim-center"></div><div id="hud-trim-y" class="trim-dot"></div></div>
+          <span id="hud-trim-y-val" style="text-align:right;">+0%</span>
+        </div>
+
+        <div class="label" style="margin-top:8px;">Active Outputs / Buttons</div>
+        <div id="hud-btns" class="btns-box"><span class="hint">idle</span></div>
+
+        <div class="hint" style="margin-top:auto;">Tip: append <code>?transparent=1</code> for OBS Browser Source or <code>?compact=1</code> for a strip layout.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("transparent") === "1") document.body.classList.add("transparent");
+    if (qs.get("compact") === "1") document.body.classList.add("compact");
+
+    function setTrimBar(idDot, idVal, norm) {
+      const v = Math.max(-0.5, Math.min(0.5, Number(norm || 0)));
+      const pct = 50 + (v / 0.5) * 50;
+      document.getElementById(idDot).style.left = pct.toFixed(1) + "%";
+      const disp = Math.round(v * 100);
+      document.getElementById(idVal).textContent = `${disp >= 0 ? "+" : ""}${disp}%`;
+    }
+
+    async function pollHud() {
+      const conn = document.getElementById("hud-conn");
+      try {
+        const res = await fetch("/api/last-input");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const d = await res.json();
+        conn.textContent = d.bridge_running ? "LIVE" : "STANDBY";
+        conn.className = "pill " + (d.bridge_running ? "ok" : "warn");
+
+        document.getElementById("hud-mode").textContent = String(d.output_mode || "xbox").toUpperCase();
+        const dial = d.active_mode_dial || "";
+        const dialEl = document.getElementById("hud-dial");
+        dialEl.textContent = dial ? `DIAL: ${dial}` : "DIAL: —";
+        dialEl.classList.toggle("on", Boolean(dial));
+
+        const a1 = String(d.a1_mode || (d.a1_hat_mode ? "hat" : "analog")).toUpperCase();
+        const a1El = document.getElementById("hud-a1");
+        a1El.textContent = `A1: ${a1}`;
+        a1El.classList.toggle("on", a1 !== "ANALOG");
+
+        document.getElementById("hud-shift").classList.toggle("on", Boolean(d.shift_held));
+        document.getElementById("hud-grab").classList.toggle("ok", Boolean(d.grabbed));
+        document.getElementById("hud-paused").classList.toggle("danger", Boolean(d.paused));
+
+        const x = d.xbox || {};
+        const nx = Math.max(-1, Math.min(1, Number(x.lx || 0) / 32767));
+        const ny = Math.max(-1, Math.min(1, Number(x.ly || 0) / 32767));
+        document.getElementById("hud-stick-dot").setAttribute("cx", (70 + nx * 60).toFixed(1));
+        document.getElementById("hud-stick-dot").setAttribute("cy", (70 + ny * 60).toFixed(1));
+        document.getElementById("hud-stick-txt").textContent = `X: ${Math.round(nx * 100)}%   Y: ${Math.round(ny * 100)}%`;
+
+        const tr = d.trim || {};
+        const tx = 70 + Math.max(-0.5, Math.min(0.5, Number(tr.roll || 0))) * 120;
+        const ty = 70 + Math.max(-0.5, Math.min(0.5, Number(tr.pitch || 0))) * 120;
+        document.getElementById("hud-trim-cross").setAttribute(
+          "d",
+          `M${(tx - 5).toFixed(1)},${ty.toFixed(1)} L${(tx + 5).toFixed(1)},${ty.toFixed(1)} M${tx.toFixed(1)},${(ty - 5).toFixed(1)} L${tx.toFixed(1)},${(ty + 5).toFixed(1)}`
+        );
+        setTrimBar("hud-trim-p", "hud-trim-p-val", tr.pitch);
+        setTrimBar("hud-trim-r", "hud-trim-r-val", tr.roll);
+        setTrimBar("hud-trim-y", "hud-trim-y-val", tr.yaw);
+
+        const thr = Math.max(0, Math.min(1, Number(d.throttle_norm || 0)));
+        document.getElementById("hud-thr-fill").style.height = (thr * 100).toFixed(1) + "%";
+        document.getElementById("hud-thr-pct").textContent = Math.round(thr * 100) + "%";
+
+        const detHost = document.getElementById("hud-detents");
+        detHost.textContent = "";
+        for (const dn of d.active_detents || []) {
+          const sp = document.createElement("span");
+          sp.className = "pill danger";
+          sp.textContent = String(dn);
+          detHost.appendChild(sp);
+        }
+
+        const btnHost = document.getElementById("hud-btns");
+        const activeBtns = Array.isArray(x.buttons) ? x.buttons : [];
+        btnHost.textContent = "";
+        if (!activeBtns.length) {
+          const h = document.createElement("span");
+          h.className = "hint";
+          h.textContent = "idle";
+          btnHost.appendChild(h);
+        } else {
+          for (const b of activeBtns) {
+            const c = document.createElement("span");
+            c.className = "btn-chip";
+            c.textContent = String(b);
+            btnHost.appendChild(c);
+          }
+        }
+      } catch {
+        conn.textContent = "OFFLINE";
+        conn.className = "pill danger";
+      }
+    }
+
+    pollHud();
+    setInterval(pollHud, 75);
+  </script>
+</body>
+</html>

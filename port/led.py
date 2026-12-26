@@ -140,6 +140,29 @@ DEFAULT_REACTIVE_RULES: dict[str, dict] = {
 }
 
 
+def normalize_reactive_rules(custom: dict | None) -> dict[str, dict]:
+    """Merge user reactive LED palette overrides onto DEFAULT_REACTIVE_RULES."""
+    out = {k: {"rgb": tuple(v["rgb"]), "mode": v["mode"]} for k, v in DEFAULT_REACTIVE_RULES.items()}
+    if not isinstance(custom, dict):
+        return out
+    for key, val in custom.items():
+        if key not in out or not isinstance(val, dict):
+            continue
+        raw_rgb = val.get("rgb")
+        if isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) == 3:
+            try:
+                rgb = tuple(max(0, min(7, int(c))) for c in raw_rgb)
+            except (TypeError, ValueError):
+                rgb = out[key]["rgb"]
+        else:
+            rgb = out[key]["rgb"]
+        mode = str(val.get("mode", out[key]["mode"]))
+        if mode not in LED_MODES:
+            mode = out[key]["mode"]
+        out[key] = {"rgb": rgb, "mode": mode}
+    return out
+
+
 def compute_reactive_led_entries(
     state: dict,
     rules: dict | None = None,
@@ -227,6 +250,7 @@ class ReactiveLedController:
         *,
         enabled: bool,
         led_id: int = 10,
+        rules: dict | None = None,
         now: float | None = None,
     ) -> dict | None:
         import time
@@ -234,7 +258,8 @@ class ReactiveLedController:
         if not enabled:
             return None
         t = time.monotonic() if now is None else float(now)
-        name, entries = compute_reactive_led_entries(state, led_id=led_id)
+        merged = normalize_reactive_rules(rules) if rules else None
+        name, entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id)
         if entries == self._last_entries:
             return None
         if self._last_sent_at > 0.0 and (t - self._last_sent_at) < self._min_interval:

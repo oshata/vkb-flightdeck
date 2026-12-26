@@ -50,7 +50,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.2"
+APP_VERSION = "0.3.3"
 
 
 def _resolve_icon_path(filename):
@@ -69,8 +69,10 @@ def _data_dir():
     return BIN_DIR
 
 from port.config import Config as HwConfig
+from port.led import DEFAULT_REACTIVE_RULES, LED_MODES, normalize_reactive_rules
 from port.share import decode_share_code, encode_share_code, render_kneeboard_svg
 from port.sim_export import export_sim_profile
+from port.steam_discovery import discover_installed_sims, save_sim_export_to_dir
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
                       handle_api_post as hw_handle_post,
                       serve_ui_html as hw_serve_ui_html)
@@ -350,6 +352,7 @@ DEFAULT_CONFIG = {
     "axis_curves": {},
     "throttle_detents": json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS)),
     "mode_dial": json.loads(json.dumps(DEFAULT_MODE_DIAL)),
+    "reactive_led_palette": {},
 }
 
 DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
@@ -442,6 +445,8 @@ def normalize_config(cfg):
         md.setdefault("side", "throttle")
         if not isinstance(md.get("positions"), list) or not md["positions"]:
             md["positions"] = json.loads(json.dumps(DEFAULT_MODE_DIAL["positions"]))
+    if "reactive_led_palette" not in cfg or not isinstance(cfg["reactive_led_palette"], dict):
+        cfg["reactive_led_palette"] = {}
     return cfg
 
 
@@ -1647,6 +1652,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
         <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
+        <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
+        <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
         <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
         <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
@@ -1824,6 +1831,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label style="font-size:12px;color:var(--muted);">LED ID
           <input id="opt-reactive-led-id" type="number" min="0" max="127" value="10" style="width:58px;margin-left:4px;" />
         </label>
+        <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors and blink modes for Reactive Cockpit LEDs">Palette…</button>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
           <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
         </label>
@@ -1937,7 +1945,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div style="display:flex;gap:8px;align-items:center;">
     <input id="watcher-new-pat" class="dlg-input" type="text" placeholder="Process substring (e.g. DCS.exe)" style="margin-bottom:0;" />
     <button id="btn-watcher-add" type="button" class="small">Add</button>
+    <button id="btn-watchers-scan" type="button" class="small">Scan Steam Library</button>
   </div>
+  <div id="watchers-scan-out" style="display:grid;gap:4px;margin-top:8px;font-size:12px;color:var(--muted);"></div>
   <div class="dlg-actions">
     <button id="watchers-cancel" type="button">Cancel</button>
     <button id="watchers-save" type="button" class="primary">Save Watchers</button>
@@ -1966,6 +1976,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
     <input id="macro-new-steps" class="dlg-input" type="text" placeholder="X, B, FLARES (comma-separated)" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
     <button id="btn-macro-add" type="button" class="small">Add</button>
+  </div>
+  <div style="margin-top:10px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Interactive Macro Sequence Editor</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-macro-step-add" type="button" class="small">+ Add Step</button>
+        <button id="btn-macro-record" type="button" class="small" title="Record live physical button presses into the active macro sequence">● Record Live</button>
+      </div>
+    </div>
+    <div id="macro-edit-status" style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Click Edit on a macro above or type a name and add steps.</div>
+    <div id="macro-steps-editor" style="display:grid;gap:5px;max-height:170px;overflow-y:auto;"></div>
   </div>
   <div class="dlg-actions">
     <button id="tempo-macros-cancel" type="button">Cancel</button>
@@ -2251,6 +2272,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div id="tester-diag-list" style="display:grid;gap:6px;font-size:12px;"></div>
   </div>
   <div class="dlg-actions">
+    <button id="btn-tester-open-hud" type="button">Open /hud Overlay</button>
     <button id="tester-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
@@ -2264,7 +2286,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="btn-sim-exp-dcs" type="button" class="small">DCS World (.diff.lua)</button>
   </div>
   <div id="sim-export-meta" style="font:600 11.5px/1.3 var(--mono);color:var(--muted);margin-bottom:6px;">Select a simulator above to preview.</div>
-  <textarea id="sim-export-preview" readonly spellcheck="false" style="width:100%;height:300px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:12px/1.45 var(--mono);resize:vertical;"></textarea>
+  <textarea id="sim-export-preview" readonly spellcheck="false" style="width:100%;height:260px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:12px/1.45 var(--mono);resize:vertical;"></textarea>
+  <div style="margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);display:grid;gap:6px;">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Direct Save to Steam / Proton Config Folder</div>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+      <input id="sim-export-dest" type="text" class="dlg-input" placeholder="/path/to/game/bindings/folder" style="margin-bottom:0;font-family:var(--mono);font-size:11.5px;" />
+      <button id="sim-export-save-direct" type="button" class="small primary">Save to Game Folder (.bak)</button>
+    </div>
+    <div id="sim-export-save-status" style="font-size:11.5px;color:var(--muted);">Auto-backs up any existing file before overwriting.</div>
+  </div>
   <div class="dlg-actions">
     <button id="sim-export-copy" type="button">Copy</button>
     <button id="sim-export-download" type="button" class="primary">Download File</button>
@@ -2330,6 +2360,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
   <div class="dlg-actions">
     <button id="setup-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 680px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="led-palette-title">Reactive LED Palette <span style="font:700 11px var(--mono);color:#e3b341;vertical-align:middle;">[Experimental]</span></h1>
+  <p>Customize per-profile RGB colors (<code>0–7</code> per channel) and blink modes for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes).</p>
+  <div id="led-palette-rows" style="display:grid;gap:6px;"></div>
+  <div id="led-palette-preview-out" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any row to preview the exact RAM-only HID frame.</div>
+  <div class="dlg-actions">
+    <button id="led-palette-reset" type="button">Reset Defaults</button>
+    <button id="led-palette-cancel" type="button">Cancel</button>
+    <button id="led-palette-save" type="button" class="primary">Apply Palette</button>
   </div>
 </dialog>
 
@@ -4012,6 +4054,7 @@ async function load() {
   else if (modalParam === "sim-export") openSimExportModal();
   else if (modalParam === "setup") openSetupModal();
   else if (modalParam === "share") openShareCodeModal();
+  else if (modalParam === "led-palette") openLedPaletteModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     document.getElementById("kneeboard-dialog").showModal();
@@ -4648,6 +4691,38 @@ document.getElementById("btn-watcher-add").addEventListener("click", () => {
   inp.value = "";
   renderWatchersList();
 });
+document.getElementById("btn-watchers-scan").addEventListener("click", async () => {
+  const out = document.getElementById("watchers-scan-out");
+  out.textContent = "Scanning Steam / Proton libraries…";
+  try {
+    const res = await fetch("/api/steam/discover");
+    const d = await res.json();
+    out.textContent = "";
+    const sims = d.installed_sims || [];
+    if (!sims.length) {
+      out.textContent = `Scanned ${(d.steam_libraries || []).length} Steam library folder(s); no known flight/space sims detected.`;
+      return;
+    }
+    for (const s of sims) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const lbl = document.createElement("span");
+      lbl.textContent = `${s.name} (${s.watcher})`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "small";
+      btn.textContent = "Add";
+      btn.addEventListener("click", () => {
+        watcherDraft[s.watcher] = watcherDraft[s.watcher] || "";
+        renderWatchersList();
+      });
+      row.append(lbl, btn);
+      out.appendChild(row);
+    }
+  } catch (e) {
+    out.textContent = "Steam scan failed: " + e.message;
+  }
+});
 document.getElementById("watchers-cancel").addEventListener("click", () => {
   document.getElementById("watchers-dialog").close();
 });
@@ -4705,17 +4780,31 @@ function renderTempoMacrosModal() {
   mList.textContent = "";
   for (const [mname, spec] of Object.entries(macrosDraft || {})) {
     const row = document.createElement("div");
-    row.className = "watcher-row";
-    const nInp = document.createElement("input"); nInp.className = "dlg-input"; nInp.value = mname; nInp.readOnly = true;
-    const steps = (spec && spec.steps) ? spec.steps.map(s => typeof s === "string" ? s : s.action) : (Array.isArray(spec) ? spec : []);
-    const sInp = document.createElement("input"); sInp.className = "dlg-input"; sInp.value = steps.join(", ");
+    row.style.cssText = "display:grid;grid-template-columns:110px 1fr auto auto;gap:6px;align-items:center;";
+    const nInp = document.createElement("input"); nInp.className = "dlg-input"; nInp.style.marginBottom = "0"; nInp.value = mname; nInp.readOnly = true;
+    const rawSteps = (spec && Array.isArray(spec.steps)) ? spec.steps : (Array.isArray(spec) ? spec : []);
+    const sInp = document.createElement("input"); sInp.className = "dlg-input"; sInp.style.marginBottom = "0";
+    sInp.value = rawSteps.map(s => typeof s === "string" ? s : (s.kind === "wait" ? `WAIT(${s.delay_ms || 100})` : (s.action || ""))).join(", ");
     sInp.addEventListener("change", () => {
-      const parsed = sInp.value.split(",").map(x => x.trim()).filter(Boolean).map(a => ({ action: a, hold_ms: 50, delay_ms: 70 }));
+      const parsed = sInp.value.split(",").map(x => x.trim()).filter(Boolean).map(a => {
+        const wm = a.match(/^WAIT\((\d+)\)$/i);
+        return wm ? { kind: "wait", action: "", hold_ms: 0, delay_ms: Number(wm[1]) } : { kind: "tap", action: a, hold_ms: 50, delay_ms: 70 };
+      });
       macrosDraft[mname] = { steps: parsed };
     });
+    const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "small"; editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      document.getElementById("macro-new-name").value = mname;
+      activeMacroEditName = mname;
+      renderMacroStepEditor();
+    });
     const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
-    del.addEventListener("click", () => { delete macrosDraft[mname]; renderTempoMacrosModal(); });
-    row.append(nInp, sInp, del);
+    del.addEventListener("click", () => {
+      delete macrosDraft[mname];
+      if (activeMacroEditName === mname) activeMacroEditName = "";
+      renderTempoMacrosModal();
+    });
+    row.append(nInp, sInp, editBtn, del);
     mList.appendChild(row);
   }
   if (!mList.children.length) {
@@ -4724,7 +4813,87 @@ function renderTempoMacrosModal() {
     empty.textContent = "No Macros defined yet.";
     mList.appendChild(empty);
   }
+  renderMacroStepEditor();
 }
+
+let activeMacroEditName = "";
+let macroRecording = false;
+let macroRecordLastMs = 0;
+
+function ensureActiveMacroName() {
+  const inp = document.getElementById("macro-new-name");
+  const clean = (activeMacroEditName || inp.value.trim()).replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!clean) return "";
+  activeMacroEditName = clean;
+  inp.value = clean;
+  macrosDraft[clean] ||= { steps: [] };
+  if (!Array.isArray(macrosDraft[clean].steps)) macrosDraft[clean].steps = [];
+  return clean;
+}
+
+function renderMacroStepEditor() {
+  const host = document.getElementById("macro-steps-editor");
+  const st = document.getElementById("macro-edit-status");
+  if (!host || !st) return;
+  host.textContent = "";
+  const mname = activeMacroEditName && macrosDraft[activeMacroEditName] ? activeMacroEditName : "";
+  if (!mname) {
+    st.textContent = macroRecording
+      ? "Recording live… enter a macro name above, then press buttons on your controller."
+      : "Click Edit on a macro above or type a name and click + Add Step.";
+    return;
+  }
+  const steps = macrosDraft[mname].steps || [];
+  st.textContent = `${macroRecording ? "● RECORDING — " : ""}Editing "${mname}" (${steps.length} step${steps.length === 1 ? "" : "s"})`;
+  steps.forEach((step, idx) => {
+    if (typeof step === "string") steps[idx] = { kind: "tap", action: step, hold_ms: 50, delay_ms: 70 };
+    const s = steps[idx];
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:86px 1fr 66px 66px auto auto auto;gap:4px;align-items:center;";
+    const kSel = document.createElement("select"); kSel.className = "dlg-select"; kSel.style.marginBottom = "0";
+    for (const kv of ["tap", "press", "release", "wait"]) {
+      const o = document.createElement("option"); o.value = kv; o.textContent = kv;
+      kSel.appendChild(o);
+    }
+    kSel.value = s.kind || "tap";
+    kSel.addEventListener("change", () => { s.kind = kSel.value; renderMacroStepEditor(); });
+    const aSel = document.createElement("select"); aSel.className = "dlg-select"; aSel.style.marginBottom = "0";
+    populateActionSelect(aSel, s.action || "A");
+    aSel.disabled = (kSel.value === "wait");
+    aSel.addEventListener("change", () => { s.action = aSel.value; });
+    const hInp = document.createElement("input"); hInp.type = "number"; hInp.className = "dlg-input"; hInp.style.marginBottom = "0"; hInp.title = "Hold ms"; hInp.value = String(s.hold_ms ?? 50);
+    hInp.disabled = (kSel.value !== "tap");
+    hInp.addEventListener("change", () => { s.hold_ms = Math.max(10, Number(hInp.value) || 50); });
+    const dInp = document.createElement("input"); dInp.type = "number"; dInp.className = "dlg-input"; dInp.style.marginBottom = "0"; dInp.title = "Delay/Wait ms"; dInp.value = String(s.delay_ms ?? 70);
+    dInp.addEventListener("change", () => { s.delay_ms = Math.max(10, Number(dInp.value) || 70); });
+    const up = document.createElement("button"); up.type = "button"; up.className = "small"; up.textContent = "↑";
+    up.disabled = idx === 0;
+    up.addEventListener("click", () => { [steps[idx - 1], steps[idx]] = [steps[idx], steps[idx - 1]]; renderMacroStepEditor(); });
+    const dn = document.createElement("button"); dn.type = "button"; dn.className = "small"; dn.textContent = "↓";
+    dn.disabled = idx === steps.length - 1;
+    dn.addEventListener("click", () => { [steps[idx + 1], steps[idx]] = [steps[idx], steps[idx + 1]]; renderMacroStepEditor(); });
+    const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
+    del.addEventListener("click", () => { steps.splice(idx, 1); renderTempoMacrosModal(); });
+    row.append(kSel, aSel, hInp, dInp, up, dn, del);
+    host.appendChild(row);
+  });
+}
+
+document.getElementById("btn-macro-step-add").addEventListener("click", () => {
+  const mname = ensureActiveMacroName();
+  if (!mname) { showToast("Enter a macro name first.", true); return; }
+  macrosDraft[mname].steps.push({ kind: "tap", action: "A", hold_ms: 50, delay_ms: 70 });
+  renderTempoMacrosModal();
+});
+document.getElementById("btn-macro-record").addEventListener("click", () => {
+  macroRecording = !macroRecording;
+  macroRecordLastMs = Date.now();
+  const btn = document.getElementById("btn-macro-record");
+  btn.classList.toggle("primary", macroRecording);
+  btn.textContent = macroRecording ? "■ Stop Recording" : "● Record Live";
+  if (macroRecording) ensureActiveMacroName();
+  renderMacroStepEditor();
+});
 
 document.getElementById("btn-tempo-macros").addEventListener("click", () => {
   closeToolsPopover();
@@ -5523,6 +5692,13 @@ function openTesterModal() {
 document.getElementById("btn-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-bar-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-tester-refresh-diag").addEventListener("click", refreshDiagnostics);
+document.getElementById("btn-tester-open-hud").addEventListener("click", () => {
+  window.open("/hud", "_blank");
+});
+document.getElementById("btn-open-hud").addEventListener("click", () => {
+  closeToolsPopover();
+  window.open("/hud", "_blank");
+});
 document.getElementById("tester-close").addEventListener("click", () => {
   document.getElementById("tester-dialog").close();
 });
@@ -5532,11 +5708,29 @@ document.getElementById("tester-close").addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 let activeSimExport = { target: "elite", filename: "VKB-FlightDeck.4.1.binds", content: "" };
 
+let discoveredExportDirs = {};
+
+async function refreshSimExportDirs() {
+  try {
+    const res = await fetch("/api/steam/discover");
+    if (res.ok) {
+      const d = await res.json();
+      discoveredExportDirs = d.export_dirs || {};
+      const destInp = document.getElementById("sim-export-dest");
+      if (destInp && !destInp.value.trim()) {
+        destInp.value = discoveredExportDirs[activeSimExport.target] || "";
+      }
+    }
+  } catch {}
+}
+
 async function loadSimExport(target) {
   activeSimExport.target = target;
   for (const [id, t] of [["btn-sim-exp-elite", "elite"], ["btn-sim-exp-sc", "starcitizen"], ["btn-sim-exp-dcs", "dcs"]]) {
     document.getElementById(id).classList.toggle("primary", t === target);
   }
+  const destInp = document.getElementById("sim-export-dest");
+  if (destInp) destInp.value = discoveredExportDirs[target] || "";
   const meta = document.getElementById("sim-export-meta");
   const prev = document.getElementById("sim-export-preview");
   meta.textContent = "Generating…";
@@ -5559,8 +5753,28 @@ async function loadSimExport(target) {
 function openSimExportModal() {
   closeToolsPopover();
   document.getElementById("sim-export-dialog").showModal();
+  refreshSimExportDirs();
   loadSimExport(activeSimExport.target || "elite");
 }
+
+document.getElementById("sim-export-save-direct").addEventListener("click", async () => {
+  const dest = document.getElementById("sim-export-dest").value.trim();
+  const st = document.getElementById("sim-export-save-status");
+  if (!dest) { st.textContent = "Enter a destination folder path first."; return; }
+  try {
+    const res = await fetch("/api/export/sim/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: activeSimExport.target, dest_dir: dest }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    st.textContent = `Saved ${d.path}${d.backup_path ? " (backup: " + d.backup_path + ")" : ""}`;
+    showToast(`Saved ${d.filename} to game folder!`);
+  } catch (e) {
+    st.textContent = "Save failed: " + e.message;
+  }
+});
 
 document.getElementById("btn-sim-export").addEventListener("click", openSimExportModal);
 document.getElementById("btn-sim-exp-elite").addEventListener("click", () => loadSimExport("elite"));
@@ -5820,6 +6034,107 @@ document.getElementById("btn-share-apply").addEventListener("click", async () =>
 });
 document.getElementById("share-code-close").addEventListener("click", () => {
   document.getElementById("share-code-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Reactive LED Palette Editor (Per-Profile, RAM-Only 0xA5 0x0A)
+// ---------------------------------------------------------------------------
+const DEFAULT_LED_PALETTE = {
+  paused: { label: "Paused", rgb: [7, 4, 0], mode: "fast_blink" },
+  shift: { label: "Shift Layer", rgb: [0, 7, 7], mode: "constant" },
+  afterburner: { label: "Afterburner Detent", rgb: [7, 0, 0], mode: "fast_blink" },
+  a1_mouse: { label: "A1 Mouse Mode", rgb: [7, 0, 7], mode: "constant" },
+  mode_dial_1: { label: "Mode Dial Pos 1", rgb: [0, 7, 0], mode: "constant" },
+  mode_dial_2: { label: "Mode Dial Pos 2", rgb: [0, 3, 7], mode: "constant" },
+  mode_dial_3: { label: "Mode Dial Pos 3", rgb: [7, 6, 0], mode: "constant" },
+  mode_dial_4: { label: "Mode Dial Pos 4", rgb: [5, 0, 7], mode: "constant" },
+  mode_dial_5: { label: "Mode Dial Pos 5", rgb: [7, 3, 0], mode: "constant" },
+  idle: { label: "Idle / Default", rgb: [0, 1, 4], mode: "constant" },
+};
+let ledPaletteDraft = {};
+
+function rgb3ToCss(rgb) {
+  const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
+  return `rgb(${c(rgb[0])}, ${c(rgb[1])}, ${c(rgb[2])})`;
+}
+
+function renderLedPaletteModal() {
+  const host = document.getElementById("led-palette-rows");
+  host.textContent = "";
+  for (const [key, def] of Object.entries(DEFAULT_LED_PALETTE)) {
+    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], mode: def.mode };
+    ledPaletteDraft[key] = { rgb: [...(cur.rgb || def.rgb)], mode: cur.mode || def.mode };
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:28px 150px 56px 56px 56px 128px auto;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);";
+    const sw = document.createElement("div");
+    sw.style.cssText = `width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb)};`;
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font-size:12px;font-weight:600;color:var(--text);";
+    lbl.textContent = def.label;
+    const chInputs = [0, 1, 2].map(ci => {
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.max = "7";
+      inp.className = "dlg-input"; inp.style.marginBottom = "0";
+      inp.title = ["Red (0-7)", "Green (0-7)", "Blue (0-7)"][ci];
+      inp.value = String(ledPaletteDraft[key].rgb[ci]);
+      inp.addEventListener("input", () => {
+        ledPaletteDraft[key].rgb[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
+        sw.style.background = rgb3ToCss(ledPaletteDraft[key].rgb);
+      });
+      return inp;
+    });
+    const mSel = document.createElement("select");
+    mSel.className = "dlg-select"; mSel.style.marginBottom = "0";
+    for (const mv of ["off", "constant", "slow_blink", "fast_blink", "ultra_fast"]) {
+      const o = document.createElement("option"); o.value = mv; o.textContent = mv;
+      mSel.appendChild(o);
+    }
+    mSel.value = ledPaletteDraft[key].mode;
+    mSel.addEventListener("change", () => { ledPaletteDraft[key].mode = mSel.value; });
+    const testBtn = document.createElement("button");
+    testBtn.type = "button"; testBtn.className = "small"; testBtn.textContent = "Test";
+    testBtn.addEventListener("click", async () => {
+      const st = document.getElementById("led-palette-preview-out");
+      const [r1, g1, b1] = ledPaletteDraft[key].rgb;
+      const ledId = Number((cfg.settings && cfg.settings.reactive_led_id) ?? 10);
+      try {
+        const res = await fetch("/api/hw/led/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ led_id: ledId, r1, g1, b1, led_mode: ledPaletteDraft[key].mode }),
+        });
+        const d = await res.json();
+        st.textContent = `[DRY RUN · ${def.label}] CRC=${d.crc_hex} | ${d.frame_hex}`;
+      } catch (e) {
+        st.textContent = "Preview failed: " + e.message;
+      }
+    });
+    row.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, testBtn);
+    host.appendChild(row);
+  }
+}
+
+function openLedPaletteModal() {
+  closeToolsPopover();
+  ledPaletteDraft = JSON.parse(JSON.stringify(cfg.reactive_led_palette || {}));
+  renderLedPaletteModal();
+  document.getElementById("led-palette-dialog").showModal();
+}
+
+document.getElementById("btn-menu-led-palette").addEventListener("click", openLedPaletteModal);
+document.getElementById("btn-led-palette").addEventListener("click", openLedPaletteModal);
+document.getElementById("led-palette-reset").addEventListener("click", () => {
+  ledPaletteDraft = {};
+  renderLedPaletteModal();
+});
+document.getElementById("led-palette-cancel").addEventListener("click", () => {
+  document.getElementById("led-palette-dialog").close();
+});
+document.getElementById("led-palette-save").addEventListener("click", () => {
+  cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
+  setDirty(true);
+  document.getElementById("led-palette-dialog").close();
+  showToast("Applied Reactive LED Palette — Save & Apply to activate.");
 });
 
 // ---------------------------------------------------------------------------
@@ -6280,6 +6595,19 @@ setInterval(async () => {
 
     if (data.ts && data.ts !== lastTs) {
       lastTs = data.ts;
+      if (macroRecording && document.getElementById("tempo-macros-dialog").open && data.device && data.button) {
+        const mname = ensureActiveMacroName();
+        if (mname) {
+          const nowMs = Date.now();
+          const gap = Math.max(40, Math.min(2000, nowMs - (macroRecordLastMs || nowMs)));
+          macroRecordLastMs = nowMs;
+          const mapped = (getBtnMap(data.device) || {})[String(data.button)] || `B${data.button}`;
+          if (mapped && !String(mapped).startsWith("MACRO:")) {
+            macrosDraft[mname].steps.push({ kind: "tap", action: mapped, hold_ms: 50, delay_ms: gap });
+            renderTempoMacrosModal();
+          }
+        }
+      }
       if (armedSlot && armedSlot.side === data.device) {
         if (!cfg.pdf_slots) cfg.pdf_slots = { stick: {}, throttle: {}, aux: {} };
     if (!cfg.pdf_slots.aux) cfg.pdf_slots.aux = {};
@@ -6340,6 +6668,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/hardware":
             hw_serve_ui_html(self)
+        elif path == "/hud":
+            hud_path = os.path.join(BIN_DIR, "port", "hud.html")
+            if os.path.isfile(hud_path):
+                self._file(hud_path, "text/html; charset=utf-8")
+            else:
+                self.send_error(404)
+        elif path == "/api/steam/discover":
+            self._json(200, discover_installed_sims())
         elif path in ("/icon.png", "/favicon.ico"):
             p = _resolve_icon_path("vkb-flightdeck.png")
             if p:
@@ -6531,6 +6867,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"config": decoded})
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/export/sim/save":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                res = save_sim_export_to_dir(
+                    load_config(),
+                    str(data.get("target") or "elite"),
+                    str(data.get("dest_dir") or ""),
+                )
+                self._json(200, res)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/quit":
             srv = self.server
             self._json(200, {"quitting": True})
@@ -6593,7 +6942,45 @@ def main(argv=None):
     ap.add_argument("--no-open", action="store_true", help="do not launch browser/app window")
     ap.add_argument("--hw-mode", choices=("mock", "hardware", "replay"), default="mock",
                     help="initial mode for the Hardware Bench tab (default mock)")
+    ap.add_argument("--smoke-ui", action="store_true",
+                    help="run headless HTTP smoke test against an ephemeral mock server and exit")
     args = ap.parse_args(argv)
+
+    if args.smoke_ui:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            hw_st = HwWebState(
+                HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+            op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                for route, needle in (
+                    ("/", b"VKB FlightDeck"),
+                    ("/hud", b"Telemetry HUD"),
+                    ("/hardware", b"led-preview-btn"),
+                    ("/api/meta", APP_VERSION.encode("utf-8")),
+                    ("/api/diagnostics", b"checks"),
+                    ("/api/setup/status", b"udev_command"),
+                    ("/api/kneeboard.svg", b"<svg"),
+                    ("/api/steam/discover", b"installed_sims"),
+                ):
+                    with op.open(base + route, timeout=5) as resp:
+                        body = resp.read()
+                        assert resp.status == 200, f"{route} returned {resp.status}"
+                        assert needle in body, f"{route} missing {needle!r}"
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+        print("SMOKE_UI_OK")
+        return 0
 
     if args.port != 0:
         existing = _running_instance_meta(args.host, args.port)

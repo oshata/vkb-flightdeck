@@ -39,6 +39,7 @@ chmod +x "$SHARE/vkb-ac8-configurator.py" "$SHARE/vkb-ac8-hotas.py" "$SHARE/vkb-
 mkdir -p "$SHARE/port" "$SHARE/tools"
 cp "$ROOT/port/"*.py "$SHARE/port/"
 cp "$ROOT/port/web_ui.html" "$SHARE/port/"
+cp "$ROOT/port/hud.html" "$SHARE/port/"
 cp "$ROOT/tools/crc16.py" "$SHARE/tools/"
 
 cp "$ROOT/assets/vkb-flightdeck.png" "$APPDIR/vkb-flightdeck.png"
