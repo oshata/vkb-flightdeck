@@ -34,7 +34,9 @@ from .block_io import (MASK_BITS_CLASSIC, MASK_BITS_NG, PARTIAL_SECTIONS_GLOBAL,
                        partial_sections, partial_write_report,
                        send_partial_mask)
 from .capture import (CaptureError, CaptureWriter, TappingLink, analyse_capture,
-                      classify, load_capture, summarise, transactions)
+                      classify, load_capture, summarise,
+                      summarise_write_findings, transactions,
+                      write_usbpcap_to_jsonl)
 from .cli import (CALIBRATION_LABELS, _describe_outcome, _digests, _fmt_mask,
                   _hexdump, _ini_lines, _manifest_for, _offsets)
 from .config import Config, parse_block_mask
@@ -1048,6 +1050,37 @@ class WebState:
 
         return self._analyse_loaded(cap)
 
+    def import_pcap(self, body: dict) -> dict:
+        raw_name = body.get("name") or f"usbpcap_{int(time.time())}.jsonl"
+        if not isinstance(raw_name, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_name",
+                           "capture name must be a string")
+        stem = pathlib.Path(raw_name.strip()).stem or f"usbpcap_{int(time.time())}"
+        out_name = f"{stem}.jsonl"
+        b64 = body.get("data_b64")
+        if not isinstance(b64, str) or not b64.strip():
+            raise ApiError(HTTPStatus.BAD_REQUEST, "missing_pcap_data",
+                           "provide base64-encoded .pcap / .pcapng data in 'data_b64'")
+        try:
+            raw = base64.b64decode(b64.strip())
+        except Exception as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_base64",
+                           f"bad base64 payload: {exc}") from exc
+        if len(raw) > 20 * 1024 * 1024:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "pcap_too_large",
+                           "pcap file exceeds 20 MiB limit")
+        self.captures_dir.mkdir(parents=True, exist_ok=True)
+        dest = _safe_child(self.captures_dir, out_name)
+        try:
+            extracted_count, cap = write_usbpcap_to_jsonl(raw, dest, source_name=raw_name.strip())
+        except (CaptureError, ValueError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_pcap", str(exc)) from exc
+        res = self._analyse_loaded(cap)
+        findings = analyse_capture(cap)
+        res["extracted_count"] = extracted_count
+        res["write_assessment"] = summarise_write_findings(findings)
+        return res
+
     def analyse_capture_req(self, body: dict) -> dict:
         if body.get("name"):
             path = _safe_child(self.captures_dir, body["name"])
@@ -1060,6 +1093,37 @@ class WebState:
                 raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_capture",
                                str(exc)) from exc
             return self._analyse_loaded(cap)
+
+    def import_pcap(self, body: dict) -> dict:
+        raw_name = body.get("name") or f"usbpcap_{int(time.time())}.jsonl"
+        if not isinstance(raw_name, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_name",
+                           "capture name must be a string")
+        stem = pathlib.Path(raw_name.strip()).stem or f"usbpcap_{int(time.time())}"
+        out_name = f"{stem}.jsonl"
+        b64 = body.get("data_b64")
+        if not isinstance(b64, str) or not b64.strip():
+            raise ApiError(HTTPStatus.BAD_REQUEST, "missing_pcap_data",
+                           "provide base64-encoded .pcap / .pcapng data in 'data_b64'")
+        try:
+            raw = base64.b64decode(b64.strip())
+        except Exception as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_base64",
+                           f"bad base64 payload: {exc}") from exc
+        if len(raw) > 20 * 1024 * 1024:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "pcap_too_large",
+                           "pcap file exceeds 20 MiB limit")
+        self.captures_dir.mkdir(parents=True, exist_ok=True)
+        dest = _safe_child(self.captures_dir, out_name)
+        try:
+            extracted_count, cap = write_usbpcap_to_jsonl(raw, dest, source_name=raw_name.strip())
+        except (CaptureError, ValueError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_pcap", str(exc)) from exc
+        res = self._analyse_loaded(cap)
+        findings = analyse_capture(cap)
+        res["extracted_count"] = extracted_count
+        res["write_assessment"] = summarise_write_findings(findings)
+        return res
         raise ApiError(HTTPStatus.BAD_REQUEST, "missing_name",
                        "provide capture 'name'")
 
@@ -1539,6 +1603,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/mask/preview": state.mask_preview,
         "/partial/send": state.partial_send,
         "/captures/import": state.import_capture,
+        "/captures/import-pcap": state.import_pcap,
         "/captures/analyse": state.analyse_capture_req,
         "/monitor": state.monitor,
         "/zconfig/parse": state.parse_zconfig,

@@ -975,6 +975,15 @@
             <div class="btn-row" style="margin-top:8px">
               <button type="button" class="btn primary small" id="imp-frames-btn">Import Hex Lines &amp; Analyse</button>
             </div>
+            <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+              <div class="form-grid" style="grid-template-columns:1fr auto;align-items:end;">
+                <label class="field">Import USBPcap / usbmon (<code>.pcap</code> / <code>.pcapng</code>)
+                  <input type="file" id="imp-pcap-file" accept=".pcap,.pcapng">
+                </label>
+                <button type="button" class="btn primary small" id="imp-pcap-btn">Import .pcap &amp; Analyse</button>
+              </div>
+              <div id="imp-pcap-status" class="hint" style="margin-top:6px;">Extracts HID Feature SET_REPORT/GET_REPORT frames and checks Phase 2 write readiness.</div>
+            </div>
           </div>
         </div>
 
@@ -2443,6 +2452,39 @@
           $("cap-select").value = res.name;
           renderAnalysis(res);
           setStatus(`Imported ${res.name} and ran §6 analysis.`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      $("imp-pcap-btn").addEventListener("click", async () => {
+        const f = $("imp-pcap-file").files && $("imp-pcap-file").files[0];
+        if (!f) {
+          setStatus("Choose a .pcap or .pcapng file first.", "err");
+          return;
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result || ""));
+            r.onerror = () => reject(r.error || new Error("Failed to read file"));
+            r.readAsDataURL(f);
+          });
+          const comma = dataUrl.indexOf(",");
+          const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+          const res = await api("/api/captures/import-pcap", {
+            method: "POST",
+            body: JSON.stringify({ name: f.name, data_b64: b64 }),
+          });
+          await refreshCaptures();
+          $("cap-select").value = res.name;
+          renderAnalysis(res);
+          const wa = res.write_assessment || {};
+          $("imp-pcap-status").textContent = wa.summary || `Extracted ${res.extracted_count || 0} frame(s).`;
+          if (wa.summary) {
+            $("cap-summary").textContent = `[PHASE 2 WRITE CHECK: ${wa.phase2_ready ? "READY" : "INCOMPLETE"}] ${wa.summary}\n\n` + $("cap-summary").textContent;
+          }
+          setStatus(`Imported ${res.extracted_count || 0} HID frame(s) from ${f.name}.`, "ok");
         } catch (err) {
           setStatus(err.message, "err");
         }

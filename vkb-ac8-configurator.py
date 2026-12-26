@@ -50,6 +50,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
+APP_VERSION = "0.3.2"
 
 
 def _resolve_icon_path(filename):
@@ -68,6 +69,7 @@ def _data_dir():
     return BIN_DIR
 
 from port.config import Config as HwConfig
+from port.share import decode_share_code, encode_share_code, render_kneeboard_svg
 from port.sim_export import export_sim_profile
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
                       handle_api_post as hw_handle_post,
@@ -143,6 +145,14 @@ DEFAULT_SETTINGS = {
     "a1_ministick_mode": "analog",
     "a1_cycle_mouse": True,
     "mouse_speed": 14,
+    "reactive_leds": False,
+    "reactive_led_id": 10,
+    "trim_step": 0.025,
+    "opentrack_enabled": False,
+    "opentrack_port": 4242,
+    "opentrack_yaw_scale": 45.0,
+    "opentrack_pitch_scale": 35.0,
+    "opentrack_target": "camera",
 }
 
 DEFAULT_SLOTS = {
@@ -358,6 +368,7 @@ last_input = {
     "a1_hat_mode": False,
     "a1_mode": "analog",
     "throttle_norm": 0.0,
+    "trim": {"pitch": 0.0, "roll": 0.0, "yaw": 0.0},
     "device": None,
     "button": None,
     "ts": 0,
@@ -605,6 +616,163 @@ def run_system_diagnostics(cfg):
     }
 
 
+def _parse_semver(tag: str):
+    cleaned = str(tag or "").strip().lstrip("vV")
+    nums = []
+    for part in cleaned.split("."):
+        digits = ""
+        for ch in part:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        if not digits:
+            break
+        nums.append(int(digits))
+    return tuple(nums) if nums else (0,)
+
+
+def check_github_update(current_version=APP_VERSION, opener=None):
+    url = "https://api.github.com/repos/oshata/vkb-flightdeck/releases/latest"
+    req = urllib.request.Request(
+        url,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": f"VKB-FlightDeck/{current_version}"},
+    )
+    try:
+        op = opener or urllib.request.build_opener()
+        with op.open(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        latest_tag = str(data.get("tag_name") or "").strip()
+        latest_ver = latest_tag.lstrip("vV") or current_version
+        update_avail = _parse_semver(latest_ver) > _parse_semver(current_version)
+        return {
+            "ok": True,
+            "current_version": current_version,
+            "latest_tag": latest_tag or f"v{current_version}",
+            "latest_version": latest_ver,
+            "update_available": update_avail,
+            "release_url": str(data.get("html_url") or "https://github.com/oshata/vkb-flightdeck/releases/latest"),
+            "published_at": str(data.get("published_at") or ""),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "current_version": current_version,
+            "update_available": False,
+            "error": str(exc),
+            "release_url": "https://github.com/oshata/vkb-flightdeck/releases/latest",
+        }
+
+
+def _udev_cmd_string():
+    script = os.path.join(BIN_DIR, "scripts", "install-udev-rules.sh")
+    if os.path.isfile(script):
+        return f'sudo bash "{script}"'
+    return (
+        'printf \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="231d", MODE="0660", TAG+="uaccess"\\n\' '
+        '| sudo tee /etc/udev/rules.d/70-vkb-flightdeck.rules && sudo udevadm control --reload-rules '
+        '&& sudo udevadm trigger --subsystem-match=hidraw --action=change'
+    )
+
+
+def get_setup_status():
+    xdg_data = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+    desktop_path = os.path.join(xdg_data, "applications", "vkb-flightdeck.desktop")
+    autostart_path = os.path.join(xdg_cfg, "autostart", "vkb-flightdeck-tray.desktop")
+    icon_path = os.path.join(xdg_data, "icons", "hicolor", "256x256", "apps", "vkb-flightdeck.png")
+    udev_installed = any(
+        os.path.exists(p)
+        for p in (
+            "/etc/udev/rules.d/70-vkb-flightdeck.rules",
+            "/usr/lib/udev/rules.d/70-vkb-flightdeck.rules",
+        )
+    )
+    appimage_path = os.environ.get("APPIMAGE") or ""
+    if not appimage_path:
+        cand = os.path.join(BIN_DIR, "dist", "VKB-FlightDeck-x86_64.AppImage")
+        if os.path.isfile(cand):
+            appimage_path = cand
+    return {
+        "version": APP_VERSION,
+        "build_id": APP_BUILD_ID,
+        "appimage": appimage_path,
+        "desktop_installed": os.path.isfile(desktop_path),
+        "desktop_path": desktop_path,
+        "tray_autostart_installed": os.path.isfile(autostart_path),
+        "autostart_path": autostart_path,
+        "icon_installed": os.path.isfile(icon_path),
+        "udev_installed": udev_installed,
+        "udev_command": _udev_cmd_string(),
+        "uinput_ok": os.access("/dev/uinput", os.R_OK | os.W_OK) if os.path.exists("/dev/uinput") else False,
+        "uhid_ok": os.access("/dev/uhid", os.R_OK | os.W_OK) if os.path.exists("/dev/uhid") else False,
+    }
+
+
+def install_user_desktop_setup(tray_autostart=True):
+    xdg_data = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+    app_dir = os.path.join(xdg_data, "applications")
+    icon_dir = os.path.join(xdg_data, "icons", "hicolor", "256x256", "apps")
+    auto_dir = os.path.join(xdg_cfg, "autostart")
+    os.makedirs(app_dir, exist_ok=True)
+    os.makedirs(icon_dir, exist_ok=True)
+    if tray_autostart:
+        os.makedirs(auto_dir, exist_ok=True)
+
+    icon_src = _resolve_icon_path("vkb-flightdeck.png")
+    icon_dst = os.path.join(icon_dir, "vkb-flightdeck.png")
+    if icon_src:
+        shutil.copy2(icon_src, icon_dst)
+
+    appimage = os.environ.get("APPIMAGE") or ""
+    if not appimage:
+        cand = os.path.join(BIN_DIR, "dist", "VKB-FlightDeck-x86_64.AppImage")
+        if os.path.isfile(cand):
+            appimage = cand
+    if appimage:
+        exec_ui = f'"{appimage}"'
+        exec_tray = f'"{appimage}" --tray'
+    else:
+        exec_ui = f'python3 "{os.path.join(BIN_DIR, "vkb-ac8-configurator.py")}"'
+        exec_tray = f'python3 "{os.path.join(BIN_DIR, "vkb-tray.py")}"'
+
+    desktop_path = os.path.join(app_dir, "vkb-flightdeck.desktop")
+    with open(desktop_path, "w", encoding="utf-8") as fh:
+        fh.write(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=VKB FlightDeck\n"
+            "Comment=VKB-Sim HOTAS Bridge, Configurator & Hardware Bench\n"
+            f"Exec={exec_ui}\n"
+            "Icon=vkb-flightdeck\n"
+            "StartupWMClass=vkb-flightdeck\n"
+            "Terminal=false\n"
+            "Categories=Game;Utility;\n"
+            "Keywords=VKB;HOTAS;Joystick;Throttle;Flight;\n"
+        )
+    autostart_path = os.path.join(auto_dir, "vkb-flightdeck-tray.desktop")
+    if tray_autostart:
+        with open(autostart_path, "w", encoding="utf-8") as fh:
+            fh.write(
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=VKB FlightDeck Tray\n"
+                "Comment=KDE Plasma / AppIndicator Tray for VKB FlightDeck\n"
+                f"Exec={exec_tray}\n"
+                "Icon=vkb-flightdeck\n"
+                "Terminal=false\n"
+                "X-KDE-autostart-after=panel\n"
+            )
+    return {
+        "ok": True,
+        "desktop_path": desktop_path,
+        "autostart_path": autostart_path if tray_autostart else "",
+        "icon_path": icon_dst if icon_src else "",
+        "status": get_setup_status(),
+    }
+
+
 def export_bundle():
     profiles = {}
     for name in list_profiles():
@@ -714,7 +882,7 @@ def telemetry_listener():
                     last_input["detected_models"] = pkt["detected_models"]
                 if "active_auto_profile" in pkt:
                     last_input["active_auto_profile"] = pkt.get("active_auto_profile")
-                for fld in ("active_mode_dial", "active_detents", "a1_hat_mode", "a1_mode", "throttle_norm"):
+                for fld in ("active_mode_dial", "active_detents", "a1_hat_mode", "a1_mode", "throttle_norm", "trim"):
                     if fld in pkt:
                         last_input[fld] = pkt[fld]
                 held_pkt = pkt.get("held", {})
@@ -1480,7 +1648,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
         <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
         <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
+        <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
+        <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
         <div class="menu-heading">Reset &amp; App</div>
@@ -1647,6 +1817,29 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </select>
         </label>
       </div>
+      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:12px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="RAM-only live LED updates via ProfileIDChange (0xA5 0x0A). Zero flash writes.">
+          <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs <span style="font:700 10px var(--mono);color:#e3b341;">[Exp]</span>
+        </label>
+        <label style="font-size:12px;color:var(--muted);">LED ID
+          <input id="opt-reactive-led-id" type="number" min="0" max="127" value="10" style="width:58px;margin-left:4px;" />
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
+          <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
+        </label>
+        <label style="font-size:12px;color:var(--muted);">Port
+          <input id="opt-opentrack-port" type="number" min="1024" max="65535" value="4242" style="width:68px;margin-left:4px;" />
+        </label>
+        <label style="font-size:12px;color:var(--muted);">Target
+          <select id="opt-opentrack-target" class="bar-sel" style="margin-left:4px;">
+            <option value="camera">Camera (RX/RY)</option>
+            <option value="mouse">Mouse Cursor</option>
+          </select>
+        </label>
+        <label style="font-size:12px;color:var(--muted);" title="Normalized step size per TRIM_* button press">Trim Step
+          <input id="opt-trim-step" type="number" min="0.005" max="0.15" step="0.005" value="0.025" style="width:68px;margin-left:4px;" />
+        </label>
+      </div>
       <div id="mode-hint" class="mode-hint"></div>
     </div>
 
@@ -1679,6 +1872,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <line x1="70" y1="0" x2="70" y2="84" stroke="#2a303c" stroke-width="1"/>
           <line x1="0" y1="84" x2="140" y2="0" stroke="#394152" stroke-width="1" stroke-dasharray="3 3"/>
           <path id="curve-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.25" stroke-linecap="round"/>
+          <circle id="curve-live-dot" cx="0" cy="84" r="4" fill="#3fb97a" stroke="#0d1117" stroke-width="1.5" style="display:none;"/>
         </svg>
         <div class="sliders-grid">
           <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.20" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
@@ -1783,6 +1977,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <h1 id="kneeboard-title">Printable Kneeboard Reference Sheet</h1>
   <div id="kneeboard-body" class="kb-sheet"></div>
   <div class="dlg-actions">
+    <button id="btn-kneeboard-svg" type="button">Download SVG</button>
+    <button id="btn-kneeboard-png" type="button">Download PNG</button>
     <button id="btn-kneeboard-download" type="button">Download HTML</button>
     <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
     <button id="kneeboard-close" type="button">Close</button>
@@ -2037,6 +2233,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">A1 Ministick Mode</div>
         <div id="tester-a1-mode" style="font:600 12px/1.3 var(--mono);color:var(--text);">analog</div>
       </div>
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Software Trim</div>
+        <div id="tester-trim-readout" style="font:600 11.5px/1.3 var(--mono);color:var(--text);">P:0% R:0% Y:0%</div>
+      </div>
     </div>
   </div>
   <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
@@ -2069,6 +2269,67 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button id="sim-export-copy" type="button">Copy</button>
     <button id="sim-export-download" type="button" class="primary">Download File</button>
     <button id="sim-export-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="share-code-dialog" closedby="any" aria-labelledby="share-code-title" style="--dlg-w: 620px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="share-code-title">Community Profile Share Code</h1>
+  <p>Generate a compact <code>VKB1:…</code> code to share your active profile in one paste, or import someone else's code below.</p>
+  <div style="display:grid;gap:12px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Export Active Profile</span>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-share-gen" type="button" class="small">Regenerate</button>
+          <button id="btn-share-copy" type="button" class="small primary">Copy Code</button>
+        </div>
+      </div>
+      <textarea id="share-code-out" readonly spellcheck="false" style="width:100%;height:96px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+      <div id="share-code-meta" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Ready.</div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Import Share Code</div>
+      <textarea id="share-code-in" placeholder="Paste VKB1:... code here" spellcheck="false" style="width:100%;height:84px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+        <span id="share-import-status" style="font-size:11.5px;color:var(--muted);">Replaces current unsaved config (click Save &amp; Apply afterward).</span>
+        <button id="btn-share-apply" type="button" class="small primary">Decode &amp; Load</button>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="share-code-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<dialog id="setup-dialog" closedby="any" aria-labelledby="setup-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="setup-title">Bazzite / SteamOS Setup &amp; Updates</h1>
+  <p>Check for new GitHub Releases, install the desktop launcher + KDE tray autostart without <code>sudo</code>, and copy the optional <code>udev</code> rule command for non-root <code>hidraw</code> access.</p>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Installed Version</div>
+        <div id="setup-version-badge" style="font:700 13px/1.3 var(--mono);color:var(--text);">v0.3.2</div>
+        <div id="update-status-out" style="font-size:11.5px;color:var(--muted);margin-top:3px;">Click Check for Updates to query GitHub Releases.</div>
+      </div>
+      <button id="btn-check-updates" type="button" class="small primary">Check for Updates</button>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Desktop &amp; Permissions Status</div>
+        <button id="btn-install-desktop" type="button" class="small primary">Install Launcher &amp; Tray Autostart</button>
+      </div>
+      <div id="setup-status-list" style="display:grid;gap:5px;font-size:12px;"></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Optional Non-Root HID Access (udev)</div>
+        <button id="btn-copy-udev-cmd" type="button" class="small">Copy Command</button>
+      </div>
+      <input id="setup-udev-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11.5px;" />
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="setup-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
 
@@ -2143,6 +2404,13 @@ const KB_ACTIONS = [
   ["KB_2", "Key: 2"],
   ["KB_3", "Key: 3"],
   ["KB_4", "Key: 4"],
+  ["TRIM_PITCH_UP", "Software Trim: Pitch Up"],
+  ["TRIM_PITCH_DOWN", "Software Trim: Pitch Down"],
+  ["TRIM_ROLL_LEFT", "Software Trim: Roll Left"],
+  ["TRIM_ROLL_RIGHT", "Software Trim: Roll Right"],
+  ["TRIM_YAW_LEFT", "Software Trim: Yaw Left"],
+  ["TRIM_YAW_RIGHT", "Software Trim: Yaw Right"],
+  ["TRIM_RESET", "Software Trim: Reset All"],
 ];
 
 const GAMES = {
@@ -3444,6 +3712,12 @@ function renderSettings() {
   document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
   document.getElementById("opt-osd").checked = s.osd_notifications !== false;
   document.getElementById("opt-audio-cues").checked = !!s.audio_cues;
+  document.getElementById("opt-reactive-leds").checked = !!s.reactive_leds;
+  document.getElementById("opt-reactive-led-id").value = String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : 10);
+  document.getElementById("opt-opentrack").checked = !!s.opentrack_enabled;
+  document.getElementById("opt-opentrack-port").value = String(Number(s.opentrack_port) || 4242);
+  document.getElementById("opt-opentrack-target").value = s.opentrack_target || "camera";
+  document.getElementById("opt-trim-step").value = String(Number(s.trim_step) || 0.025);
   const sm = s.throttle_split_mode || "combined";
   document.getElementById("opt-split-mode").value = sm;
   document.getElementById("opt-split-right-role").value = s.split_right_role || "AUX_SLIDER";
@@ -3733,6 +4007,15 @@ async function load() {
   updateArmBanner();
   renderAll();
   refreshProfiles();
+  const modalParam = new URLSearchParams(window.location.search).get("modal");
+  if (modalParam === "tester") openTesterModal();
+  else if (modalParam === "sim-export") openSimExportModal();
+  else if (modalParam === "setup") openSetupModal();
+  else if (modalParam === "share") openShareCodeModal();
+  else if (modalParam === "kneeboard") {
+    buildKneeboardDOM(document.getElementById("kneeboard-body"));
+    document.getElementById("kneeboard-dialog").showModal();
+  }
 }
 
 document.getElementById("opt-game").addEventListener("change", e => {
@@ -3788,6 +4071,12 @@ document.getElementById("opt-invrud").addEventListener("change", e => { cfg.sett
 document.getElementById("opt-autoswitch").addEventListener("change", e => { cfg.settings.auto_switch = e.target.checked; setDirty(true); });
 document.getElementById("opt-osd").addEventListener("change", e => { cfg.settings.osd_notifications = e.target.checked; setDirty(true); });
 document.getElementById("opt-audio-cues").addEventListener("change", e => { cfg.settings.audio_cues = e.target.checked; setDirty(true); });
+document.getElementById("opt-reactive-leds").addEventListener("change", e => { cfg.settings.reactive_leds = e.target.checked; setDirty(true); });
+document.getElementById("opt-reactive-led-id").addEventListener("change", e => { cfg.settings.reactive_led_id = Math.max(0, Math.min(127, Number(e.target.value) || 0)); setDirty(true); });
+document.getElementById("opt-opentrack").addEventListener("change", e => { cfg.settings.opentrack_enabled = e.target.checked; setDirty(true); });
+document.getElementById("opt-opentrack-port").addEventListener("change", e => { cfg.settings.opentrack_port = Math.max(1024, Math.min(65535, Number(e.target.value) || 4242)); setDirty(true); });
+document.getElementById("opt-opentrack-target").addEventListener("change", e => { cfg.settings.opentrack_target = e.target.value; setDirty(true); });
+document.getElementById("opt-trim-step").addEventListener("change", e => { cfg.settings.trim_step = Math.max(0.005, Math.min(0.15, Number(e.target.value) || 0.025)); setDirty(true); });
 document.getElementById("opt-split-mode").addEventListener("change", e => {
   cfg.settings.throttle_split_mode = e.target.value;
   document.getElementById("split-right-role-wrap").style.display = (e.target.value === "right_aux") ? "inline-flex" : "none";
@@ -5133,6 +5422,9 @@ function updateTesterUI(data) {
     `Output mode: ${mode.toUpperCase()} | Bridge: ${data.bridge_running ? "Running" : "Stopped"}${data.paused ? " (PAUSED)" : ""}${data.grabbed ? " | Grab ON" : ""}`;
   document.getElementById("tester-a1-mode").textContent =
     data.a1_mode || (data.a1_hat_mode ? "hat" : "analog");
+  const tr = data.trim || {};
+  const tfmt = v => `${Math.round(Number(v || 0) * 100) >= 0 ? "+" : ""}${Math.round(Number(v || 0) * 100)}%`;
+  document.getElementById("tester-trim-readout").textContent = `P:${tfmt(tr.pitch)} R:${tfmt(tr.roll)} Y:${tfmt(tr.yaw)}`;
 
   const axesHost = document.getElementById("tester-axes");
   axesHost.textContent = "";
@@ -5392,6 +5684,237 @@ document.getElementById("btn-kneeboard-download").addEventListener("click", () =
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.html`; a.click();
   URL.revokeObjectURL(a.href);
+});
+document.getElementById("btn-kneeboard-svg").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/kneeboard.svg");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const svg = await res.text();
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.svg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  } catch (e) {
+    showToast("SVG export failed: " + e.message, true);
+  }
+});
+document.getElementById("btn-kneeboard-png").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/kneeboard.svg");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const svgText = await res.text();
+    const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("Could not rasterize SVG"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = (img.naturalWidth || 1200) * 2;
+    canvas.height = (img.naturalHeight || 800) * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.png`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }, "image/png");
+  } catch (e) {
+    showToast("PNG export failed: " + e.message, true);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Live Curve Dot Preview
+// ---------------------------------------------------------------------------
+function updateCurveLiveDot(data) {
+  const dot = document.getElementById("curve-live-dot");
+  if (!dot) return;
+  const { role, dz, expo, sat, points } = activeCurveParams();
+  const xOut = data.xbox || {};
+  let mag = 0;
+  if (role === "LY") mag = Math.abs(Number(xOut.ly || 0)) / 32767;
+  else if (role === "LX" || role === "global") mag = Math.max(Math.abs(Number(xOut.lx || 0)), Math.abs(Number(xOut.ly || 0))) / 32767;
+  else if (role === "RX") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
+  else if (role === "RY") mag = Math.abs(Number(xOut.ry || 0)) / 32767;
+  else if (role === "THROTTLE") mag = Number(data.throttle_norm || 0);
+  else if (role === "TWIST_YAW" || role === "RUDDER_YAW") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
+  mag = Math.max(0, Math.min(1, mag));
+  if (mag < 0.005) {
+    dot.style.display = "none";
+    return;
+  }
+  let y = 0;
+  if (mag >= dz) {
+    const m = Math.min(1, (mag - dz) / Math.max(1e-6, 1 - dz));
+    y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
+  }
+  dot.setAttribute("cx", (mag * 140).toFixed(1));
+  dot.setAttribute("cy", (84 - y * 84).toFixed(1));
+  dot.style.display = "";
+}
+
+// ---------------------------------------------------------------------------
+// Community Profile Share Codes (VKB1:...)
+// ---------------------------------------------------------------------------
+async function generateShareCode() {
+  const out = document.getElementById("share-code-out");
+  const meta = document.getElementById("share-code-meta");
+  meta.textContent = "Encoding…";
+  try {
+    const res = await fetch("/api/share/encode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: cfg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    out.value = d.code || "";
+    meta.textContent = `${(d.code || "").length} chars — ready to paste into Discord, Reddit, or GitHub.`;
+  } catch (e) {
+    meta.textContent = "Encode failed: " + e.message;
+  }
+}
+
+function openShareCodeModal() {
+  closeToolsPopover();
+  document.getElementById("share-code-dialog").showModal();
+  generateShareCode();
+}
+
+document.getElementById("btn-share-code").addEventListener("click", openShareCodeModal);
+document.getElementById("btn-share-gen").addEventListener("click", generateShareCode);
+document.getElementById("btn-share-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("share-code-out").value || "");
+    showToast("Copied VKB1 share code!");
+  } catch {
+    showToast("Copy failed — select code manually.", true);
+  }
+});
+document.getElementById("btn-share-apply").addEventListener("click", async () => {
+  const code = document.getElementById("share-code-in").value.trim();
+  const st = document.getElementById("share-import-status");
+  if (!code) { st.textContent = "Paste a VKB1:... code first."; return; }
+  try {
+    const res = await fetch("/api/share/decode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    cfg = d.config;
+    setDirty(true);
+    renderAll();
+    st.textContent = "Decoded! Click Save & Apply to activate.";
+    showToast("Loaded shared profile — Save & Apply to activate.");
+  } catch (e) {
+    st.textContent = "Decode error: " + e.message;
+  }
+});
+document.getElementById("share-code-close").addEventListener("click", () => {
+  document.getElementById("share-code-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// 1-Click Bazzite / SteamOS Setup & Self-Updater
+// ---------------------------------------------------------------------------
+async function refreshSetupStatus() {
+  const list = document.getElementById("setup-status-list");
+  list.textContent = "Checking local setup…";
+  try {
+    const res = await fetch("/api/setup/status");
+    const d = await res.json();
+    document.getElementById("setup-version-badge").textContent = `v${d.version} (build ${d.build_id})`;
+    document.getElementById("setup-udev-cmd").value = d.udev_command || "";
+    const rows = [
+      ["Desktop Launcher", d.desktop_installed, d.desktop_path],
+      ["KDE Tray Autostart", d.tray_autostart_installed, d.autostart_path],
+      ["App Icon (256×256)", d.icon_installed, "hicolor/256x256/apps"],
+      ["/dev/uinput Writable", d.uinput_ok, "Xbox / Keyboard / Mouse"],
+      ["/dev/uhid Writable", d.uhid_ok, "T.Flight Hotas 4"],
+      ["udev Rule (70-vkb-flightdeck.rules)", d.udev_installed, "Non-root hidraw access"],
+    ];
+    list.textContent = "";
+    for (const [label, ok, detail] of rows) {
+      const r = document.createElement("div");
+      r.style.cssText = "display:grid;grid-template-columns:46px 1fr;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const b = document.createElement("span");
+      b.textContent = ok ? "OK" : "TODO";
+      b.style.cssText = `font:700 10.5px var(--mono);color:${ok ? "#3fb97a" : "#e3b341"};`;
+      const txt = document.createElement("div");
+      txt.innerHTML = "";
+      const s = document.createElement("strong");
+      s.textContent = label + " ";
+      const m = document.createElement("span");
+      m.style.cssText = "color:var(--muted);font-size:11px;";
+      m.textContent = detail || "";
+      txt.append(s, m);
+      r.append(b, txt);
+      list.appendChild(r);
+    }
+  } catch (e) {
+    list.textContent = "Failed to load setup status: " + e.message;
+  }
+}
+
+function openSetupModal() {
+  closeToolsPopover();
+  document.getElementById("setup-dialog").showModal();
+  refreshSetupStatus();
+}
+
+document.getElementById("btn-setup-updates").addEventListener("click", openSetupModal);
+document.getElementById("btn-check-updates").addEventListener("click", async () => {
+  const out = document.getElementById("update-status-out");
+  out.textContent = "Checking GitHub Releases…";
+  try {
+    const res = await fetch("/api/update-check");
+    const d = await res.json();
+    if (!d.ok) {
+      out.textContent = `Could not reach GitHub Releases: ${d.error}`;
+      return;
+    }
+    if (d.update_available) {
+      out.textContent = `Update available: ${d.latest_tag} (you have v${d.current_version}). Visit ${d.release_url}`;
+    } else {
+      out.textContent = `Up to date — running v${d.current_version} (latest: ${d.latest_tag}).`;
+    }
+  } catch (e) {
+    out.textContent = "Update check failed: " + e.message;
+  }
+});
+document.getElementById("btn-install-desktop").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/setup/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tray_autostart: true }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    showToast("Installed desktop launcher & KDE tray autostart!");
+    refreshSetupStatus();
+  } catch (e) {
+    showToast("Install failed: " + e.message, true);
+  }
+});
+document.getElementById("btn-copy-udev-cmd").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("setup-udev-cmd").value || "");
+    showToast("Copied sudo udev rules command!");
+  } catch {
+    showToast("Copy failed — select command manually.", true);
+  }
+});
+document.getElementById("setup-close").addEventListener("click", () => {
+  document.getElementById("setup-dialog").close();
 });
 
 document.getElementById("btn-pause").addEventListener("click", async () => {
@@ -5685,6 +6208,7 @@ setInterval(async () => {
       if (document.getElementById("mode-dial-dialog").open) updateModeDialLiveHighlight();
     }
     if (document.getElementById("tester-dialog").open) updateTesterUI(data);
+    updateCurveLiveDot(data);
     if (Object.prototype.hasOwnProperty.call(data, "active_mode_dial")) {
       const mdNext = data.active_mode_dial || "";
       if (mdNext && mdNext !== lastModeDialStatus) {
@@ -5854,9 +6378,23 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/meta":
             appimage = os.environ.get("APPIMAGE")
             if appimage:
-                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True, "build_id": APP_BUILD_ID})
+                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True, "build_id": APP_BUILD_ID, "version": APP_VERSION})
             else:
-                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False, "build_id": APP_BUILD_ID})
+                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False, "build_id": APP_BUILD_ID, "version": APP_VERSION})
+        elif path == "/api/update-check":
+            self._json(200, check_github_update())
+        elif path == "/api/setup/status":
+            self._json(200, get_setup_status())
+        elif path == "/api/kneeboard.svg":
+            cfg_now = load_config()
+            svg = render_kneeboard_svg(cfg_now, str((cfg_now.get("settings") or {}).get("game", "")).upper())
+            body = svg.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="vkb-flightdeck-kneeboard.svg"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/config":
             self._json(200, load_config())
         elif path == "/api/profiles":
@@ -5967,6 +6505,32 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             save_config(DEFAULT_CONFIG)
             self._json(200, DEFAULT_CONFIG)
+        elif path == "/api/setup/install":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                self._json(200, install_user_desktop_setup(tray_autostart=bool(data.get("tray_autostart", True))))
+            except Exception as e:
+                self._json(500, {"error": str(e)})
+        elif path == "/api/share/encode":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                code = encode_share_code(data.get("config") or load_config())
+                self._json(200, {"code": code})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+        elif path == "/api/share/decode":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                decoded = normalize_config(decode_share_code(data.get("code", "")))
+                self._json(200, {"config": decoded})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/quit":
             srv = self.server
             self._json(200, {"quitting": True})

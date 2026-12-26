@@ -124,6 +124,14 @@ DEFAULT_SETTINGS = {
     "a1_ministick_mode": "analog",
     "a1_cycle_mouse": True,
     "mouse_speed": 14,
+    "reactive_leds": False,
+    "reactive_led_id": 10,
+    "trim_step": 0.025,
+    "opentrack_enabled": False,
+    "opentrack_port": 4242,
+    "opentrack_yaw_scale": 45.0,
+    "opentrack_pitch_scale": 35.0,
+    "opentrack_target": "camera",
 }
 
 DEFAULT_WATCHERS = {
@@ -312,6 +320,50 @@ def compute_mouse_rel_step(vx: float, vy: float, speed: float = 14.0, dt: float 
     dx = int(round(fx))
     dy = int(round(fy))
     return dx, dy, fx - dx, fy - dy
+
+
+TRIM_ACTIONS = {
+    "TRIM_PITCH_UP": ("pitch", 1.0),
+    "TRIM_PITCH_DOWN": ("pitch", -1.0),
+    "TRIM_ROLL_LEFT": ("roll", -1.0),
+    "TRIM_ROLL_RIGHT": ("roll", 1.0),
+    "TRIM_YAW_LEFT": ("yaw", -1.0),
+    "TRIM_YAW_RIGHT": ("yaw", 1.0),
+    "TRIM_RESET": ("reset", 0.0),
+}
+
+
+def apply_trim_offset(val: int, trim_norm: float) -> int:
+    """Apply normalized trim offset [-0.5..0.5] to signed 16-bit axis value."""
+    shifted = int(val) + int(round(float(trim_norm) * 32767.0))
+    return max(-32768, min(32767, shifted))
+
+
+def parse_opentrack_packet(data: bytes) -> tuple[float, float, float, float, float, float] | None:
+    """Unpack OpenTrack 6DoF UDP packet (<6d: x, y, z, yaw, pitch, roll)."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) < 48:
+        return None
+    try:
+        vals = struct.unpack_from("<6d", data, 0)
+    except struct.error:
+        return None
+    if not all(math.isfinite(v) for v in vals):
+        return None
+    return vals  # type: ignore[return-value]
+
+
+def opentrack_to_norm(
+    yaw_deg: float,
+    pitch_deg: float,
+    yaw_scale: float = 45.0,
+    pitch_scale: float = 35.0,
+) -> tuple[float, float]:
+    """Map OpenTrack yaw/pitch angles (degrees) into normalized [-1.0..1.0]."""
+    ys = max(5.0, float(yaw_scale))
+    ps = max(5.0, float(pitch_scale))
+    nx = max(-1.0, min(1.0, float(yaw_deg) / ys))
+    ny = max(-1.0, min(1.0, -float(pitch_deg) / ps))
+    return nx, ny
 
 TM_ACTION_TO_BTN = {
     "A": 0, "B": 1, "X": 2, "Y": 3, "LB": 4, "RB": 5,
@@ -877,6 +929,16 @@ class AC8HotasBridge:
         self._last_mouse_tick = 0.0
         self._mouse_rem_x = 0.0
         self._mouse_rem_y = 0.0
+        self.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+        self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+        self._ot_sock = None
+        self._ot_port = None
+        self._reactive_led = None
+        try:
+            from port.led import ReactiveLedController
+            self._reactive_led = ReactiveLedController()
+        except Exception:
+            self._reactive_led = None
         self._last_detent_notify = {}
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
@@ -1175,11 +1237,101 @@ class AC8HotasBridge:
             "axes_raw": self.axes_raw,
             "xbox": self.xbox_out,
             "hosas": getattr(self, "hosas_out", {"strafe_x": 0, "strafe_y": 0, "strafe_z": 0}),
+            "trim": dict(getattr(self, "trim", {"pitch": 0.0, "roll": 0.0, "yaw": 0.0})),
         }
         try:
             self.sock.sendto(json.dumps(payload).encode("utf-8"), TELEMETRY_ADDR)
         except OSError:
             pass
+        self._update_reactive_leds()
+
+    def _update_reactive_leds(self, now: float | None = None):
+        ctrl = getattr(self, "_reactive_led", None)
+        if ctrl is None:
+            return
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        enabled = bool(settings.get("reactive_leds", False))
+        if not enabled:
+            return
+        if getattr(self, "_suppress_side_effects", False) and getattr(ctrl, "_link", None) is None:
+            return
+        led_id = int(settings.get("reactive_led_id", 10))
+        state = {
+            "paused": bool(getattr(self, "paused", False)),
+            "shift_held": bool(getattr(self, "shift_held", False)),
+            "active_detents": list(getattr(self, "active_detent_names", [])),
+            "a1_mode": getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog"),
+            "a1_hat_mode": bool(getattr(self, "a1_hat_mode", False)),
+            "active_mode_dial": getattr(self, "active_mode_dial", ""),
+        }
+        try:
+            ctrl.update(state, enabled=True, led_id=led_id, now=now)
+        except Exception:
+            pass
+
+    def _poll_opentrack(self, now: float | None = None):
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        enabled = bool(settings.get("opentrack_enabled", False))
+        port = max(1024, min(65535, int(settings.get("opentrack_port", 4242))))
+        sock = getattr(self, "_ot_sock", None)
+        if not enabled:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+                self._ot_sock = None
+                self._ot_port = None
+            return
+        if sock is None or getattr(self, "_ot_port", None) != port:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            try:
+                ns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                ns.setblocking(False)
+                ns.bind(("127.0.0.1", port))
+                self._ot_sock = ns
+                self._ot_port = port
+                sock = ns
+            except OSError:
+                self._ot_sock = None
+                self._ot_port = None
+                return
+        last_pkt = None
+        for _ in range(32):
+            try:
+                data, _ = sock.recvfrom(256)
+                last_pkt = data
+            except BlockingIOError:
+                break
+            except OSError:
+                break
+        if last_pkt is None:
+            return
+        parsed = parse_opentrack_packet(last_pkt)
+        if parsed is None:
+            return
+        _x, _y, _z, yaw, pitch, _roll = parsed
+        nx, ny = opentrack_to_norm(
+            yaw,
+            pitch,
+            settings.get("opentrack_yaw_scale", 45.0),
+            settings.get("opentrack_pitch_scale", 35.0),
+        )
+        target = str(settings.get("opentrack_target", "camera")).lower()
+        if target == "mouse":
+            self._mouse_vx = nx
+            self._mouse_vy = ny
+        else:
+            rx = int(round(nx * 32767.0))
+            ry = int(round(ny * 32767.0))
+            self._write_abs(ecodes.ABS_RX, rx)
+            self._write_abs(ecodes.ABS_RY, ry)
+            if self.ui is not None:
+                self.ui.syn()
 
     def _write_key(self, code: int, val: int):
         if self.ui is not None:
@@ -1680,9 +1832,45 @@ class AC8HotasBridge:
             self._last_mouse_tick = t
             self._mouse_rem_x = 0.0
             self._mouse_rem_y = 0.0
+        self._poll_opentrack(t)
 
     def apply_action(self, action: str, value: int, now: float | None = None):
         if not action or action == "NONE":
+            return
+        if action in TRIM_ACTIONS:
+            if value:
+                if not hasattr(self, "trim"):
+                    self.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+                if not hasattr(self, "_last_raw_axes"):
+                    self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+                settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+                step = max(0.005, min(0.15, float(settings.get("trim_step", 0.025))))
+                axis_key, sgn = TRIM_ACTIONS[action]
+                if axis_key == "reset":
+                    self.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+                    msg = "Trim reset to neutral"
+                else:
+                    nxt = max(-0.5, min(0.5, self.trim.get(axis_key, 0.0) + sgn * step))
+                    self.trim[axis_key] = round(nxt, 4)
+                    msg = f"{axis_key.title()} Trim: {self.trim[axis_key] * 100:+.1f}%"
+                lx_val = apply_trim_offset(self._last_raw_axes.get("LX", 0), self.trim["roll"])
+                ly_val = apply_trim_offset(self._last_raw_axes.get("LY", 0), self.trim["pitch"])
+                if self.tm is not None:
+                    self.tm.x = max(0, min(255, int(round(((lx_val + 32768) / 65535.0) * 255))))
+                    self.tm.y = max(0, min(255, int(round(((ly_val + 32768) / 65535.0) * 255))))
+                    self.xbox_out["lx"] = lx_val
+                    self.xbox_out["ly"] = ly_val
+                    self.tm.send()
+                elif self.ui is not None:
+                    self._write_abs(ecodes.ABS_X, lx_val)
+                    self._write_abs(ecodes.ABS_Y, ly_val)
+                    if getattr(self, "output_mode", "xbox") == "hotas":
+                        yv = apply_trim_offset(self._last_raw_axes.get("YAW", 0), self.trim["yaw"])
+                        self._write_abs(ecodes.ABS_RZ, yv)
+                        self.xbox_out["rx"] = yv
+                    self.ui.syn()
+                self._notify_osd("VKB FlightDeck Trim", msg, kind="trim")
+                self.emit_telemetry()
             return
         if action.startswith("MACRO:"):
             if value:
@@ -1945,7 +2133,11 @@ class AC8HotasBridge:
             if target == "LX":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LX", dz, expo)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                if not hasattr(self, "_last_raw_axes"):
+                    self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+                self._last_raw_axes["LX"] = raw_val
+                val = apply_trim_offset(raw_val, getattr(self, "trim", {}).get("roll", 0.0))
                 if self.tm is not None:
                     self.tm.x = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
                     self.xbox_out["lx"] = val
@@ -1955,9 +2147,13 @@ class AC8HotasBridge:
             elif target == "LY":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LY", dz, expo)
-                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if settings.get("invert_y", False):
-                    val = -val if val != -32768 else 32767
+                    raw_val = -raw_val if raw_val != -32768 else 32767
+                if not hasattr(self, "_last_raw_axes"):
+                    self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+                self._last_raw_axes["LY"] = raw_val
+                val = apply_trim_offset(raw_val, getattr(self, "trim", {}).get("pitch", 0.0))
                 self.stick_ly_norm = val / 32767.0
                 if self.tm is not None:
                     self.tm.y = max(0, min(255, int(round(((val + 32768) / 65535.0) * 255))))
@@ -2057,11 +2253,16 @@ class AC8HotasBridge:
                     self.twist_calibrated_center = True
                 if self.twist_calibrated_center:
                     if getattr(self, "output_mode", "xbox") == "hotas":
-                        scaled = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        raw_sc = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        if not hasattr(self, "_last_raw_axes"):
+                            self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+                        self._last_raw_axes["YAW"] = raw_sc
+                        scaled = apply_trim_offset(raw_sc, getattr(self, "trim", {}).get("yaw", 0.0))
                         self._write_abs(ecodes.ABS_RZ, scaled)
                         self.xbox_out["rx"] = scaled
                     elif self.tm is not None:
-                        scaled = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        raw_sc = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        scaled = apply_trim_offset(raw_sc, getattr(self, "trim", {}).get("yaw", 0.0))
                         frac = max(0.0, min(1.0, 0.5 - (scaled / 65534.0)))
                         self.tm.rz = max(0, min(255, int(round(frac * 255))))
                         self.xbox_out["rx"] = int(round(((self.tm.rz - 128) / 127.0) * 32767))
@@ -2079,12 +2280,17 @@ class AC8HotasBridge:
                 if settings.get("invert_rudder", False):
                     norm = -norm
                 if getattr(self, "output_mode", "xbox") == "hotas":
-                    yaw_val = int(round(norm * 32767))
+                    raw_yaw = int(round(norm * 32767))
+                    if not hasattr(self, "_last_raw_axes"):
+                        self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+                    self._last_raw_axes["YAW"] = raw_yaw
+                    yaw_val = apply_trim_offset(raw_yaw, getattr(self, "trim", {}).get("yaw", 0.0))
                     self._write_abs(ecodes.ABS_RZ, yaw_val)
                     self.xbox_out["rx"] = yaw_val
                 elif self.tm is not None:
-                    self.tm.rz = max(0, min(255, int(round(127.5 + norm * 127.5))))
-                    self.xbox_out["rx"] = int(round(norm * 32767))
+                    tn = max(-1.0, min(1.0, norm + getattr(self, "trim", {}).get("yaw", 0.0)))
+                    self.tm.rz = max(0, min(255, int(round(127.5 + tn * 127.5))))
+                    self.xbox_out["rx"] = int(round(tn * 32767))
                     self.tm.send()
                 else:
                     self._write_key(ecodes.BTN_TL, 1 if norm < -twist_th else 0)
@@ -2255,6 +2461,7 @@ class AC8HotasBridge:
                             or getattr(self, "_macro_queue", None)
                             or abs(float(getattr(self, "_mouse_vx", 0.0))) > 0.01
                             or abs(float(getattr(self, "_mouse_vy", 0.0))) > 0.01
+                            or bool((getattr(self, "config", None) or {}).get("settings", {}).get("opentrack_enabled", False))
                         )
                         events = sel.select(timeout=0.02 if pending_timers else 0.25)
                         changed = False
@@ -2277,6 +2484,16 @@ class AC8HotasBridge:
                     time.sleep(1.0)
         finally:
             self._set_grab(False)
+            if getattr(self, "_ot_sock", None) is not None:
+                try:
+                    self._ot_sock.close()
+                except Exception:
+                    pass
+            if getattr(self, "_reactive_led", None) is not None:
+                try:
+                    self._reactive_led.close()
+                except Exception:
+                    pass
             self._close_ui()
             self.sock.close()
 

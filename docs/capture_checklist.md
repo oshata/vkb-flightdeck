@@ -61,6 +61,7 @@ here — see §7). So capture at the wire layer on the Windows machine:
       reversible profile value → write it → read again → disconnect
 - [ ] save the capture, plus the app's own log file if it writes one, plus a
       screenshot of the version/serial panel
+- [ ] import the `.pcap` / `.pcapng` directly in **Hardware Bench Tab 4 ("Import Capture → Import USBPcap .pcap/.pcapng & Analyse")** to extract HID Feature `SET_REPORT` / `GET_REPORT` frames and inspect Phase 2 write readiness automatically
 
 One such session yields the numeric IDs **(1)**, the reply decoration **(2)**, the
 selector bytes **(3)**, the `HDR+4` progression **(4)** and every command byte the

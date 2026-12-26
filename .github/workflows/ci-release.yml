@@ -47,7 +47,7 @@ jobs:
           PY
 
       - name: Compile-check Python modules
-        run: python3 -m py_compile vkb-tray.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
+        run: python3 -m py_compile vkb-tray.py port/led.py port/sim_export.py port/share.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
 
       - name: Run unit test suite
         run: python3 -m unittest discover -s tests -v

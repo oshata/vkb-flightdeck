@@ -566,6 +566,106 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for needle in ("led-preview-btn", "led-send-btn", "led-id", "led-mode"):
             self.assertIn(needle, hw_html)
 
+    def test_v032_plus_endpoints_and_ui(self):
+        import base64
+        import io
+        import struct
+
+        # /api/meta version
+        st_m, meta = self._req("/api/meta")
+        self.assertEqual(st_m, 200)
+        self.assertEqual(meta["version"], "0.3.2")
+
+        # Semver + update checker (mocked opener, no live network)
+        self.assertGreater(self.cfg_mod._parse_semver("v0.3.3"), self.cfg_mod._parse_semver("0.3.2"))
+        self.assertEqual(self.cfg_mod._parse_semver("v0.3.2"), self.cfg_mod._parse_semver("0.3.2"))
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        class _FakeOpener:
+            def open(self, req, timeout=5):
+                return _FakeResp(json.dumps({"tag_name": "v0.4.0", "html_url": "https://example.invalid/r"}).encode())
+
+        upd = self.cfg_mod.check_github_update("0.3.2", opener=_FakeOpener())
+        self.assertTrue(upd["ok"])
+        self.assertTrue(upd["update_available"])
+        self.assertEqual(upd["latest_tag"], "v0.4.0")
+
+        # /api/setup/status
+        st_st, setup = self._req("/api/setup/status")
+        self.assertEqual(st_st, 200)
+        self.assertEqual(setup["version"], "0.3.2")
+        self.assertIn("udev_command", setup)
+
+        # Share encode/decode round-trip
+        sample_cfg = {
+            "settings": {"game": "dcs", "output_mode": "hotas"},
+            "stick": {"buttons": {"1": "A"}, "axes": {"ABS_X": "LX"}, "hat": "DPAD"},
+            "throttle": {"buttons": {"1": "HIGH_G"}, "axes": {"ABS_X": "THROTTLE"}, "hat": "DPAD"},
+        }
+        st_en, enc = self._req("/api/share/encode", method="POST", body={"config": sample_cfg})
+        self.assertEqual(st_en, 200)
+        self.assertTrue(enc["code"].startswith("VKB1:"))
+        st_de, dec = self._req("/api/share/decode", method="POST", body={"code": enc["code"]})
+        self.assertEqual(st_de, 200)
+        self.assertEqual(dec["config"]["settings"]["game"], "dcs")
+        st_bad, _ = self._req("/api/share/decode", method="POST", body={"code": "BAD:123"})
+        self.assertEqual(st_bad, 400)
+
+        # /api/kneeboard.svg
+        st_kb, svg_bytes = self._req("/api/kneeboard.svg")
+        self.assertEqual(st_kb, 200)
+        self.assertIn(b"<svg", svg_bytes)
+        self.assertIn(b"VKB FlightDeck Kneeboard", svg_bytes)
+
+        # /api/hw/captures/import-pcap (minimal synthetic USBPcap classic PCAP)
+        setup_hdr = struct.pack("<BBHHH", 0x21, 0x09, 0x0359, 0, 16)
+        payload = bytes([0x59, 0xA5, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])
+        usbpcap_hdr = bytearray(28)
+        struct.pack_into("<H", usbpcap_hdr, 0, 28)
+        struct.pack_into("<Q", usbpcap_hdr, 2, 1001)
+        usbpcap_hdr[22] = 2  # control
+        usbpcap_hdr[27] = 0  # setup stage
+        pkt = bytes(usbpcap_hdr) + setup_hdr + payload
+        pcap = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 249)
+        pcap += struct.pack("<IIII", 1, 500, len(pkt), len(pkt)) + pkt
+        st_pc, pc_res = self._req(
+            "/api/hw/captures/import-pcap",
+            method="POST",
+            body={"name": "test_write.pcap", "data_b64": base64.b64encode(pcap).decode()},
+        )
+        self.assertEqual(st_pc, 200)
+        self.assertEqual(pc_res["extracted_count"], 1)
+        self.assertIn("write_assessment", pc_res)
+
+        # UI element checks
+        st_r, root_bytes = self._req("/")
+        self.assertEqual(st_r, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="share-code-dialog"',
+            'id="setup-dialog"',
+            'id="btn-share-code"',
+            'id="btn-setup-updates"',
+            'id="btn-kneeboard-svg"',
+            'id="btn-kneeboard-png"',
+            'id="opt-reactive-leds"',
+            'id="opt-opentrack"',
+            'id="opt-trim-step"',
+            'id="curve-live-dot"',
+            'id="tester-trim-readout"',
+            "TRIM_PITCH_UP",
+            "TRIM_RESET",
+        ):
+            self.assertIn(needle, root_html)
+        st_hw, hw_bytes = self._req("/hardware")
+        self.assertEqual(st_hw, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        self.assertIn('id="imp-pcap-file"', hw_html)
+        self.assertIn('id="imp-pcap-btn"', hw_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -1753,6 +1853,160 @@ class HotasBridgeModeTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             export_sim_profile(cfg, "unknown_sim")
+
+    def test_reactive_leds_priority_and_controller(self):
+        from port.led import ReactiveLedController, compute_reactive_led_entries
+        from port.mock import MockLink
+
+        # Priority order checks
+        name, ents = compute_reactive_led_entries({"paused": True, "shift_held": True, "active_detents": ["Afterburner"]})
+        self.assertEqual(name, "paused")
+        self.assertEqual(len(ents), 1)
+        name, _ = compute_reactive_led_entries({"shift_held": True, "active_detents": ["Afterburner"]})
+        self.assertEqual(name, "shift")
+        name, _ = compute_reactive_led_entries({"active_detents": ["Afterburner Detent"]})
+        self.assertEqual(name, "afterburner")
+        name, _ = compute_reactive_led_entries({"a1_mode": "mouse", "active_mode_dial": "Mode 2"})
+        self.assertEqual(name, "a1_mouse")
+        name, _ = compute_reactive_led_entries({"active_mode_dial": "Mode 3"})
+        self.assertEqual(name, "mode_dial_3")
+        name, _ = compute_reactive_led_entries({})
+        self.assertEqual(name, "idle")
+
+        # Change dedup & rate limiting on MockLink
+        sent = []
+        link = MockLink()
+        orig = link.send_feature
+        link.send_feature = lambda buf: (sent.append(bytes(buf)), orig(buf))[1]
+        ctrl = ReactiveLedController(link=link, min_interval=0.2)
+        self.assertIsNone(ctrl.update({"paused": False}, enabled=False, now=1.0))
+        r1 = ctrl.update({"shift_held": True}, enabled=True, led_id=10, now=1.0)
+        self.assertIsNotNone(r1)
+        self.assertEqual(r1["reactive_state"], "shift")
+        # Duplicate state -> no extra send
+        self.assertIsNone(ctrl.update({"shift_held": True}, enabled=True, led_id=10, now=1.02))
+        # Different state inside min_interval (0.2s after 1.0) -> rate-limited
+        self.assertIsNone(ctrl.update({"paused": True}, enabled=True, led_id=10, now=1.05))
+        # After interval -> sends
+        r2 = ctrl.update({"paused": True}, enabled=True, led_id=10, now=1.5)
+        self.assertIsNotNone(r2)
+        self.assertEqual(r2["reactive_state"], "paused")
+        self.assertEqual(len(sent), 2)
+
+    def test_axis_trim_and_opentrack_udp(self):
+        import struct
+        from evdev import ecodes
+        mod = self.hotas_mod
+
+        self.assertEqual(mod.apply_trim_offset(0, 0.1), int(round(0.1 * 32767)))
+        self.assertEqual(mod.apply_trim_offset(32000, 0.5), 32767)
+        self.assertEqual(mod.apply_trim_offset(-32000, -0.5), -32768)
+
+        pkt = struct.pack("<6d", 0.0, 0.0, 0.0, 22.5, -17.5, 0.0)
+        parsed = mod.parse_opentrack_packet(pkt)
+        self.assertIsNotNone(parsed)
+        self.assertIsNone(mod.parse_opentrack_packet(b"short"))
+        nx, ny = mod.opentrack_to_norm(22.5, -17.5, 45.0, 35.0)
+        self.assertAlmostEqual(nx, 0.5, places=3)
+        self.assertAlmostEqual(ny, 0.5, places=3)
+
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b.emit_telemetry = lambda: None
+        b.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+        b._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+        b.config["settings"]["trim_step"] = 0.05
+        b.apply_action("TRIM_PITCH_UP", 1)
+        b.apply_action("TRIM_ROLL_LEFT", 1)
+        self.assertAlmostEqual(b.trim["pitch"], 0.05)
+        self.assertAlmostEqual(b.trim["roll"], -0.05)
+        self.assertTrue(any(t == ecodes.EV_ABS and c == ecodes.ABS_Y and v > 1500 for t, c, v in b.ui.events))
+        b.apply_action("TRIM_RESET", 1)
+        self.assertEqual(b.trim, {"pitch": 0.0, "roll": 0.0, "yaw": 0.0})
+
+    def test_share_code_and_kneeboard_svg(self):
+        from port.share import decode_share_code, encode_share_code, render_kneeboard_svg
+
+        cfg = {
+            "settings": {"game": "dcs", "output_mode": "hotas", "stick_model": "gladiator_scg_rh", "throttle_model": "stecs_mini"},
+            "stick": {"buttons": {"1": "A", "3": "B"}, "shift_buttons": {"1": "KB_SPACE"}, "axes": {"ABS_X": "LX"}, "hat": "DPAD"},
+            "throttle": {"buttons": {"1": "HIGH_G"}, "axes": {"ABS_X": "THROTTLE"}, "hat": "DPAD"},
+            "tempo": {"stick": {"3": {"short": "X", "long": "Y"}}},
+            "macros": {"salvo": {"steps": ["X", "B"]}},
+        }
+        code = encode_share_code(cfg)
+        self.assertTrue(code.startswith("VKB1:"))
+        dec = decode_share_code(code)
+        self.assertEqual(dec["settings"]["game"], "dcs")
+        self.assertEqual(dec["stick"]["buttons"]["1"], "A")
+        self.assertEqual(dec["macros"]["salvo"]["steps"], ["X", "B"])
+
+        with self.assertRaises(ValueError):
+            decode_share_code("INVALID:xyz")
+        with self.assertRaises(ValueError):
+            decode_share_code("VKB1:!!!")
+
+        svg = render_kneeboard_svg(cfg, "DCS World")
+        self.assertIn("<svg", svg)
+        self.assertIn("DCS World", svg)
+        self.assertIn("Stick Bindings", svg)
+        self.assertIn("Defined Macros", svg)
+
+    def test_usbpcap_pcap_and_pcapng_import(self):
+        import struct
+        from port.capture import CaptureError, analyse_capture, parse_usbpcap_bytes, summarise_write_findings, write_usbpcap_to_jsonl
+
+        # Build synthetic classic PCAP with paired SET_REPORT + GET_REPORT
+        tx_payload = bytes([0x59, 0xA5, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00]) + bytes(range(16))
+        rx_payload = bytes([0x59, 0x5A, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00]) + bytes(range(16))
+        hdr_tx = bytearray(28)
+        struct.pack_into("<HQ", hdr_tx, 0, 28, 42)
+        hdr_tx[22], hdr_tx[27] = 2, 0
+        pkt_tx = bytes(hdr_tx) + struct.pack("<BBHHH", 0x21, 0x09, 0x0359, 0, len(tx_payload)) + tx_payload
+
+        hdr_get = bytearray(28)
+        struct.pack_into("<HQ", hdr_get, 0, 28, 99)
+        hdr_get[22], hdr_get[27] = 2, 0
+        pkt_get = bytes(hdr_get) + struct.pack("<BBHHH", 0xA1, 0x01, 0x0359, 0, len(rx_payload)) + b""
+
+        hdr_rx = bytearray(28)
+        struct.pack_into("<HQ", hdr_rx, 0, 28, 99)
+        hdr_rx[22], hdr_rx[27] = 2, 1
+        pkt_rx = bytes(hdr_rx) + rx_payload
+
+        pcap = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 249)
+        for idx, p in enumerate((pkt_tx, pkt_get, pkt_rx)):
+            pcap += struct.pack("<IIII", 1, idx * 1000, len(p), len(p)) + p
+
+        recs = parse_usbpcap_bytes(pcap)
+        self.assertEqual([r["dir"] for r in recs], ["tx", "rx"])
+        self.assertEqual(recs[0]["data"], tx_payload)
+        self.assertEqual(recs[1]["data"], rx_payload)
+
+        # Build synthetic PCAPNG containing pkt_tx
+        shb_body = struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1)
+        shb = struct.pack("<II", 0x0A0D0D0A, 12 + len(shb_body)) + shb_body + struct.pack("<I", 12 + len(shb_body))
+        idb_body = struct.pack("<HHI", 249, 0, 65535)
+        idb = struct.pack("<II", 0x00000001, 12 + len(idb_body)) + idb_body + struct.pack("<I", 12 + len(idb_body))
+        pad = b"\x00" * ((4 - (len(pkt_tx) % 4)) % 4)
+        epb_body = struct.pack("<IIIII", 0, 0, 5000, len(pkt_tx), len(pkt_tx)) + pkt_tx + pad
+        epb = struct.pack("<II", 0x00000006, 12 + len(epb_body)) + epb_body + struct.pack("<I", 12 + len(epb_body))
+        ng_recs = parse_usbpcap_bytes(shb + idb + epb)
+        self.assertEqual(len(ng_recs), 1)
+        self.assertEqual(ng_recs[0]["dir"], "tx")
+
+        with tempfile.TemporaryDirectory() as td:
+            out_p = pathlib.Path(td) / "out.jsonl"
+            n, cap = write_usbpcap_to_jsonl(pcap, out_p, source_name="test.pcap")
+            self.assertEqual(n, 2)
+            findings = analyse_capture(cap)
+            wa = summarise_write_findings(findings)
+            self.assertIn("tx_count", wa)
+            self.assertEqual(wa["tx_count"], 1)
+            self.assertEqual(wa["rx_count"], 1)
+
+        with self.assertRaises(CaptureError):
+            parse_usbpcap_bytes(b"not a pcap at all................")
 
 
 if __name__ == "__main__":

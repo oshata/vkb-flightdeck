@@ -579,5 +579,192 @@ def summarise(f: Findings) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Direct USBPcap (.pcap / .pcapng) importer (stdlib-only)
+# ---------------------------------------------------------------------------
+
+def _iter_pcap_packets(raw: bytes):
+    """Yield (ts_sec, linktype, pkt_bytes) from classic PCAP or PCAPNG bytes."""
+    import struct
+
+    if len(raw) < 24:
+        raise CaptureError("Capture file too short (< 24 bytes)")
+    magic_le = struct.unpack_from("<I", raw, 0)[0]
+
+    # Classic PCAP
+    if magic_le in (0xA1B2C3D4, 0xA1B23C4D, 0xD4C3B2A1, 0x4D3CB2A1):
+        endian = "<" if magic_le in (0xA1B2C3D4, 0xA1B23C4D) else ">"
+        is_ns = magic_le in (0xA1B23C4D, 0x4D3CB2A1)
+        _magic, _maj, _min, _tz, _sig, _snap, linktype = struct.unpack_from(f"{endian}IHHiIII", raw, 0)
+        off = 24
+        while off + 16 <= len(raw):
+            ts_sec, ts_sub, incl_len, _orig_len = struct.unpack_from(f"{endian}IIII", raw, off)
+            off += 16
+            if off + incl_len > len(raw):
+                break
+            pkt = raw[off:off + incl_len]
+            off += incl_len
+            ts = ts_sec + ts_sub / (1e9 if is_ns else 1e6)
+            yield ts, linktype, pkt
+        return
+
+    # PCAPNG (Section Header Block 0x0A0D0D0A)
+    if magic_le == 0x0A0D0D0A:
+        off = 0
+        endian = "<"
+        if_linktypes: list[int] = []
+        while off + 12 <= len(raw):
+            btype = struct.unpack_from("<I", raw, off)[0]
+            if btype == 0x0A0D0D0A:
+                if off + 16 > len(raw):
+                    break
+                bom = struct.unpack_from("<I", raw, off + 8)[0]
+                if bom == 0x1A2B3C4D:
+                    endian = "<"
+                elif bom == 0x4D3C2B1A:
+                    endian = ">"
+                blen = struct.unpack_from(f"{endian}I", raw, off + 4)[0]
+                if blen < 28 or off + blen > len(raw):
+                    break
+                if_linktypes = []
+                off += blen
+                continue
+            blen = struct.unpack_from(f"{endian}I", raw, off + 4)[0]
+            if blen < 12 or off + blen > len(raw):
+                break
+            body = raw[off + 8:off + blen - 4]
+            if btype == 0x00000001 and len(body) >= 8:  # IDB
+                lt = struct.unpack_from(f"{endian}H", body, 0)[0]
+                if_linktypes.append(lt)
+            elif btype == 0x00000006 and len(body) >= 20:  # EPB
+                if_id, ts_hi, ts_lo, cap_len, _orig_len = struct.unpack_from(f"{endian}IIIII", body, 0)
+                pkt = body[20:20 + cap_len]
+                lt = if_linktypes[if_id] if if_id < len(if_linktypes) else 249
+                ts = ((ts_hi << 32) | ts_lo) / 1e6
+                yield ts, lt, pkt
+            off += blen
+        return
+
+    raise CaptureError("Unrecognized capture format (expected classic PCAP or PCAPNG)")
+
+
+def _looks_like_vkb_feature(payload: bytes) -> bool:
+    if len(payload) < 8:
+        return False
+    return (
+        payload[1] in (MARKER_REQUEST, MARKER_REPLY, 0x55)
+        or payload[0] in (MARKER_REQUEST, MARKER_REPLY, 0x55)
+    )
+
+
+def parse_usbpcap_bytes(raw: bytes) -> list[dict]:
+    """Extract HID Feature Report tx/rx records from USBPcap .pcap / .pcapng bytes."""
+    import struct
+
+    out: list[dict] = []
+    pending_get: dict[int, bool] = {}
+    fallback: list[dict] = []
+
+    for ts, linktype, pkt in _iter_pcap_packets(raw):
+        if linktype == 249 and len(pkt) >= 28:
+            hdr_len = struct.unpack_from("<H", pkt, 0)[0]
+            if hdr_len < 27 or hdr_len > len(pkt):
+                continue
+            irp_id = struct.unpack_from("<Q", pkt, 2)[0]
+            transfer = pkt[22]  # 2 = control
+            stage = pkt[27] if hdr_len >= 28 else 0
+            data = pkt[hdr_len:]
+            if transfer != 2:
+                continue
+            if stage == 0 and len(data) >= 8:
+                bm_req, b_req, w_val = struct.unpack_from("<BBH", data, 0)
+                report_type = (w_val >> 8) & 0xFF
+                payload = data[8:]
+                if bm_req == 0x21 and b_req == 0x09 and report_type == 3 and payload:
+                    out.append({"dir": "tx", "t": ts, "data": payload})
+                    continue
+                if bm_req == 0xA1 and b_req == 0x01 and report_type == 3:
+                    pending_get[irp_id] = True
+                    continue
+            elif stage == 1 and data:
+                if pending_get.pop(irp_id, False):
+                    out.append({"dir": "rx", "t": ts, "data": data})
+                    continue
+                if _looks_like_vkb_feature(data):
+                    fallback.append({"dir": "rx", "t": ts, "data": data})
+            elif stage == 0 and data and _looks_like_vkb_feature(data[8:] if len(data) > 8 else data):
+                cand = data[8:] if len(data) > 8 else data
+                direction = "tx" if (cand[1] == MARKER_REQUEST or cand[0] == MARKER_REQUEST) else "rx"
+                fallback.append({"dir": direction, "t": ts, "data": cand})
+        elif linktype == 220 and len(pkt) >= 64:
+            # USB Linux mmapped (usbmon) 64-byte header + data
+            transfer = pkt[9]
+            if transfer != 2:
+                continue
+            ev_type = pkt[8]
+            bm_req, b_req, w_val = struct.unpack_from("<BBH", pkt, 40)
+            payload = pkt[64:]
+            report_type = (w_val >> 8) & 0xFF
+            if not payload:
+                continue
+            if ev_type == ord("S") and bm_req == 0x21 and b_req == 0x09 and report_type == 3:
+                out.append({"dir": "tx", "t": ts, "data": payload})
+            elif ev_type == ord("C") and bm_req == 0xA1 and b_req == 0x01 and report_type == 3:
+                out.append({"dir": "rx", "t": ts, "data": payload})
+
+    return out if out else fallback
+
+
+def write_usbpcap_to_jsonl(raw: bytes, out_path, *, source_name: str = "usbpcap") -> tuple[int, Capture]:
+    """Parse USBPcap/usbmon bytes, write JSONL tap to out_path, and reload as Capture."""
+    records = parse_usbpcap_bytes(raw)
+    if not records:
+        raise CaptureError("No HID Feature SET_REPORT/GET_REPORT frames found in capture")
+    t0 = records[0]["t"]
+    with CaptureWriter(out_path, header={"source": source_name, "format": "usbpcap"}) as writer:
+        for rec in records:
+            writer.record(rec["dir"], rec["data"], rc=1 if rec["dir"] == "tx" else None)
+    cap = load_capture(out_path)
+    # Preserve relative timestamps when available
+    if t0 >= 0 and len(cap.records) == len(records):
+        for r, src in zip(cap.records, records):
+            r.t = round(max(0.0, src["t"] - t0), 6)
+    return len(records), cap
+
+
+def summarise_write_findings(findings: Findings) -> dict:
+    """Assess Phase 2 write-capture readiness from analysed Findings."""
+    tx_count = sum(1 for fr in findings.frames if fr.get("dir") == "tx" and not fr.get("empty"))
+    rx_count = sum(1 for fr in findings.frames if fr.get("dir") == "rx" and not fr.get("empty"))
+    has_write_frames = bool(tx_count > 0 and (findings.commands or findings.partial_requests or findings.shorts))
+    has_ack_pairs = bool(findings.partial_acks)
+    cmds = sorted(findings.commands.keys())
+    commands_hex = [f"0x{c:02x}" for c in cmds]
+    has_good_reply = bool(has_ack_pairs or findings.crc.get("ok", 0) > 0 or any(v.get("replies", 0) > 0 for v in findings.commands.values()))
+    phase2_ready = bool(has_write_frames and has_good_reply)
+    if phase2_ready:
+        summary = (
+            f"Phase 2 write trace looks ready: {tx_count} tx / {rx_count} rx frame(s), "
+            f"commands={commands_hex or ['none']}, ACKs={dict(findings.partial_acks)}."
+        )
+    elif has_write_frames:
+        summary = (
+            f"Found {tx_count} tx command frame(s) ({commands_hex or ['none']}), "
+            f"but no paired ACK / reply yet ({rx_count} rx frame(s))."
+        )
+    else:
+        summary = f"No command-bearing write frames detected ({tx_count} tx / {rx_count} rx)."
+    return {
+        "has_write_frames": has_write_frames,
+        "has_ack_pairs": has_ack_pairs,
+        "commands_hex": commands_hex,
+        "tx_count": tx_count,
+        "rx_count": rx_count,
+        "phase2_ready": phase2_ready,
+        "summary": summary,
+    }
+
+
+
 
 

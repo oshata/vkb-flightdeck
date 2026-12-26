@@ -124,3 +124,144 @@ def send_led_test(
         "crc_hex": f"0x{crc:04x}",
         "sent_hex": report[:max(16, 8 + len(entries) * 4)].hex(" "),
     }
+
+
+DEFAULT_REACTIVE_RULES: dict[str, dict] = {
+    "paused": {"rgb": (7, 4, 0), "mode": "fast_blink"},
+    "shift": {"rgb": (0, 7, 7), "mode": "constant"},
+    "afterburner": {"rgb": (7, 0, 0), "mode": "fast_blink"},
+    "a1_mouse": {"rgb": (7, 0, 7), "mode": "constant"},
+    "mode_dial_1": {"rgb": (0, 7, 0), "mode": "constant"},
+    "mode_dial_2": {"rgb": (0, 3, 7), "mode": "constant"},
+    "mode_dial_3": {"rgb": (7, 6, 0), "mode": "constant"},
+    "mode_dial_4": {"rgb": (5, 0, 7), "mode": "constant"},
+    "mode_dial_5": {"rgb": (7, 3, 0), "mode": "constant"},
+    "idle": {"rgb": (0, 1, 4), "mode": "constant"},
+}
+
+
+def compute_reactive_led_entries(
+    state: dict,
+    rules: dict | None = None,
+    led_id: int = 10,
+) -> tuple[str, list[bytes]]:
+    """Map live FlightDeck state to a (state_name, [4-byte LED entry]) pair."""
+    import re
+
+    tbl = rules or DEFAULT_REACTIVE_RULES
+    st = state or {}
+    detents = [str(d).lower() for d in (st.get("active_detents") or [])]
+    dial_txt = str(st.get("active_mode_dial") or "")
+    a1_mode = str(st.get("a1_mode") or ("hat" if st.get("a1_hat_mode") else "analog")).lower()
+
+    if st.get("paused"):
+        key = "paused"
+    elif st.get("shift_held"):
+        key = "shift"
+    elif any(("afterburner" in d) or (d in ("ab", "ab_detent")) or re.search(r"\bab\b", d) for d in detents):
+        key = "afterburner"
+    elif a1_mode == "mouse":
+        key = "a1_mouse"
+    else:
+        m = re.search(r"([1-5])", dial_txt)
+        if m:
+            key = f"mode_dial_{m.group(1)}"
+        else:
+            key = "idle"
+
+    spec = tbl.get(key) or DEFAULT_REACTIVE_RULES["idle"]
+    r, g, b = spec.get("rgb", (0, 1, 4))
+    mode_val = spec.get("mode", "constant")
+    lm = LED_MODES.get(mode_val, 1) if isinstance(mode_val, str) else int(mode_val)
+    return key, [pack_led_entry(led_id, r, g, b, color_mode=0, led_mode=lm)]
+
+
+class ReactiveLedController:
+    """Rate-limited, change-deduplicated RAM-only reactive LED updater."""
+
+    def __init__(
+        self,
+        link=None,
+        *,
+        report_id: int = 0x59,
+        report_size: int = 129,
+        min_interval: float = 0.15,
+    ) -> None:
+        self._link = link
+        self._owns_link = False
+        self._report_id = int(report_id)
+        self._report_size = int(report_size)
+        self._min_interval = float(min_interval)
+        self._last_entries: list[bytes] | None = None
+        self._last_sent_at: float = 0.0
+        self.last_state: str = ""
+
+    def _ensure_link(self):
+        if self._link is not None:
+            return self._link
+        try:
+            import hid  # type: ignore
+            from .config import Config
+            from .hid_link import HidLink, probe_hidraw_feature_geometry
+
+            raw = hid.enumerate() or []
+            for d in raw:
+                if int(d.get("vendor_id") or 0) == 0x231D:
+                    pid = int(d.get("product_id") or 0)
+                    path = d.get("path")
+                    geom = probe_hidraw_feature_geometry(path)
+                    rid, rsize = geom if geom else (self._report_id, self._report_size)
+                    cfg = Config(vid=0x231D, pid=pid, report_id=rid, report_size=rsize, path=path)
+                    self._link = HidLink.open(cfg)
+                    self._report_id = rid
+                    self._report_size = rsize
+                    self._owns_link = True
+                    return self._link
+        except Exception:
+            return None
+        return None
+
+    def update(
+        self,
+        state: dict,
+        *,
+        enabled: bool,
+        led_id: int = 10,
+        now: float | None = None,
+    ) -> dict | None:
+        import time
+
+        if not enabled:
+            return None
+        t = time.monotonic() if now is None else float(now)
+        name, entries = compute_reactive_led_entries(state, led_id=led_id)
+        if entries == self._last_entries:
+            return None
+        if self._last_sent_at > 0.0 and (t - self._last_sent_at) < self._min_interval:
+            return None
+        link = self._ensure_link()
+        if link is None:
+            return None
+        try:
+            from .config import Config
+
+            cfg = Config(report_id=self._report_id, report_size=self._report_size)
+            res = send_led_test(link, cfg, entries)
+            res["reactive_state"] = name
+            self._last_entries = list(entries)
+            self._last_sent_at = t
+            self.last_state = name
+            return res
+        except Exception:
+            return None
+
+    def close(self) -> None:
+        if self._owns_link and self._link is not None:
+            try:
+                self._link.close()
+            except Exception:
+                pass
+        if self._owns_link:
+            self._link = None
+            self._owns_link = False
+
