@@ -478,6 +478,28 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         ):
             self.assertIn(needle, root_html)
 
+    def test_v031_ui_elements(self):
+        status, root_bytes = self._req("/")
+        self.assertEqual(status, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'value="hotas"',
+            'id="opt-split-mode"',
+            'id="opt-split-right-role"',
+            'id="opt-osd"',
+            'id="opt-audio-cues"',
+            'id="gladiator-base-dialog"',
+            'id="btn-gladiator-base"',
+            'id="btn-tuning-gladiator"',
+            "TOGGLE_A1_MODE",
+        ):
+            self.assertIn(needle, root_html)
+        status_hw, hw_bytes = self._req("/hardware")
+        self.assertEqual(status_hw, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        for needle in ("encoders_pov_ng", "logical_buttons_ng", "profile_stats"):
+            self.assertIn(needle, hw_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -552,6 +574,8 @@ class HotasBridgeModeTests(unittest.TestCase):
         b.axes_active = {s: {} for s in slots}
         b.axes_raw = {s: {} for s in slots}
         b.config = json.loads(json.dumps(self.hotas_mod.DEFAULT_CONFIG))
+        b.output_mode = "thrustmaster" if tm_mode else "xbox"
+        b._suppress_side_effects = True
         b.xbox_out = {
             "lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0,
             "buttons": [], "dpad": [0, 0],
@@ -1355,6 +1379,178 @@ class HotasBridgeModeTests(unittest.TestCase):
         b._handle_step_axis("throttle", "ABS_Z", "STEP_CUSTOM", 512, now=3.0)
         b._handle_step_axis("throttle", "ABS_Z", "STEP_CUSTOM", 565, now=3.1)
         self.assertIn((ecodes.EV_KEY, ecodes.KEY_RIGHTBRACE, 1), b.kb.events)
+
+    def test_osd_and_audio_cues(self):
+        import os, wave
+        for kind in ("detent", "dial", "shift_on", "shift_off", "pause", "ministick"):
+            wav_path = self.hotas_mod._ensure_cue_wav(kind)
+            self.assertIsNotNone(wav_path)
+            self.assertTrue(os.path.isfile(wav_path))
+            with wave.open(wav_path, "rb") as wf:
+                self.assertEqual(wf.getnchannels(), 1)
+                self.assertEqual(wf.getframerate(), 22050)
+                self.assertGreater(wf.getnframes(), 100)
+        self.assertIsNone(self.hotas_mod._ensure_cue_wav("nonexistent_cue"))
+
+        b = self._make_bridge(tm_mode=False)
+        b._suppress_side_effects = True
+        b.config["settings"]["osd_notifications"] = True
+        b.config["settings"]["audio_cues"] = True
+        b._notify_osd("Test", "Body")
+        b._play_cue("detent")
+
+    def test_combined_hotas_32btn_8axis_mode(self):
+        from evdev import ecodes
+        class _FakeUi:
+            def __init__(self):
+                self.events = []
+            def write(self, t, c, v):
+                self.events.append((t, c, v))
+            def syn(self):
+                pass
+
+        b = self._make_bridge(tm_mode=False)
+        b.output_mode = "hotas"
+        b.ui = _FakeUi()
+        b._suppress_side_effects = True
+
+        self.assertEqual(len(self.hotas_mod.HOTAS_BTN_CODES), 32)
+        b.apply_action("JOY_1", 1)
+        b.apply_action("JOY_32", 1)
+        self.assertIn("B1", b.xbox_out["buttons"])
+        self.assertIn("B32", b.xbox_out["buttons"])
+        b.apply_action("JOY_32", 0)
+        self.assertNotIn("B32", b.xbox_out["buttons"])
+
+        b.apply_action("DPAD_LEFT", 1)
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_HAT0X, -1), b.ui.events)
+
+        b.twist_calibrated_center = True
+        b.axis_ranges["stick"]["ABS_RZ"] = (0, 2047)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_RZ, 2047))
+        rz_vals = [v for (t, c, v) in b.ui.events if t == ecodes.EV_ABS and c == ecodes.ABS_RZ]
+        self.assertTrue(rz_vals and rz_vals[-1] > 20000)
+
+        b.config["throttle"]["axes"]["ABS_Z"] = "AUX_SLIDER"
+        b.axis_ranges["throttle"]["ABS_Z"] = (0, 1023)
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 1023))
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_RUDDER, 32767), b.ui.events)
+
+        b.config["throttle"]["axes"]["ABS_X"] = "THROTTLE"
+        b.config["throttle"]["axes"]["ABS_Y"] = "THROTTLE"
+        b.config["settings"]["throttle_split_mode"] = "independent"
+        b.throttle_axes = {("throttle", "ABS_X"): (4095, 0, 4095), ("throttle", "ABS_Y"): (0, 0, 4095)}
+        b.ui.events.clear()
+        b.update_throttle_triggers()
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_Z, 32767), b.ui.events)
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_THROTTLE, 0), b.ui.events)
+
+    def test_split_dual_throttle_modes(self):
+        from evdev import ecodes
+        fn = self.hotas_mod.compute_split_throttle
+        self.assertEqual(fn(0.2, 0.8, "combined"), (0.5, 0.5, 0.0))
+        self.assertEqual(fn(0.2, 0.8, "independent"), (0.2, 0.8, 0.0))
+        m, r, yaw = fn(0.8, 0.2, "diff_yaw")
+        self.assertAlmostEqual(m, 0.5, places=3)
+        self.assertGreater(yaw, 0.5)
+        self.assertEqual(fn(0.50, 0.54, "diff_yaw")[2], 0.0)
+
+        # right_aux routes ABS_Y to split_right_role without mixing into throttle_axes
+        class _FakeUi:
+            def __init__(self):
+                self.events = []
+            def write(self, t, c, v):
+                self.events.append((t, c, v))
+            def syn(self):
+                pass
+
+        b = self._make_bridge(tm_mode=False)
+        b.output_mode = "hotas"
+        b.ui = _FakeUi()
+        b._suppress_side_effects = True
+        b.config["settings"]["throttle_split_mode"] = "right_aux"
+        b.config["settings"]["split_right_role"] = "AUX_SLIDER"
+        b.config["throttle"]["axes"]["ABS_X"] = "THROTTLE"
+        b.config["throttle"]["axes"]["ABS_Y"] = "THROTTLE"
+        b.axis_ranges["throttle"]["ABS_Y"] = (0, 4095)
+        b.handle_device_event("throttle", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Y, 4095))
+        self.assertNotIn(("throttle", "ABS_Y"), b.throttle_axes)
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_RUDDER, 32767), b.ui.events)
+
+    def test_gladiator_a1_ministick_dual_mode(self):
+        from evdev import ecodes
+        class _FakeUi:
+            def __init__(self):
+                self.events = []
+            def write(self, t, c, v):
+                self.events.append((t, c, v))
+            def syn(self):
+                pass
+
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b._suppress_side_effects = True
+        b.emit_telemetry = lambda: None
+        b.a1_hat_mode = False
+        b._a1_hat_x = 0
+        b._a1_hat_y = 0
+        b.axis_ranges["stick"]["ABS_RX"] = (0, 4095)
+
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_RX, 4095))
+        self.assertGreater(b.xbox_out["rx"], 20000)
+
+        b.apply_action("TOGGLE_A1_MODE", 1)
+        self.assertTrue(b.a1_hat_mode)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_RX, 4095))
+        self.assertEqual(b.xbox_out["dpad"][0], 1)
+        self.assertIn((ecodes.EV_ABS, ecodes.ABS_HAT0X, 1), b.ui.events)
+
+        b.apply_action("TOGGLE_A1_MODE", 1)
+        self.assertFalse(b.a1_hat_mode)
+        self.assertEqual(b.xbox_out["dpad"][0], 0)
+
+    def test_nvram_deeper_ng_decoder(self):
+        from port.nvram import (
+            decode_ng_booleans,
+            decode_ng_encoders_pov,
+            decode_ng_hat_axis2btn,
+            decode_ng_logical_buttons,
+            decode_ng_physical_buttons,
+            inspect_nvram,
+        )
+        prof = bytearray(0xC00)
+        # Physical button B1: opcode=3 (Logical/Shift/Tempo), submode=1, param=5, flags=0x22
+        prof[0x800:0x803] = bytes([(3 << 3) | 1, 5, 0x22])
+        # Boolean entry 0: target B10, func=13 (Axis2Btn / Multi-Step -> 13<<6 = 0x340)
+        prof[0x470 + 3] = 9
+        prof[0x470 + 5] = 0x40
+        prof[0x470 + 6] = 0x03
+        # Encoder/POV entry 0 at +0x270: mode=2, flags=0x11, base_btn=B21 (raw 20)
+        prof[0x270:0x276] = bytes([0x02, 0x00, 0x11, 0x00, 20, 0x00])
+        # HAT/Axis2Btn entry 0 at +0x2C0
+        prof[0x2C0:0x2C4] = bytes([0x05, 8 << 1, 0x01, 0x00])
+        # Logical slot 1 at +0x9E0
+        prof[0x9E0:0x9E4] = bytes([0x01, 0x02, 0x03, 0x04])
+
+        btns = decode_ng_physical_buttons(bytes(prof))
+        self.assertEqual(btns[0]["opcode_name"], "Logical / Shift / Tempo")
+        bools = decode_ng_booleans(bytes(prof))
+        self.assertEqual(bools[0]["func_name"], "Axis2Btn / Multi-Step")
+        enc = decode_ng_encoders_pov(bytes(prof))
+        self.assertEqual(len(enc), 1)
+        self.assertEqual(enc[0]["base_btn"], 21)
+        h2b = decode_ng_hat_axis2btn(bytes(prof))
+        self.assertEqual(len(h2b), 1)
+        self.assertEqual(h2b[0]["target_btn"], 9)
+        log = decode_ng_logical_buttons(bytes(prof))
+        self.assertEqual(len(log), 1)
+        self.assertEqual(log[0]["slot"], 1)
+
+        info = inspect_nvram(bytes(prof), ng=True)
+        self.assertEqual(info["profile_stats"]["active_buttons"], 1)
+        self.assertEqual(info["profile_stats"]["active_booleans"], 1)
+        self.assertEqual(info["profile_stats"]["active_encoders_pov"], 1)
+        self.assertEqual(info["profile_stats"]["active_logical_slots"], 1)
 
 
 if __name__ == "__main__":

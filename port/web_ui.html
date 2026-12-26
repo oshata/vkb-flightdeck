@@ -2680,6 +2680,16 @@
           p.textContent = "Header Flags: " + Object.entries(res.flags).map(([k, v]) => `${k}=${v}`).join(", ");
           sum.appendChild(p);
         }
+        if (res.profile_stats) {
+          const st = res.profile_stats;
+          const p = document.createElement("div");
+          p.style.cssText = "margin-top:4px;font-family:var(--mono);font-size:11.5px;color:var(--dim);";
+          p.textContent =
+            `Stats: ${st.active_buttons} physical btns | ${st.active_booleans} booleans/axis2btn | ` +
+            `${st.active_encoders_pov} encoders/POV | ${st.active_hat_axis2btn} hat/a2b | ` +
+            `${st.active_logical_slots} logical slots | ${Math.round((st.nonzero_ratio || 0) * 100)}% non-zero`;
+          sum.appendChild(p);
+        }
         wrap.appendChild(sum);
         if (res.regions && res.regions.length) {
           wrap.appendChild(makeSimpleTable(
@@ -2688,18 +2698,40 @@
             res.regions.map(r => [r.name, r.rel_offset, `${r.size} B`, r.nonzero, r.head_hex]),
           ));
         }
+        if (res.encoders_pov_ng && res.encoders_pov_ng.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded NG Encoders / POV @+0x270 (${res.encoders_pov_ng.length})`,
+            ["Index", "Offset", "Mode", "Base Btn", "Flags", "Raw Hex"],
+            res.encoders_pov_ng.map(e => [e.index, e.offset, e.mode, `B${e.base_btn}`, `0x${e.flags.toString(16)}`, e.raw_hex]),
+          ));
+        }
         if (res.buttons_ng && res.buttons_ng.length) {
           wrap.appendChild(makeSimpleTable(
             `Decoded NG Physical Buttons @+0x800 (${res.buttons_ng.length})`,
-            ["Phys Btn", "Offset", "Opcode", "Submode", "Param", "2-Slot", "Flags"],
-            res.buttons_ng.map(b => [`B${b.phys_btn}`, b.offset, b.opcode, b.submode, b.param, b.two_slot ? "yes" : "no", `0x${b.flags.toString(16)}`]),
+            ["Phys Btn", "Offset", "Function", "Submode", "Param", "2-Slot", "Flags"],
+            res.buttons_ng.map(b => [
+              `B${b.phys_btn}`, b.offset,
+              b.opcode_name ? `${b.opcode}: ${b.opcode_name}` : b.opcode,
+              b.submode, b.param, b.two_slot ? "yes" : "no", `0x${b.flags.toString(16)}`,
+            ]),
           ));
         }
         if (res.booleans_ng && res.booleans_ng.length) {
           wrap.appendChild(makeSimpleTable(
             `Decoded NG Booleans / Axis2Btn @+0x470 (${res.booleans_ng.length})`,
-            ["Index", "Offset", "Target Btn", "Func", "Virtual", "Span"],
-            res.booleans_ng.map(b => [b.index, b.offset, `B${b.target_btn}`, b.func_code, b.virtual_layer ? "yes" : "no", b.span]),
+            ["Index", "Offset", "Target Btn", "Function", "Virtual", "Span"],
+            res.booleans_ng.map(b => [
+              b.index, b.offset, `B${b.target_btn}`,
+              b.func_name ? `${b.func_code}: ${b.func_name}` : b.func_code,
+              b.virtual_layer ? "yes" : "no", b.span,
+            ]),
+          ));
+        }
+        if (res.logical_buttons_ng && res.logical_buttons_ng.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded NG Logical / Extended Slots @+0x9E0 (${res.logical_buttons_ng.length})`,
+            ["Slot", "Offset", "Bytes", "Raw Hex"],
+            res.logical_buttons_ng.map(l => [`L${l.slot}`, l.offset, `${l.b0}, ${l.b1}, ${l.b2}, ${l.b3}`, l.raw_hex]),
           ));
         }
         if (res.axes_classic && res.axes_classic.length) {

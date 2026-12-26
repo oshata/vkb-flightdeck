@@ -134,6 +134,11 @@ DEFAULT_SETTINGS = {
     "roller_steps": 24,
     "roller_up_action": "WHEEL_UP",
     "roller_down_action": "WHEEL_DOWN",
+    "osd_notifications": True,
+    "audio_cues": False,
+    "throttle_split_mode": "combined",
+    "split_right_role": "AUX_SLIDER",
+    "a1_ministick_mode": "analog",
 }
 
 DEFAULT_SLOTS = {
@@ -346,6 +351,7 @@ last_input = {
     "active_auto_profile": None,
     "active_mode_dial": "",
     "active_detents": [],
+    "a1_hat_mode": False,
     "throttle_norm": 0.0,
     "device": None,
     "button": None,
@@ -1341,6 +1347,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-detents" type="button" class="menu-item" role="menuitem">Throttle Detents…</button>
         <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
         <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
+        <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
@@ -1402,6 +1409,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="panel-title">
         <span>Output &amp; Game Profile</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-tuning-gladiator" type="button" class="small" title="Configure Gladiator EVO A1 Ministick dual-mode, base wheel, En1, and Sw1">Gladiator Base…</button>
           <button id="btn-tuning-encoders" type="button" class="small" title="Quick presets for STECS Thumb Roller, Side Encoder, and Ring Finger Encoder">Roller &amp; Encoders…</button>
           <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
         </div>
@@ -1427,6 +1435,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <select id="opt-mode" class="bar-sel" style="margin-left:6px;">
             <option value="xbox">Xbox 360 + Keyboard (Recommended)</option>
             <option value="thrustmaster">Thrustmaster T.Flight HOTAS (uhid)</option>
+            <option value="hotas">Combined Virtual HOTAS (32 Btns, 8 Axes)</option>
           </select>
         </label>
       </div>
@@ -1481,6 +1490,29 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label><input type="checkbox" id="opt-invthr" /> Inv Throttle</label>
         <label title="Reverse pedal / rudder yaw direction"><input type="checkbox" id="opt-invrud" /> Inv Rudder</label>
         <label title="Automatically load mapped profiles when a matching game process launches"><input type="checkbox" id="opt-autoswitch" /> Auto Profile Switch</label>
+        <label title="Show non-blocking KDE/desktop OSD toast when switching Mode Dial, Detents, Shift, A1 Mode, or Pause"><input type="checkbox" id="opt-osd" /> OSD Alerts</label>
+        <label title="Play subtle synthesized PipeWire audio clicks/chimes for detents, Mode Dial, Shift, and Pause"><input type="checkbox" id="opt-audio-cues" /> Audio Cues</label>
+      </div>
+      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
+        <label style="font-size:12px;font-weight:600;color:var(--muted);">STECS Split Levers
+          <select id="opt-split-mode" class="bar-sel" style="margin-left:6px;">
+            <option value="combined">Combined (Averaged)</option>
+            <option value="independent">Independent L / R (HOTAS mode)</option>
+            <option value="diff_yaw">Differential Thrust Yaw Assist</option>
+            <option value="right_aux">Right Lever = Secondary Axis</option>
+          </select>
+        </label>
+        <label id="split-right-role-wrap" style="font-size:12px;font-weight:600;color:var(--muted);display:none;">Right Lever Role
+          <select id="opt-split-right-role" class="bar-sel" style="margin-left:6px;">
+            <option value="AUX_SLIDER">Aux Slider (HOTAS)</option>
+            <option value="RY">Camera Y (RY)</option>
+            <option value="STEP_WHEEL">Mouse Wheel Up/Down</option>
+            <option value="STEP_ZOOM">Zoom (Numpad +/-)</option>
+            <option value="STEP_RADAR">Radar / Flaps ([ / ])</option>
+            <option value="STEP_TRIM">Trim / Page (PgUp / PgDn)</option>
+            <option value="STEP_CUSTOM">Custom Step Actions</option>
+          </select>
+        </label>
       </div>
       <div id="mode-hint" class="mode-hint"></div>
     </div>
@@ -1784,6 +1816,64 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="dlg-actions">
     <button id="roller-encoders-cancel" type="button">Cancel</button>
     <button id="roller-encoders-save" type="button" class="primary">Apply Roller &amp; Encoders</button>
+  </div>
+</dialog>
+
+<dialog id="gladiator-base-dialog" closedby="any" aria-labelledby="gladiator-base-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="gladiator-base-title">Gladiator EVO Base &amp; A1 Ministick</h1>
+  <p>Configure the <strong>A1 Ministick</strong> dual-mode toggle (Analog Camera ↔ 4/8-way POV Hat), <strong>Base Wheel</strong> (<code>ABS_Z</code>), <strong>En1 Encoder</strong> (<code>B23</code>/<code>B24</code>), and <strong>Sw1 Switch</strong> (<code>B25</code>/<code>B26</code>).</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+    <button id="btn-glad-preset-flight" type="button" class="small">Flight Sim</button>
+    <button id="btn-glad-preset-space" type="button" class="small">Space Sim</button>
+    <button id="btn-glad-preset-arcade" type="button" class="small">Arcade Combat</button>
+  </div>
+  <div style="display:grid;gap:10px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">A1 Ministick (Dual-Mode)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Default Mode
+          <select id="glad-a1-mode" class="dlg-select" style="margin-bottom:0;">
+            <option value="analog">Analog Camera (RX / RY)</option>
+            <option value="hat">POV / D-Pad Hat Mode</option>
+          </select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">A1 Center Click (B20)
+          <select id="glad-a1-click" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Wheel (ABS_Z)</div>
+      <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Wheel Role
+        <select id="glad-wheel-role" class="dlg-select" style="margin-bottom:0;"></select>
+      </label>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Encoder En1 (B23 / B24)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">En1 Up (B23)
+          <select id="glad-en1-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">En1 Down (B24)
+          <select id="glad-en1-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Base Switch Sw1 (B25 / B26)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Sw1 Up (B25)
+          <select id="glad-sw1-up" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+        <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Sw1 Down (B26)
+          <select id="glad-sw1-down" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="gladiator-base-cancel" type="button">Cancel</button>
+    <button id="gladiator-base-save" type="button" class="primary">Apply Gladiator Base</button>
   </div>
 </dialog>
 
@@ -2218,13 +2308,17 @@ function getButtonActions() {
   const game = GAMES[currentGameId()];
   const mode = currentOutputMode();
   const isTm = mode === "thrustmaster";
+  const isHotas = mode === "hotas";
   const out = [
     ["NONE", "— Unassigned —", false],
     ["SHIFT", "★ Shift Layer Modifier (Hold)", false],
+    ["TOGGLE_A1_MODE", "★ Toggle A1 Ministick (Analog ↔ POV Hat)", false],
   ];
   for (const key of ACTION_ORDER) {
     const label = game.labels[key] || key;
-    if (isTm) {
+    if (isHotas) {
+      out.push([key, `${label} (HOTAS)`, false]);
+    } else if (isTm) {
       if (XBOX_ONLY_ACTIONS.has(key)) {
         out.push([key, `${label} (Xbox-only)`, true]);
       } else if (TM_BTN_NUMS[key]) {
@@ -2234,6 +2328,11 @@ function getButtonActions() {
       }
     } else {
       out.push([key, `${label} (${XBOX_HINTS[key]})`, false]);
+    }
+  }
+  if (isHotas) {
+    for (let i = 15; i <= 32; i++) {
+      out.push([`JOY_${i}`, `HOTAS Button ${i}`, false]);
     }
   }
   for (const [k, lbl] of KB_ACTIONS) {
@@ -2246,7 +2345,32 @@ function getButtonActions() {
 }
 
 function getAxisOptions() {
-  const isTm = currentOutputMode() === "thrustmaster";
+  const mode = currentOutputMode();
+  const isTm = mode === "thrustmaster";
+  const isHotas = mode === "hotas";
+  if (isHotas) {
+    return [
+      ["NONE", "— Unassigned —", false],
+      ["LX", "Roll (HOTAS X)", false],
+      ["LY", "Pitch (HOTAS Y)", false],
+      ["TWIST_YAW", "Yaw Twist (HOTAS Rz Analog)", false],
+      ["RUDDER_YAW", "Rudder Pedals (HOTAS Rz Analog)", false],
+      ["THROTTLE", "Throttle (Coupled / Split Z+Thr)", false],
+      ["THROTTLE_L", "Throttle Left Engine (HOTAS Z)", false],
+      ["THROTTLE_R", "Throttle Right Engine (HOTAS Thr)", false],
+      ["AUX_SLIDER", "Aux Slider / Wheel (HOTAS Rudder)", false],
+      ["STRAFE_X", "Strafe Left / Right (6DoF A/D)", false],
+      ["STRAFE_Y", "Strafe Up / Down (6DoF Space/Ctrl)", false],
+      ["STRAFE_Z", "Strafe Fwd / Back (6DoF W/S)", false],
+      ["STEP_WHEEL", "Thumb Roller → Mouse Wheel Up/Down", false],
+      ["STEP_ZOOM", "Thumb Roller → Zoom (Numpad +/-)", false],
+      ["STEP_RADAR", "Thumb Roller → Radar / Flaps ([ / ])", false],
+      ["STEP_TRIM", "Thumb Roller → Trim / Page (PgUp / PgDn)", false],
+      ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
+      ["RX", "Camera X (HOTAS RX)", false],
+      ["RY", "Camera Y (HOTAS RY)", false],
+    ];
+  }
   if (isTm) {
     return [
       ["NONE", "— Unassigned —", false],
@@ -3086,14 +3210,17 @@ function drawCurve() {
 function updateModeUI() {
   const mode = currentOutputMode();
   const isTm = mode === "thrustmaster";
+  const isHotas = mode === "hotas";
   document.querySelectorAll(".xbox-only-ctrl").forEach(el => {
-    el.classList.toggle("mode-inactive", isTm);
+    el.classList.toggle("mode-inactive", isTm || isHotas);
   });
   const game = GAMES[currentGameId()];
   const rec = game.recommended_mode === "thrustmaster" ? "T.Flight Hotas 4" : "Xbox 360 + KB";
-  document.getElementById("mode-hint").textContent = isTm
-    ? `T.Flight Hotas 4 active: true analog Throttle & Rudder (Rz), 1 Hat, and Buttons 1–12 + Virtual Keyboard. (Recommended for ${game.name}: ${rec})`
-    : `Xbox 360 + KB active: split LT/RT throttle, digital LB/RB twist yaw, and dual-stick Camera RX/RY. (Recommended for ${game.name}: ${rec})`;
+  document.getElementById("mode-hint").textContent = isHotas
+    ? `Combined Virtual HOTAS active: 1 unified 32-button, 8-axis joystick + Virtual Keyboard & Mouse Wheel. Ideal for sims that only read Controller #1 or split throttles.`
+    : isTm
+      ? `T.Flight Hotas 4 active: true analog Throttle & Rudder (Rz), 1 Hat, and Buttons 1–12 + Virtual Keyboard. (Recommended for ${game.name}: ${rec})`
+      : `Xbox 360 + KB active: split LT/RT throttle, digital LB/RB twist yaw, and dual-stick Camera RX/RY. (Recommended for ${game.name}: ${rec})`;
 }
 
 function renderSettings() {
@@ -3111,6 +3238,12 @@ function renderSettings() {
   document.getElementById("opt-invthr").checked = !!s.invert_throttle;
   document.getElementById("opt-invrud").checked = !!s.invert_rudder;
   document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
+  document.getElementById("opt-osd").checked = s.osd_notifications !== false;
+  document.getElementById("opt-audio-cues").checked = !!s.audio_cues;
+  const sm = s.throttle_split_mode || "combined";
+  document.getElementById("opt-split-mode").value = sm;
+  document.getElementById("opt-split-right-role").value = s.split_right_role || "AUX_SLIDER";
+  document.getElementById("split-right-role-wrap").style.display = (sm === "right_aux") ? "inline-flex" : "none";
   const { role, dz, expo: ex, sat, points, isOverride } = activeCurveParams();
   document.getElementById("opt-dz").value = dz;
   document.getElementById("lbl-dz").textContent = Math.round(dz * 100) + "%";
@@ -3449,6 +3582,14 @@ document.getElementById("opt-invry").addEventListener("change", e => { cfg.setti
 document.getElementById("opt-invthr").addEventListener("change", e => { cfg.settings.invert_throttle = e.target.checked; setDirty(true); });
 document.getElementById("opt-invrud").addEventListener("change", e => { cfg.settings.invert_rudder = e.target.checked; setDirty(true); });
 document.getElementById("opt-autoswitch").addEventListener("change", e => { cfg.settings.auto_switch = e.target.checked; setDirty(true); });
+document.getElementById("opt-osd").addEventListener("change", e => { cfg.settings.osd_notifications = e.target.checked; setDirty(true); });
+document.getElementById("opt-audio-cues").addEventListener("change", e => { cfg.settings.audio_cues = e.target.checked; setDirty(true); });
+document.getElementById("opt-split-mode").addEventListener("change", e => {
+  cfg.settings.throttle_split_mode = e.target.value;
+  document.getElementById("split-right-role-wrap").style.display = (e.target.value === "right_aux") ? "inline-flex" : "none";
+  setDirty(true);
+});
+document.getElementById("opt-split-right-role").addEventListener("change", e => { cfg.settings.split_right_role = e.target.value; setDirty(true); });
 
 document.getElementById("conflict-pill").addEventListener("click", () => {
   conflictPanelOpen = !conflictPanelOpen;
@@ -4669,6 +4810,76 @@ document.getElementById("roller-encoders-save").addEventListener("click", () => 
   showToast("Applied Roller & Encoders — Save & Apply to activate on bridge.");
 });
 
+// ---------------------------------------------------------------------------
+// Gladiator EVO Base & A1 Ministick Dual-Mode Dialog
+// ---------------------------------------------------------------------------
+function openGladiatorBaseModal() {
+  closeToolsPopover();
+  const s = cfg.settings || {};
+  const sAxes = (cfg.stick && cfg.stick.axes) || {};
+  const sBtns = (cfg.stick && cfg.stick.buttons) || {};
+  document.getElementById("glad-a1-mode").value = s.a1_ministick_mode || "analog";
+  populateActionSelect(document.getElementById("glad-a1-click"), sBtns["20"] || "TOGGLE_A1_MODE");
+  const wSel = document.getElementById("glad-wheel-role");
+  wSel.textContent = "";
+  for (const [val, lbl, dis] of getAxisOptions()) {
+    const o = document.createElement("option");
+    o.value = val; o.textContent = lbl; o.disabled = !!dis;
+    wSel.appendChild(o);
+  }
+  wSel.value = [...wSel.options].some(o => o.value === (sAxes.ABS_Z || "NONE")) ? (sAxes.ABS_Z || "NONE") : "NONE";
+  populateActionSelect(document.getElementById("glad-en1-up"), sBtns["23"] || "NONE");
+  populateActionSelect(document.getElementById("glad-en1-down"), sBtns["24"] || "NONE");
+  populateActionSelect(document.getElementById("glad-sw1-up"), sBtns["25"] || "NONE");
+  populateActionSelect(document.getElementById("glad-sw1-down"), sBtns["26"] || "NONE");
+  document.getElementById("gladiator-base-dialog").showModal();
+}
+
+function applyGladiatorPreset(p) {
+  document.getElementById("glad-a1-mode").value = p.a1Mode;
+  document.getElementById("glad-a1-click").value = p.a1Click;
+  document.getElementById("glad-wheel-role").value = p.wheel;
+  document.getElementById("glad-en1-up").value = p.en1Up;
+  document.getElementById("glad-en1-down").value = p.en1Down;
+  document.getElementById("glad-sw1-up").value = p.sw1Up;
+  document.getElementById("glad-sw1-down").value = p.sw1Down;
+}
+
+document.getElementById("btn-gladiator-base").addEventListener("click", openGladiatorBaseModal);
+document.getElementById("btn-tuning-gladiator").addEventListener("click", openGladiatorBaseModal);
+document.getElementById("btn-glad-preset-flight").addEventListener("click", () => {
+  applyGladiatorPreset({ a1Mode: "analog", a1Click: "TOGGLE_A1_MODE", wheel: "STEP_TRIM", en1Up: "KB_KP_PLUS", en1Down: "KB_KP_MINUS", sw1Up: "KB_G", sw1Down: "KB_F" });
+});
+document.getElementById("btn-glad-preset-space").addEventListener("click", () => {
+  applyGladiatorPreset({ a1Mode: "analog", a1Click: "TOGGLE_A1_MODE", wheel: "STEP_WHEEL", en1Up: "KB_RBRACE", en1Down: "KB_LBRACE", sw1Up: "KB_T", sw1Down: "KB_C" });
+});
+document.getElementById("btn-glad-preset-arcade").addEventListener("click", () => {
+  applyGladiatorPreset({ a1Mode: "hat", a1Click: "TOGGLE_A1_MODE", wheel: "NONE", en1Up: "Y", en1Down: "X", sw1Up: "FLARES", sw1Down: "HIGH_G" });
+});
+document.getElementById("gladiator-base-cancel").addEventListener("click", () => {
+  document.getElementById("gladiator-base-dialog").close();
+});
+document.getElementById("gladiator-base-save").addEventListener("click", () => {
+  cfg.settings ||= {};
+  cfg.stick ||= { buttons: {}, axes: {}, hat: "DPAD" };
+  cfg.stick.axes ||= {};
+  cfg.stick.buttons ||= {};
+  cfg.settings.a1_ministick_mode = document.getElementById("glad-a1-mode").value;
+  const wheel = document.getElementById("glad-wheel-role").value;
+  if (wheel && wheel !== "NONE") cfg.stick.axes.ABS_Z = wheel;
+  else delete cfg.stick.axes.ABS_Z;
+  const setBtn = (k, v) => { if (v && v !== "NONE") cfg.stick.buttons[k] = v; else delete cfg.stick.buttons[k]; };
+  setBtn("20", document.getElementById("glad-a1-click").value);
+  setBtn("23", document.getElementById("glad-en1-up").value);
+  setBtn("24", document.getElementById("glad-en1-down").value);
+  setBtn("25", document.getElementById("glad-sw1-up").value);
+  setBtn("26", document.getElementById("glad-sw1-down").value);
+  setDirty(true);
+  document.getElementById("gladiator-base-dialog").close();
+  renderAll();
+  showToast("Applied Gladiator Base & A1 — Save & Apply to activate on bridge.");
+});
+
 function buildKneeboardDOM(target) {
   target.textContent = "";
   const game = GAMES[currentGameId()];
@@ -4981,7 +5192,11 @@ setInterval(async () => {
         s.textContent = val;
         ro.appendChild(s);
       };
-      if (data.output_mode === "thrustmaster") {
+      if (data.output_mode === "hotas") {
+        addPart("HOTAS: ", `X:${pct(x.lx)}% Y:${pct(x.ly)}% Rz:${pct(x.rx)}%`);
+        addPart(" | ", `Z:${tpct(x.rt)}% Thr:${tpct(x.lt)}%`);
+        addPart(" | Btns: ", btns);
+      } else if (data.output_mode === "thrustmaster") {
         addPart("T.Flight: ", `X:${pct(x.lx)}% Y:${pct(x.ly)}%`);
         addPart(" | ", `Rz:${pct(x.rx)}% Thr:${tpct(x.rt)}%`);
         addPart(" | Btns: ", btns);

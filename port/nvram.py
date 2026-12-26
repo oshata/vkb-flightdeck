@@ -63,6 +63,30 @@ def _describe_region(buf: bytes, base_offset: int, name: str, rel: int, size: in
     }
 
 
+NG_BUTTON_OPCODES = {
+    0: "Button / Standard",
+    1: "Toggle / Latch",
+    2: "Generator / Pulse",
+    3: "Logical / Shift / Tempo",
+    4: "Extended (2-Slot)",
+    5: "Switch / Mode",
+    6: "Encoder / Step",
+    7: "HAT / POV",
+    12: "Extended Macro (2-Slot)",
+}
+
+NG_BOOL_FUNCS = {
+    0: "None",
+    1: "AND",
+    2: "OR",
+    3: "XOR",
+    4: "JMP",
+    5: "NOT",
+    13: "Axis2Btn / Multi-Step",
+    17: "Range / Band",
+}
+
+
 def decode_ng_physical_buttons(prof: bytes) -> list[dict]:
     """Decode the 128 x 3-byte physical button table at +0x800 in a 0xC00 NG profile."""
     out: list[dict] = []
@@ -79,6 +103,7 @@ def decode_ng_physical_buttons(prof: bytes) -> list[dict]:
             "phys_btn": idx + 1,
             "offset": f"0x{off:03x}",
             "opcode": opcode,
+            "opcode_name": NG_BUTTON_OPCODES.get(opcode, f"Opcode {opcode}"),
             "submode": b0 & 7,
             "param": b1 & 0x7F,
             "two_slot": opcode in (4, 12),
@@ -99,13 +124,82 @@ def decode_ng_booleans(prof: bytes, max_entries: int = 32) -> list[dict]:
         fn_bits = (rec[5] | (rec[6] << 8)) & 0x7C0
         if fn_bits == 0 or rec[3] == 0xFF:
             continue
+        fcode = fn_bits >> 6
         out.append({
             "index": idx,
             "offset": f"0x{off:03x}",
             "target_btn": rec[3] + 1,
-            "func_code": fn_bits >> 6,
+            "func_code": fcode,
+            "func_name": NG_BOOL_FUNCS.get(fcode, f"Func {fcode}"),
             "virtual_layer": bool(rec[5] & 2),
             "span": (rec[6] & 0x78) >> 3,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
+
+def decode_ng_encoders_pov(prof: bytes, max_entries: int = 12) -> list[dict]:
+    """Decode 6-byte Encoder / POV-to-Buttons records at +0x270..+0x2B7 (before +0x2B9 shift hdr)."""
+    out: list[dict] = []
+    for idx in range(max_entries):
+        off = 0x270 + idx * 6
+        if off + 6 > len(prof):
+            break
+        rec = prof[off:off + 6]
+        if rec == b"\x00" * 6 or rec == b"\xff" * 6:
+            continue
+        mode = rec[0] & 7
+        base_raw = rec[4] & 0x7F
+        if mode == 0 and base_raw == 0:
+            continue
+        out.append({
+            "index": idx,
+            "offset": f"0x{off:03x}",
+            "mode": mode,
+            "flags": rec[2],
+            "base_btn": base_raw + 1,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
+
+def decode_ng_hat_axis2btn(prof: bytes, max_entries: int = 16) -> list[dict]:
+    """Decode 4-byte HAT / Axis2Btn mapping entries at +0x2C0 in a 0xC00 NG profile."""
+    out: list[dict] = []
+    for idx in range(max_entries):
+        off = 0x2C0 + idx * 4
+        if off + 4 > len(prof):
+            break
+        rec = prof[off:off + 4]
+        if rec == b"\x00" * 4 or rec == b"\xff" * 4:
+            continue
+        out.append({
+            "index": idx,
+            "offset": f"0x{off:03x}",
+            "flags": rec[0],
+            "target_btn": (rec[1] >> 1) + 1,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
+
+def decode_ng_logical_buttons(prof: bytes) -> list[dict]:
+    """Scan +0x9E0..+0xBBF (480 B) as 120 x 4-byte logical/extended button slots."""
+    out: list[dict] = []
+    if len(prof) < 0x9E0 + 0x1E0:
+        return out
+    for slot in range(120):
+        off = 0x9E0 + slot * 4
+        rec = prof[off:off + 4]
+        if rec == b"\x00" * 4 or rec == b"\xff" * 4:
+            continue
+        out.append({
+            "slot": slot + 1,
+            "offset": f"0x{off:03x}",
+            "b0": rec[0],
+            "b1": rec[1],
+            "b2": rec[2],
+            "b3": rec[3],
             "raw_hex": rec.hex(),
         })
     return out
@@ -123,6 +217,9 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
     axes_classic: list[dict] = []
     buttons_ng: list[dict] = []
     booleans_ng: list[dict] = []
+    encoders_pov_ng: list[dict] = []
+    hat_axis2btn_ng: list[dict] = []
+    logical_buttons_ng: list[dict] = []
     shift_header_ng: dict = {}
 
     if ng:
@@ -156,6 +253,9 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
             ]
             buttons_ng = decode_ng_physical_buttons(prof)
             booleans_ng = decode_ng_booleans(prof)
+            encoders_pov_ng = decode_ng_encoders_pov(prof)
+            hat_axis2btn_ng = decode_ng_hat_axis2btn(prof)
+            logical_buttons_ng = decode_ng_logical_buttons(prof)
             shift_header_ng = {
                 "enabled": bool(prof[0x2BB] & 1),
                 "base_btn": (prof[0x2B9] >> 1) + 1,
@@ -195,6 +295,14 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
     likely_encrypted = (
         len(work) >= 512 and unique_bytes >= 245 and (zero_bytes / len(work)) < 0.05
     )
+    profile_stats = {
+        "active_buttons": len(buttons_ng),
+        "active_booleans": len(booleans_ng),
+        "active_encoders_pov": len(encoders_pov_ng),
+        "active_hat_axis2btn": len(hat_axis2btn_ng),
+        "active_logical_slots": len(logical_buttons_ng),
+        "nonzero_ratio": round(1.0 - (zero_bytes / float(len(work))), 3),
+    }
 
     return {
         "experimental": True,
@@ -213,6 +321,10 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "axes_classic": axes_classic,
         "buttons_ng": buttons_ng,
         "booleans_ng": booleans_ng,
+        "encoders_pov_ng": encoders_pov_ng,
+        "hat_axis2btn_ng": hat_axis2btn_ng,
+        "logical_buttons_ng": logical_buttons_ng,
+        "profile_stats": profile_stats,
         "shift_header_ng": shift_header_ng,
         "preview_hex": work[:64].hex(" "),
     }

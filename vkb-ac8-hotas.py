@@ -21,11 +21,15 @@ import json
 import math
 import os
 import selectors
+import shutil
 import signal
 import socket
 import struct
+import subprocess
 import sys
+import tempfile
 import time
+import wave
 import evdev
 from evdev import ecodes, AbsInfo, UInput
 
@@ -113,6 +117,11 @@ DEFAULT_SETTINGS = {
     "roller_steps": 24,
     "roller_up_action": "WHEEL_UP",
     "roller_down_action": "WHEEL_DOWN",
+    "osd_notifications": True,
+    "audio_cues": False,
+    "throttle_split_mode": "combined",
+    "split_right_role": "AUX_SLIDER",
+    "a1_ministick_mode": "analog",
 }
 
 DEFAULT_WATCHERS = {
@@ -289,6 +298,93 @@ TM_ACTION_TO_BTN = {
     "A": 0, "B": 1, "X": 2, "Y": 3, "LB": 4, "RB": 5,
     "BACK": 6, "START": 7, "L3": 8, "R3": 9, "FLARES": 10, "HIGH_G": 11,
 }
+
+# Combined Virtual HOTAS mode: 32 buttons (B1..B16 on BTN_JOYSTICK..+15, B17..B32 on BTN_TRIGGER_HAPPY1..+15)
+HOTAS_BTN_CODES = [BTN_BASE + i for i in range(16)] + [ecodes.BTN_TRIGGER_HAPPY1 + i for i in range(16)]
+HOTAS_CODE_TO_NAME = {code: f"B{idx + 1}" for idx, code in enumerate(HOTAS_BTN_CODES)}
+HOTAS_ACTION_TO_KEY = {
+    "A": HOTAS_BTN_CODES[0],
+    "B": HOTAS_BTN_CODES[1],
+    "X": HOTAS_BTN_CODES[2],
+    "Y": HOTAS_BTN_CODES[3],
+    "LB": HOTAS_BTN_CODES[4],
+    "RB": HOTAS_BTN_CODES[5],
+    "BACK": HOTAS_BTN_CODES[6],
+    "START": HOTAS_BTN_CODES[7],
+    "L3": HOTAS_BTN_CODES[8],
+    "R3": HOTAS_BTN_CODES[9],
+    "FLARES": HOTAS_BTN_CODES[10],
+    "HIGH_G": HOTAS_BTN_CODES[11],
+    "LT": HOTAS_BTN_CODES[12],
+    "RT": HOTAS_BTN_CODES[13],
+}
+for _i, _code in enumerate(HOTAS_BTN_CODES):
+    HOTAS_ACTION_TO_KEY[f"JOY_{_i + 1}"] = _code
+
+CUE_SPECS = {
+    "detent": [(880.0, 0.045)],
+    "dial": [(660.0, 0.042), (880.0, 0.052)],
+    "shift_on": [(740.0, 0.040)],
+    "shift_off": [(520.0, 0.040)],
+    "pause": [(440.0, 0.052), (330.0, 0.062)],
+    "ministick": [(980.0, 0.045)],
+}
+
+
+def _ensure_cue_wav(kind: str) -> str | None:
+    """Generate and cache a tiny 16-bit mono 22050 Hz sine-envelope WAV cue."""
+    spec = CUE_SPECS.get(kind)
+    if not spec:
+        return None
+    cue_dir = os.path.join(tempfile.gettempdir(), "vkb-fd-cues")
+    path = os.path.join(cue_dir, f"{kind}.wav")
+    if os.path.exists(path) and os.path.getsize(path) > 44:
+        return path
+    try:
+        os.makedirs(cue_dir, exist_ok=True)
+        sr = 22050
+        samples = bytearray()
+        for freq, dur in spec:
+            n = max(1, int(sr * dur))
+            fade = max(1, int(sr * 0.008))
+            for i in range(n):
+                env = 1.0
+                if i < fade:
+                    env = i / float(fade)
+                elif i > n - fade:
+                    env = (n - i) / float(fade)
+                val = int(round(math.sin(2.0 * math.pi * freq * (i / float(sr))) * 0.22 * env * 32767))
+                samples.extend(struct.pack("<h", max(-32768, min(32767, val))))
+        tmp = path + ".tmp"
+        with wave.open(tmp, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(bytes(samples))
+        os.replace(tmp, path)
+        return path
+    except OSError:
+        return None
+
+
+def compute_split_throttle(norm_l: float, norm_r: float, mode: str = "combined"):
+    """Compute (main_norm, right_norm, diff_yaw) for STECS split-lever throttle modes."""
+    nl = max(0.0, min(1.0, float(norm_l)))
+    nr = max(0.0, min(1.0, float(norm_r)))
+    m = str(mode or "combined").strip().lower()
+    if m in ("independent", "right_aux"):
+        return nl, nr, 0.0
+    if m == "diff_yaw":
+        avg = (nl + nr) / 2.0
+        diff = nl - nr
+        if abs(diff) <= 0.06:
+            yaw = 0.0
+        else:
+            sign = 1.0 if diff > 0 else -1.0
+            yaw = max(-1.0, min(1.0, sign * (abs(diff) - 0.06) / 0.94))
+        return avg, avg, yaw
+    avg = (nl + nr) / 2.0
+    return avg, avg, 0.0
 
 
 def btn_num(code: int) -> int:
@@ -707,6 +803,21 @@ class AC8HotasBridge:
         }
 
         self.kb_cap = {ecodes.EV_KEY: list(KB_ACTION_TO_KEY.values())}
+        self.hotas_cap = {
+            ecodes.EV_KEY: list(HOTAS_BTN_CODES),
+            ecodes.EV_ABS: [
+                (ecodes.ABS_X, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_Y, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_Z, AbsInfo(0, 0, 32767, 0, 0, 0)),
+                (ecodes.ABS_RX, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_RY, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_RZ, AbsInfo(0, -32768, 32767, 16, 128, 0)),
+                (ecodes.ABS_THROTTLE, AbsInfo(0, 0, 32767, 0, 0, 0)),
+                (ecodes.ABS_RUDDER, AbsInfo(0, 0, 32767, 0, 0, 0)),
+                (ecodes.ABS_HAT0X, AbsInfo(0, -1, 1, 0, 0, 0)),
+                (ecodes.ABS_HAT0Y, AbsInfo(0, -1, 1, 0, 0, 0)),
+            ],
+        }
         self.mouse_cap = {
             ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
             ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT],
@@ -738,6 +849,10 @@ class AC8HotasBridge:
         self.active_detent_names = []
         self.throttle_norm = 0.0
         self.active_mode_dial = ""
+        self.a1_hat_mode = False
+        self._a1_hat_x = 0
+        self._a1_hat_y = 0
+        self._last_detent_notify = {}
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
         self.config = {}
@@ -769,7 +884,9 @@ class AC8HotasBridge:
             self._create_ui()
 
     def _create_ui(self):
-        want_tm = self.config.get("settings", {}).get("output_mode", "xbox") == "thrustmaster"
+        mode = self.config.get("settings", {}).get("output_mode", "xbox")
+        want_tm = mode == "thrustmaster"
+        want_hotas = mode == "hotas"
         if want_tm:
             if self.tm is None:
                 try:
@@ -779,7 +896,17 @@ class AC8HotasBridge:
                     print(f"UHID Thrustmaster unavailable ({e}), falling back to Xbox 360 mode", file=sys.stderr)
                     want_tm = False
 
-        if not want_tm:
+        if want_hotas:
+            self.output_mode = "hotas"
+            if self.ui is None:
+                self.ui = UInput(
+                    self.hotas_cap,
+                    name="VKB FlightDeck Combined HOTAS",
+                    vendor=0x231D,
+                    product=0xF001,
+                    version=0x0110,
+                )
+        elif not want_tm:
             self.output_mode = "xbox"
             if self.ui is None:
                 self.ui = UInput(
@@ -824,11 +951,18 @@ class AC8HotasBridge:
             self._active_detent_zones.clear()
         self.active_detent_names = []
         if self.ui is not None:
-            for code in ACTION_TO_KEY.values():
+            key_list = HOTAS_BTN_CODES if self.output_mode == "hotas" else (
+                list(ACTION_TO_KEY.values()) + [ecodes.BTN_THUMBL, ecodes.BTN_THUMBR]
+            )
+            for code in key_list:
                 self.ui.write(ecodes.EV_KEY, code, 0)
-            self.ui.write(ecodes.EV_KEY, ecodes.BTN_THUMBL, 0)
-            self.ui.write(ecodes.EV_KEY, ecodes.BTN_THUMBR, 0)
-            for code in (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY, ecodes.ABS_Z, ecodes.ABS_RZ, ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+            abs_list = (
+                ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY,
+                ecodes.ABS_Z, ecodes.ABS_RZ, ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y,
+            )
+            if self.output_mode == "hotas":
+                abs_list = abs_list + (ecodes.ABS_THROTTLE, ecodes.ABS_RUDDER)
+            for code in abs_list:
                 self.ui.write(ecodes.EV_ABS, code, 0)
             self.ui.syn()
         if self.kb is not None:
@@ -866,6 +1000,9 @@ class AC8HotasBridge:
             self.throttle_axes.clear()
             if hasattr(self, "_axis_step_pos"):
                 self._axis_step_pos.clear()
+            self.a1_hat_mode = self.config.get("settings", {}).get("a1_ministick_mode", "analog") == "hat"
+            self._a1_hat_x = 0
+            self._a1_hat_y = 0
             self._release_all()
             new_mode = self.config.get("settings", {}).get("output_mode", "xbox")
             if new_mode != old_mode and not self.paused:
@@ -914,12 +1051,66 @@ class AC8HotasBridge:
                 self._release_all()
                 self._close_ui()
                 print("Virtual Pad PAUSED (removed)")
+                self._notify_osd("VKB FlightDeck", "Virtual pad PAUSED", kind="pause")
+                self._play_cue("pause")
             else:
                 self._create_ui()
                 want_grab = bool(self.config.get("settings", {}).get("grab", False))
                 self._set_grab(want_grab)
                 print("Virtual Pad RESUMED")
+                self._notify_osd("VKB FlightDeck", "Virtual pad RESUMED", kind="dial")
+                self._play_cue("dial")
             self.emit_telemetry()
+
+    def _notify_osd(self, title: str, body: str, kind: str = "info"):
+        if getattr(self, "_suppress_side_effects", False):
+            return
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        if not settings.get("osd_notifications", True):
+            return
+        if not shutil.which("notify-send"):
+            return
+        try:
+            subprocess.Popen(
+                [
+                    "notify-send",
+                    "-a", "VKB FlightDeck",
+                    "-t", "1800",
+                    "-h", "string:x-canonical-private-synchronous:vkb-flightdeck",
+                    str(title),
+                    str(body),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            pass
+
+    def _play_cue(self, kind: str):
+        if getattr(self, "_suppress_side_effects", False):
+            return
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        if not settings.get("audio_cues", False):
+            return
+        wav_path = _ensure_cue_wav(kind)
+        if not wav_path:
+            return
+        for player in ("pw-play", "paplay", "aplay"):
+            exe = shutil.which(player)
+            if not exe:
+                continue
+            cmd = [exe, "-q", wav_path] if player == "aplay" else [exe, wav_path]
+            try:
+                subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            except OSError:
+                pass
+            return
 
     def emit_telemetry(self):
         now = time.monotonic()
@@ -940,6 +1131,7 @@ class AC8HotasBridge:
             "detected_models": self.detected_models,
             "active_auto_profile": self.active_auto_profile,
             "active_mode_dial": getattr(self, "active_mode_dial", ""),
+            "a1_hat_mode": bool(getattr(self, "a1_hat_mode", False)),
             "throttle_norm": round(getattr(self, "throttle_norm", 0.0), 4),
             "active_detents": list(getattr(self, "active_detent_names", [])),
             "device": self.last_device,
@@ -960,7 +1152,7 @@ class AC8HotasBridge:
     def _write_key(self, code: int, val: int):
         if self.ui is not None:
             self.ui.write(ecodes.EV_KEY, code, val)
-        name = KEY_TO_NAME.get(code)
+        name = (HOTAS_CODE_TO_NAME.get(code) if getattr(self, "output_mode", "xbox") == "hotas" else KEY_TO_NAME.get(code))
         if name:
             btns = self.xbox_out["buttons"]
             if val and name not in btns:
@@ -1162,6 +1354,13 @@ class AC8HotasBridge:
 
         for idx in entered:
             z = now_map[idx]
+            zname = str(z.get("name") or f"Detent {idx + 1}")
+            if not hasattr(self, "_last_detent_notify"):
+                self._last_detent_notify = {}
+            if t - self._last_detent_notify.get(idx, -999.0) >= 0.35:
+                self._last_detent_notify[idx] = t
+                self._notify_osd("Throttle Detent", zname, kind="detent")
+                self._play_cue("detent")
             act = str(z.get("action") or "").strip()
             trig = str(z.get("trigger") or "hold").strip().lower()
             if not act or act == "NONE":
@@ -1212,6 +1411,8 @@ class AC8HotasBridge:
                     except OSError:
                         pass
                     self.active_mode_dial = f"Pos {slot}: Detent {preset.get('label', target)}"
+                    self._notify_osd("STECS Mode Dial", self.active_mode_dial, kind="dial")
+                    self._play_cue("dial")
                     self.update_throttle_triggers()
                     self._sync_virtual_outputs()
             elif ttype == "profile":
@@ -1231,6 +1432,8 @@ class AC8HotasBridge:
                         self.reload_config()
                         self.active_mode_dial = f"Pos {slot}: Profile {target}"
                         self.active_auto_profile = target
+                        self._notify_osd("STECS Mode Dial", self.active_mode_dial, kind="dial")
+                        self._play_cue("dial")
                     except Exception as e:
                         if getattr(self, "debug", False):
                             print(f"mode_dial profile switch failed for {target}: {e}", file=sys.stderr)
@@ -1239,10 +1442,66 @@ class AC8HotasBridge:
 
     def update_throttle_triggers(self):
         settings = self.config.get("settings", DEFAULT_SETTINGS)
-        if self.tm is not None:
-            norm = self._normalized_throttle()
+        split_mode = str(settings.get("throttle_split_mode", "combined")).strip().lower()
+        t_axes = getattr(self, "throttle_axes", None) or {}
+
+        def _axis_pair_norms():
+            nl = None
+            nr = None
+            for (_s, ax), (v, lo, hi) in t_axes.items():
+                if hi <= lo:
+                    continue
+                nv = max(0.0, min(1.0, (v - lo) / float(hi - lo)))
+                if ax == "ABS_X":
+                    nl = nv
+                elif ax == "ABS_Y":
+                    nr = nv
+            if nl is None and nr is None:
+                base = self._normalized_throttle()
+                return base, base
+            if nl is None:
+                nl = nr
+            if nr is None:
+                nr = nl
+            return nl, nr
+
+        if getattr(self, "output_mode", "xbox") == "hotas":
+            nl, nr = _axis_pair_norms()
             if settings.get("invert_throttle", False):
-                norm = 1.0 - norm
+                nl, nr = 1.0 - nl, 1.0 - nr
+            main_n, right_n, diff_yaw = compute_split_throttle(nl, nr, split_mode)
+            main_n, _detent_cutoff = self._process_throttle_detents(main_n)
+            t_dz, t_expo, t_sat, t_pts = self._axis_curve("THROTTLE", 0.0, 1.0)
+            def _shape(v):
+                if t_dz > 0.0:
+                    v = 0.0 if v <= t_dz else min(1.0, (v - t_dz) / max(1e-6, 1.0 - t_dz))
+                if t_pts:
+                    v = eval_curve_points(v, t_pts)
+                elif t_expo != 1.0:
+                    v = math.pow(max(0.0, v), t_expo)
+                return max(0.0, min(1.0, v * t_sat))
+            m_out = _shape(main_n)
+            r_out = _shape(right_n) if split_mode == "independent" else m_out
+            z_val = int(round(m_out * 32767))
+            thr_val = int(round(r_out * 32767))
+            if self.ui is not None:
+                self.ui.write(ecodes.EV_ABS, ecodes.ABS_Z, z_val)
+                if split_mode != "right_aux":
+                    self.ui.write(ecodes.EV_ABS, ecodes.ABS_THROTTLE, thr_val)
+                if split_mode == "diff_yaw":
+                    yaw_val = int(round(diff_yaw * 32767))
+                    self.ui.write(ecodes.EV_ABS, ecodes.ABS_RZ, yaw_val)
+                    self.xbox_out["rx"] = yaw_val
+            self.xbox_out["rt"] = int(round(m_out * 255))
+            if split_mode == "independent":
+                self.xbox_out["lt"] = int(round(r_out * 255))
+            return
+
+        if self.tm is not None:
+            nl, nr = _axis_pair_norms()
+            if settings.get("invert_throttle", False):
+                nl, nr = 1.0 - nl, 1.0 - nr
+            norm, _right_n, diff_yaw = compute_split_throttle(nl, nr, split_mode)
             norm, _detent_cutoff = self._process_throttle_detents(norm)
             t_dz, t_expo, t_sat, t_pts = self._axis_curve("THROTTLE", 0.0, 1.0)
             if t_dz > 0.0:
@@ -1253,18 +1512,26 @@ class AC8HotasBridge:
                 norm = math.pow(max(0.0, norm), t_expo)
             norm = max(0.0, min(1.0, norm * t_sat))
             self.tm.throttle = int(round(norm * 255))
+            if split_mode == "diff_yaw":
+                self.tm.rz = max(0, min(255, int(round(127.5 + diff_yaw * 127.5))))
+                self.xbox_out["rx"] = int(round(diff_yaw * 32767))
             self.tm.send()
             self.xbox_out["rt"] = self.tm.throttle
             return
 
-        has_throttle_input = bool(getattr(self, "throttle_axes", None)) or getattr(self, "throttle", None) is not None
+        has_throttle_input = bool(t_axes) or getattr(self, "throttle", None) is not None
         norm = 0.0
         detent_idle_cutoff = False
+        diff_yaw = 0.0
         if has_throttle_input:
-            raw_norm = self._normalized_throttle()
+            nl, nr = _axis_pair_norms()
             if settings.get("invert_throttle", False):
-                raw_norm = 1.0 - raw_norm
+                nl, nr = 1.0 - nl, 1.0 - nr
+            raw_norm, _right_n, diff_yaw = compute_split_throttle(nl, nr, split_mode)
             norm, detent_idle_cutoff = self._process_throttle_detents(raw_norm)
+            if split_mode == "diff_yaw":
+                self._write_key(ecodes.BTN_TL, 1 if diff_yaw < -0.15 else 0)
+                self._write_key(ecodes.BTN_TR, 1 if diff_yaw > 0.15 else 0)
 
         effective_high_g = self.high_g_held or getattr(self, "_detent_high_g_held", False)
         effective_lt = self.lt_btn_held or getattr(self, "_detent_lt_held", False)
@@ -1363,7 +1630,32 @@ class AC8HotasBridge:
                 self.trigger_macro(action[6:], now=now)
             return
         if action == "SHIFT":
-            self.shift_held = bool(value)
+            new_shift = bool(value)
+            if new_shift != self.shift_held:
+                self.shift_held = new_shift
+                self._play_cue("shift_on" if new_shift else "shift_off")
+                if new_shift:
+                    self._notify_osd("VKB FlightDeck", "Shift Layer ACTIVE", kind="shift_on")
+            return
+        if action == "TOGGLE_A1_MODE":
+            if value:
+                self.a1_hat_mode = not bool(getattr(self, "a1_hat_mode", False))
+                self._a1_hat_x = 0
+                self._a1_hat_y = 0
+                if self.tm is not None:
+                    self.tm.hat_x = 0
+                    self.tm.hat_y = 0
+                    self.tm.send()
+                elif self.ui is not None:
+                    self._write_abs(ecodes.ABS_HAT0X, 0)
+                    self._write_abs(ecodes.ABS_HAT0Y, 0)
+                    self._write_abs(ecodes.ABS_RX, 0)
+                    self._write_abs(ecodes.ABS_RY, 0)
+                    self.ui.syn()
+                label = "POV Hat Mode" if self.a1_hat_mode else "Analog Camera Mode"
+                self._notify_osd("Gladiator A1 Ministick", label, kind="ministick")
+                self._play_cue("ministick")
+                self.emit_telemetry()
             return
         if action in ("WHEEL_UP", "WHEEL_DOWN"):
             if value:
@@ -1373,6 +1665,19 @@ class AC8HotasBridge:
             if self.kb is not None:
                 self.kb.write(ecodes.EV_KEY, KB_ACTION_TO_KEY[action], 1 if value else 0)
                 self.kb.syn()
+            return
+
+        if getattr(self, "output_mode", "xbox") == "hotas":
+            if action == "DPAD_UP":
+                self._write_abs(ecodes.ABS_HAT0Y, -1 if value else 0)
+            elif action == "DPAD_DOWN":
+                self._write_abs(ecodes.ABS_HAT0Y, 1 if value else 0)
+            elif action == "DPAD_LEFT":
+                self._write_abs(ecodes.ABS_HAT0X, -1 if value else 0)
+            elif action == "DPAD_RIGHT":
+                self._write_abs(ecodes.ABS_HAT0X, 1 if value else 0)
+            elif action in HOTAS_ACTION_TO_KEY:
+                self._write_key(HOTAS_ACTION_TO_KEY[action], 1 if value else 0)
             return
 
         if self.tm is not None:
@@ -1548,6 +1853,13 @@ class AC8HotasBridge:
                 return
 
             target = dev_cfg.get("axes", {}).get(axis_name, "")
+            if (
+                target == "THROTTLE"
+                and axis_name == "ABS_Y"
+                and str(settings.get("throttle_split_mode", "combined")).lower() == "right_aux"
+            ):
+                target = str(settings.get("split_right_role", "AUX_SLIDER"))
+
             if target == "LX":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LX", dz, expo)
@@ -1577,7 +1889,19 @@ class AC8HotasBridge:
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RX", cam_dz, 1.0)
-                self._write_abs(ecodes.ABS_RX, scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts))
+                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                if side == "stick" and getattr(self, "a1_hat_mode", False):
+                    hx = 1 if val > 14745 else (-1 if val < -14745 else 0)
+                    if hx != getattr(self, "_a1_hat_x", 0):
+                        self._a1_hat_x = hx
+                        if self.tm is not None:
+                            self.tm.hat_x = hx
+                            self.xbox_out["dpad"][0] = hx
+                            self.tm.send()
+                        else:
+                            self._write_abs(ecodes.ABS_HAT0X, hx)
+                else:
+                    self._write_abs(ecodes.ABS_RX, val)
             elif target == "RY":
                 default_max = 1023 if side == "throttle" else 4095
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
@@ -1585,7 +1909,43 @@ class AC8HotasBridge:
                 val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
-                self._write_abs(ecodes.ABS_RY, val)
+                if side == "stick" and getattr(self, "a1_hat_mode", False):
+                    hy = 1 if val > 14745 else (-1 if val < -14745 else 0)
+                    if hy != getattr(self, "_a1_hat_y", 0):
+                        self._a1_hat_y = hy
+                        if self.tm is not None:
+                            self.tm.hat_y = hy
+                            self.xbox_out["dpad"][1] = hy
+                            self.tm.send()
+                        else:
+                            self._write_abs(ecodes.ABS_HAT0Y, hy)
+                else:
+                    self._write_abs(ecodes.ABS_RY, val)
+            elif target == "AUX_SLIDER":
+                lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095 if side == "throttle" else 1023))
+                if hi > lo:
+                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    if self.output_mode == "hotas" and self.ui is not None:
+                        self.ui.write(ecodes.EV_ABS, ecodes.ABS_RUDDER, int(round(nv * 32767)))
+                    self.xbox_out["lt"] = int(round(nv * 255))
+            elif target == "THROTTLE_L":
+                lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
+                if hi > lo:
+                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    if settings.get("invert_throttle", False):
+                        nv = 1.0 - nv
+                    if self.output_mode == "hotas" and self.ui is not None:
+                        self.ui.write(ecodes.EV_ABS, ecodes.ABS_Z, int(round(nv * 32767)))
+                    self.xbox_out["rt"] = int(round(nv * 255))
+            elif target == "THROTTLE_R":
+                lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095))
+                if hi > lo:
+                    nv = max(0.0, min(1.0, (ev.value - lo) / float(hi - lo)))
+                    if settings.get("invert_throttle", False):
+                        nv = 1.0 - nv
+                    if self.output_mode == "hotas" and self.ui is not None:
+                        self.ui.write(ecodes.EV_ABS, ecodes.ABS_THROTTLE, int(round(nv * 32767)))
+                    self.xbox_out["lt"] = int(round(nv * 255))
             elif target == "TWIST_YAW":
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, 2047))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("TWIST_YAW", dz, expo)
@@ -1594,7 +1954,11 @@ class AC8HotasBridge:
                 if abs(ev.value - mid) <= half * 0.35:
                     self.twist_calibrated_center = True
                 if self.twist_calibrated_center:
-                    if self.tm is not None:
+                    if getattr(self, "output_mode", "xbox") == "hotas":
+                        scaled = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                        self._write_abs(ecodes.ABS_RZ, scaled)
+                        self.xbox_out["rx"] = scaled
+                    elif self.tm is not None:
                         scaled = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                         frac = max(0.0, min(1.0, 0.5 - (scaled / 65534.0)))
                         self.tm.rz = max(0, min(255, int(round(frac * 255))))
@@ -1612,7 +1976,11 @@ class AC8HotasBridge:
                 norm = scaled / 32767.0
                 if settings.get("invert_rudder", False):
                     norm = -norm
-                if self.tm is not None:
+                if getattr(self, "output_mode", "xbox") == "hotas":
+                    yaw_val = int(round(norm * 32767))
+                    self._write_abs(ecodes.ABS_RZ, yaw_val)
+                    self.xbox_out["rx"] = yaw_val
+                elif self.tm is not None:
                     self.tm.rz = max(0, min(255, int(round(127.5 + norm * 127.5))))
                     self.xbox_out["rx"] = int(round(norm * 32767))
                     self.tm.send()

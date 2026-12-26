@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-132%20passing-3fb97a?style=flat-square" alt="132 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-138%20passing-3fb97a?style=flat-square" alt="138 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -56,16 +56,18 @@ python3 -m port --mock ui
 
 ### Visual Configurator & Bridge
 - **Interactive VKB diagrams** with live button, hat, and axis highlights plus **Side-by-Side** Left/Right swap.
-- **Two output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), or Thrustmaster T.Flight Hotas 4 (`/dev/uhid`).
+- **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
-- **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, and a custom curve editor.
+- **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** analog ↔ POV hat toggle.
 
 ### Built for STECS Mini
 - **Software Throttle Detents:** Capture physical bumps with a live needle gauge, snap zones, and hold/pulse triggers — no flashing.
+- **Split Dual-Throttle:** Coupled average, independent L/R axes, differential thrust yaw assist, or right lever as a secondary axis.
 - **5-Position Mode Dial:** Turn `B3`–`B7` to switch **Saved Profiles** or **Detent Presets** on the fly.
 - **Thumb Roller & Encoders:** Turn `ABS_Z` into mouse wheel, zoom, radar, or trim ticks, with 1-click sim presets.
 
 ### Quality of Life
+- **In-game OSD alerts & optional audio cues:** Desktop notifications and subtle PipeWire chimes for Mode Dial, Detents, Shift, A1 Mode, and Pause.
 - **Auto profile switching** when a configured game launches, plus **Bundle Pack** export/import for sharing setups.
 - **Live conflict detector**, per-axis **Calibration Wizard**, and printable **Kneeboard Cheat Sheet**.
 - **Grab mode & pause combo:** Hide raw VKB devices from Proton, and hold `SYS + START` (`B1 + B2`) 1s in-game to pause.
@@ -105,13 +107,13 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Verified Read-Only Hardware Findings
 - Linux `hidraw` Feature report geometry auto-detection (`RID=0x59 / 129 B`).
 - `NJoy32 Type=6` commands verified read-only: `0x02` (Read Profile `3072 B`, `CRC-16/MODBUS ok=True`) and `0x0B` (Read CPUID `120 B`).
-- Automatic `SYS_Encode` RC4 decryption & firmware version decoding verified on **STECS Mini (`v2.19.9`)** and **Gladiator EVO R (`v2.20.C`)**.
+- Automatic `SYS_Encode` RC4 decryption, firmware version decoding, and read-only sub-table inspection (`+0x270` Encoders/POV, `+0x470` Booleans/Axis2Btn, `+0x800` Physical Buttons, `+0x9E0` Logical Slots) verified on **STECS Mini (`v2.19.9`)** and **Gladiator EVO R (`v2.20.C`)**.
 - udev rule `70-vkb-flightdeck.rules` ordered before systemd's `73-seat-late.rules` so `uaccess` applies cleanly to both stick and throttle.
 
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 132 tests passing
+python3 -m unittest discover -s tests -q   # 138 tests passing
 ```
 
 #### Project Layout
@@ -124,7 +126,7 @@ python3 -m unittest discover -s tests -q   # 132 tests passing
 | `port/` | Stdlib-only VKBDevCfg HID protocol port (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
-| `tests/` | 132 offline unit & integration tests |
+| `tests/` | 138 offline unit & integration tests |
 
 Proprietary Windows binaries (`VKBDevCfg-C.exe`) and large disassembly dumps (`disasm/text.asm`) are excluded via `.gitignore`.
 
