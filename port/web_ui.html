@@ -1069,6 +1069,31 @@
         </div>
 
         <div class="card">
+          <h2><span>Live RGB LED Lab (RAM-Only — <code>ProfileIDChange</code> 0xA5 0x0A)</span> <span class="exp-badge">Experimental</span></h2>
+          <p class="hint">Disassembled from <code>VKBDevCfg-C.exe</code> (<code>0x423954</code> / <code>0x423a98</code>). Sends a single RAM-only <code>SetFeature</code> report — <strong>zero flash writes</strong>. Hardware mode still requires explicit confirmation.</p>
+          <div class="form-grid">
+            <label class="field">LED ID (0–127) <input id="led-id" type="number" min="0" max="127" value="0"></label>
+            <label class="field">Red (0–7) <input id="led-r" type="number" min="0" max="7" value="0"></label>
+            <label class="field">Green (0–7) <input id="led-g" type="number" min="0" max="7" value="7"></label>
+            <label class="field">Blue (0–7) <input id="led-b" type="number" min="0" max="7" value="2"></label>
+            <label class="field">Mode
+              <select id="led-mode">
+                <option value="constant">Constant</option>
+                <option value="slow_blink">Slow Blink</option>
+                <option value="fast_blink">Fast Blink</option>
+                <option value="ultra_fast">Ultra Fast</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <button type="button" class="btn small" id="led-preview-btn">Preview LED Frame</button>
+            <button type="button" class="btn warn small" id="led-send-btn">Send RAM LED Test [Experimental]</button>
+          </div>
+          <pre id="led-out" class="code">No LED packet built yet.</pre>
+        </div>
+
+        <div class="card">
           <h2>
             <span>Link Geometry &amp; Timing (<code>port/config.py</code>)</span>
             <button type="button" class="btn primary small" id="cfg-save-btn">Apply Config</button>
@@ -2827,6 +2852,42 @@
           renderNvramDiffVisual(res);
           $("nvram-diff-out").textContent = JSON.stringify(res, null, 2);
           setStatus(res.identical ? "NVRAM dumps are identical." : `NVRAM diff: ${res.diff_count} byte(s) changed [Experimental]`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      function ledPayload() {
+        return {
+          led_id: Number($("led-id").value || 0),
+          r1: Number($("led-r").value || 0),
+          g1: Number($("led-g").value || 0),
+          b1: Number($("led-b").value || 0),
+          led_mode: $("led-mode").value,
+        };
+      }
+      $("led-preview-btn").addEventListener("click", async () => {
+        try {
+          const res = await api("/api/led/preview", {
+            method: "POST",
+            body: JSON.stringify(ledPayload()),
+          });
+          $("led-out").textContent =
+            `[DRY RUN · RAM-ONLY] RID=${res.report_id} | size=${res.report_size} B | count=${res.count} | crc=${res.crc_hex}\n` +
+            `frame: ${res.frame_hex}\nentry: ${res.entries_hex.join(" | ")}`;
+          setStatus(`LED frame preview ready (${res.crc_hex}).`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+      $("led-send-btn").addEventListener("click", async () => {
+        try {
+          const res = await postWithHardwareConfirm("/api/led/send", ledPayload(), "RAM-only RGB LED test packet");
+          if (!res) return;
+          $("led-out").textContent =
+            `[SENT · RAM-ONLY] RID=${res.report_id} | size=${res.report_size} B | count=${res.count} | crc=${res.crc_hex}\n` +
+            `sent : ${res.sent_hex}`;
+          setStatus("RAM-only LED test packet sent.", "ok", res.tap_file);
         } catch (err) {
           setStatus(err.message, "err");
         }

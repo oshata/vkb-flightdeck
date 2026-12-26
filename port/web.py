@@ -40,6 +40,7 @@ from .cli import (CALIBRATION_LABELS, _describe_outcome, _digests, _fmt_mask,
 from .config import Config, parse_block_mask
 from .frame import MARKER_REPLY, FrameError
 from .hid_link import DeviceNotFound, HidLink, probe_hidraw_feature_geometry
+from .led import LED_MODES, build_led_test_report, pack_led_entry, send_led_test
 from .mock import MockLink
 from .nvram import derive_njoy32_rc4_key, diff_nvram, inspect_nvram, rc4_crypt
 from .replay import ReplayError, ReplayLink
@@ -1338,6 +1339,70 @@ class WebState:
         except Exception as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, "diff_error", str(exc)) from exc
 
+    def _parse_led_entries(self, body: dict) -> list[bytes]:
+        raw_list = body.get("entries")
+        if raw_list is None:
+            raw_list = [{
+                "led_id": body.get("led_id", 0),
+                "r1": body.get("r1", 7),
+                "g1": body.get("g1", 0),
+                "b1": body.get("b1", 0),
+                "r2": body.get("r2", 0),
+                "g2": body.get("g2", 0),
+                "b2": body.get("b2", 0),
+                "color_mode": body.get("color_mode", 0),
+                "led_mode": body.get("led_mode", 1),
+            }]
+        if not isinstance(raw_list, list) or not (1 <= len(raw_list) <= 12):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_led_entries", "provide 1..12 LED entries")
+        out: list[bytes] = []
+        for idx, item in enumerate(raw_list):
+            if not isinstance(item, dict):
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_led_entry", f"entry {idx} must be an object")
+            lm_raw = item.get("led_mode", 1)
+            if isinstance(lm_raw, str):
+                lm = LED_MODES.get(lm_raw.strip().lower(), 1)
+            else:
+                lm = _parse_int(lm_raw, name="led_mode")
+            out.append(pack_led_entry(
+                _parse_int(item.get("led_id", 0), name="led_id"),
+                _parse_int(item.get("r1", 7), name="r1"),
+                _parse_int(item.get("g1", 0), name="g1"),
+                _parse_int(item.get("b1", 0), name="b1"),
+                _parse_int(item.get("r2", 0), name="r2"),
+                _parse_int(item.get("g2", 0), name="g2"),
+                _parse_int(item.get("b2", 0), name="b2"),
+                color_mode=_parse_int(item.get("color_mode", 0), name="color_mode"),
+                led_mode=lm,
+            ))
+        return out
+
+    def led_preview(self, body: dict) -> dict:
+        entries = self._parse_led_entries(body)
+        rid = int(getattr(self.cfg, "report_id", 0x59))
+        rsize = int(getattr(self.cfg, "report_size", 129))
+        report = build_led_test_report(entries, report_id=rid, report_size=rsize, nonce=(0x11, 0x22))
+        crc = report[3] | (report[4] << 8)
+        return {
+            "experimental": True,
+            "ram_only": True,
+            "report_id": f"0x{rid:02x}",
+            "report_size": len(report),
+            "count": len(entries),
+            "crc_hex": f"0x{crc:04x}",
+            "frame_hex": report[:max(16, 8 + len(entries) * 4)].hex(" "),
+            "entries_hex": [e.hex(" ") for e in entries],
+        }
+
+    def led_send(self, body: dict) -> dict:
+        with self._lock:
+            self._require_write_confirm(body, "sending a RAM-only RGB LED test packet")
+            entries = self._parse_led_entries(body)
+            tap = body.get("tap")
+            res, tap_name = self._with_link(tap, lambda link: send_led_test(link, self.cfg, entries))
+            res["tap_file"] = tap_name
+            return res
+
 
 def send_bytes(handler: BaseHTTPRequestHandler, status: int, content_type: str,
                data: bytes, extra_headers: dict[str, str] | None = None) -> None:
@@ -1480,6 +1545,8 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
         "/njoy32/read-profile": state.read_njoy32_profile,
+        "/led/preview": state.led_preview,
+        "/led/send": state.led_send,
     }
     fn = routes.get(sub)
     if fn is None:

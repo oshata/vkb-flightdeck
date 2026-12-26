@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-138%20passing-3fb97a?style=flat-square" alt="138 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-142%20passing-3fb97a?style=flat-square" alt="142 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -58,7 +58,9 @@ python3 -m port --mock ui
 - **Interactive VKB diagrams** with live button, hat, and axis highlights plus **Side-by-Side** Left/Right swap.
 - **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
-- **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** analog ↔ POV hat toggle.
+- **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
+- **Live Virtual Tester & Diagnostics:** Built-in 8-axis, POV hat, and 32-button live tester with `/dev/uinput`, `/dev/uhid`, udev, and Steam Input double-input checks.
+- **Sim Binding Exporters:** Generate starter configs for **Elite Dangerous** (`.binds`), **Star Citizen** (`.xml`), and **DCS World** (`.diff.lua`).
 
 ### Built for STECS Mini
 - **Software Throttle Detents:** Capture physical bumps with a live needle gauge, snap zones, and hold/pulse triggers — no flashing.
@@ -99,7 +101,7 @@ python3 -m port --mock ui
 Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-native port of VKBDevCfg's USB HID protocol.
 
 - **Safe & verified read-only:** Scans connected VKB devices, checks HID access, reads live NJoy32 profiles and CPUIDs, and decrypts `SYS_Encode` profiles automatically.
-- **Strictly guarded writes:** Every mutating or flashing action (`write`, `restore`, `partial`, `short`, and Hardware mode writes) is labeled **`[Experimental]`** and requires explicit confirmation (`--yes` on CLI or a warning dialog in the UI).
+- **Strictly guarded writes:** Every mutating or flashing action (`write`, `restore`, `partial`, `short`, Hardware mode writes, and the RAM-only **RGB LED Lab** `0xA5 0x0A`) is labeled **`[Experimental]`** and requires explicit confirmation (`--yes` on CLI or a warning dialog in the UI).
 
 <details>
 <summary><strong>Technical details (NJoy32 protocol, tests &amp; project layout)</strong></summary>
@@ -113,7 +115,7 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 138 tests passing
+python3 -m unittest discover -s tests -q   # 142 tests passing
 ```
 
 #### Project Layout
@@ -123,10 +125,10 @@ python3 -m unittest discover -s tests -q   # 138 tests passing
 | `vkb-ac8-configurator.py` | Unified web UI (diagrams, Detents, Mode Dial, Roller/Encoders, embedded Hardware Bench) |
 | `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Virtual Wheel) / `uhid` (T.Flight Hotas 4) daemon |
 | `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray applet |
-| `port/` | Stdlib-only VKBDevCfg HID protocol port (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`) |
+| `port/` | Stdlib-only VKBDevCfg HID protocol port (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `vkb-capture-helper.sh` |
-| `tests/` | 138 offline unit & integration tests |
+| `tests/` | 142 offline unit & integration tests |
 
 Proprietary Windows binaries (`VKBDevCfg-C.exe`) and large disassembly dumps (`disasm/text.asm`) are excluded via `.gitignore`.
 

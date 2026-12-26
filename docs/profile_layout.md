@@ -56,6 +56,14 @@ When reading or writing on Next-Gen hardware:
 | `+0x01D` | `0xf08e05` | Active profile byte (`DAT_00dab43c`) | **A** |
 | `+0x330..+0x3AF` | `0xf09118` | **8 × 16-byte axis descriptor records** (`byte[+2] & 0x1F` = sensor/source code) | **A** |
 
-## 5. Live LED Test Command (`Test_Leds_Packet_Setup.c` @ `0x423a98`)
+## 5. Live LED Test Command (`Test_Leds_Packet_Setup.c` @ `0x423a98` → `ProfileIDChange` @ `0x423954`)
 
-Up to `12` LED entries (`0x4d78 + i*6` for Classic, `0x4f58 + i*6` for NG) are packed into 4-byte wire slots `[led_id & 0x7f, ...]` whenever `(entry[3] & 0x10) != 0`, and dispatched via `ProfileIDChange()`.
+RAM-only (zero flash writes). Disassembled directly from `VKBDevCfg-C.exe` v0.93.89 (`0x423954..0x423a96`):
+
+- **Feature Report Layout (`port/led.py`):**
+  - `buf[0]` = `ReportID` (`0x59` on STECS Mini & Gladiator EVO R)
+  - `buf[1]` = `0xA5`, `buf[2]` = `0x0A`
+  - `buf[3..4]` = `crc16_fast(buf[5 : 5 + count * 3 + 3])` (little-endian; exact length formula `lea (%ebx,%ebx,2),%ecx; add $3,%cx` @ `0x423a42`)
+  - `buf[5..6]` = 2-byte nonce (`rand() % 0xFF`)
+  - `buf[7]` = `count` (number of packed LED entries, `0..12`)
+  - `buf[8..]` = `count` × 4-byte entries `[led_id & 0x7F, byte1, byte2, byte3]` (up to 12 entries from `0x4d78 + i*6` Classic / `0x4f58 + i*6` NG when `(entry[3] & 0x10) != 0`).

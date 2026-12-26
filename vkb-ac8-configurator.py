@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import selectors
+import shutil
 import signal
 import socket
 import subprocess
@@ -67,6 +68,7 @@ def _data_dir():
     return BIN_DIR
 
 from port.config import Config as HwConfig
+from port.sim_export import export_sim_profile
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
                       handle_api_post as hw_handle_post,
                       serve_ui_html as hw_serve_ui_html)
@@ -139,6 +141,8 @@ DEFAULT_SETTINGS = {
     "throttle_split_mode": "combined",
     "split_right_role": "AUX_SLIDER",
     "a1_ministick_mode": "analog",
+    "a1_cycle_mouse": True,
+    "mouse_speed": 14,
 }
 
 DEFAULT_SLOTS = {
@@ -352,6 +356,7 @@ last_input = {
     "active_mode_dial": "",
     "active_detents": [],
     "a1_hat_mode": False,
+    "a1_mode": "analog",
     "throttle_norm": 0.0,
     "device": None,
     "button": None,
@@ -478,6 +483,128 @@ def delete_profile(name):
         os.remove(p)
 
 
+def run_system_diagnostics(cfg):
+    checks = []
+
+    def add(check_id, label, status, detail):
+        checks.append({"id": check_id, "label": label, "status": status, "detail": detail})
+
+    # Virtual input devices
+    for dev_path, name, req in (
+        ("/dev/uinput", "Virtual Xbox / Keyboard / Mouse (/dev/uinput)", True),
+        ("/dev/uhid", "Virtual T.Flight Hotas 4 (/dev/uhid)", False),
+    ):
+        if os.path.exists(dev_path):
+            ok = os.access(dev_path, os.R_OK | os.W_OK)
+            add(
+                dev_path.strip("/").replace("/", "_"),
+                name,
+                "pass" if ok else "fail",
+                "Readable and writable by current user." if ok else f"Permission denied on {dev_path} (check udev rules or input group).",
+            )
+        else:
+            add(
+                dev_path.strip("/").replace("/", "_"),
+                name,
+                "fail" if req else "warn",
+                f"{dev_path} not present (kernel module may not be loaded).",
+            )
+
+    # udev rule presence
+    rule_paths = [
+        "/etc/udev/rules.d/70-vkb-flightdeck.rules",
+        "/usr/lib/udev/rules.d/70-vkb-flightdeck.rules",
+    ]
+    found_rule = next((p for p in rule_paths if os.path.exists(p)), None)
+    add(
+        "udev_rule",
+        "VKB udev permissions (70-vkb-flightdeck.rules)",
+        "pass" if found_rule else "warn",
+        f"Installed at {found_rule}." if found_rule else "Not installed. Run scripts/install-udev-rules.sh for non-root hidraw access.",
+    )
+
+    # VKB USB evdev scan
+    vkb_devs = []
+    try:
+        for p in evdev.list_devices():
+            try:
+                d = evdev.InputDevice(p)
+                if getattr(d.info, "vendor", 0) == 0x231D:
+                    vkb_devs.append(f"{d.name} ({p})")
+                d.close()
+            except Exception:
+                continue
+    except Exception:
+        pass
+    add(
+        "vkb_evdev",
+        "VKB USB Controllers (VID 0x231D)",
+        "pass" if vkb_devs else "warn",
+        ", ".join(vkb_devs) if vkb_devs else "No VKB controllers currently detected via evdev.",
+    )
+
+    # Steam Input conflict check
+    steam_running = False
+    try:
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open(f"/proc/{pid}/comm", "r", encoding="utf-8", errors="ignore") as f:
+                    comm = f.read().strip().lower()
+                if comm in ("steam", "steamwebhelper"):
+                    steam_running = True
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    grab_on = bool((cfg.get("settings") or {}).get("grab", False))
+    if steam_running and not grab_on:
+        add(
+            "steam_input",
+            "Steam Input Double-Input Check",
+            "warn",
+            "Steam is running while Grab Mode is OFF. Proton may see both raw VKB and virtual devices.",
+        )
+    elif steam_running and grab_on:
+        add(
+            "steam_input",
+            "Steam Input Double-Input Check",
+            "pass",
+            "Steam is running with Grab Mode ON (raw VKB devices hidden from Proton).",
+        )
+    else:
+        add(
+            "steam_input",
+            "Steam Input Double-Input Check",
+            "pass",
+            "Steam is not currently running." + (" Grab Mode is ON." if grab_on else " Grab Mode is OFF."),
+        )
+
+    # OSD & audio tools
+    has_notify = shutil.which("notify-send") is not None
+    audio_tool = next((t for t in ("pw-play", "paplay", "aplay") if shutil.which(t)), None)
+    add(
+        "osd_audio",
+        "OSD Notifications & Audio Cues",
+        "pass" if (has_notify and audio_tool) else "warn",
+        f"notify-send: {'ok' if has_notify else 'missing'}, audio player: {audio_tool or 'missing'}.",
+    )
+
+    counts = {"pass": 0, "warn": 0, "fail": 0}
+    for c in checks:
+        counts[c["status"]] = counts.get(c["status"], 0) + 1
+    return {
+        "checks": checks,
+        "summary": counts,
+        "output_mode": (cfg.get("settings") or {}).get("output_mode", "xbox"),
+        "grab": grab_on,
+        "bridge_running": is_bridge_running(),
+        "steam_running": steam_running,
+    }
+
+
 def export_bundle():
     profiles = {}
     for name in list_profiles():
@@ -587,6 +714,9 @@ def telemetry_listener():
                     last_input["detected_models"] = pkt["detected_models"]
                 if "active_auto_profile" in pkt:
                     last_input["active_auto_profile"] = pkt.get("active_auto_profile")
+                for fld in ("active_mode_dial", "active_detents", "a1_hat_mode", "a1_mode", "throttle_norm"):
+                    if fld in pkt:
+                        last_input[fld] = pkt[fld]
                 held_pkt = pkt.get("held", {})
                 hat_pkt = pkt.get("hat", {})
                 raw_pkt = pkt.get("axes_raw", {})
@@ -1348,6 +1478,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
         <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
+        <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
+        <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
@@ -1377,6 +1509,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
       <button id="btn-bar-detents" type="button" class="toggle small" title="Configure software throttle detents (Idle Cutoff, Cruise, Afterburner)">Detents</button>
       <button id="btn-bar-mode-dial" type="button" class="toggle small" title="Assign profiles or detent presets to the 5-position STECS Mode Dial">Mode Dial</button>
+      <button id="btn-bar-tester" type="button" class="toggle small" title="Open Live Virtual Controller Tester &amp; Steam Input Diagnostics">Tester</button>
       <button id="btn-tuning" type="button" class="toggle small">Tuning</button>
       <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
     </div>
@@ -1835,10 +1968,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <select id="glad-a1-mode" class="dlg-select" style="margin-bottom:0;">
             <option value="analog">Analog Camera (RX / RY)</option>
             <option value="hat">POV / D-Pad Hat Mode</option>
+            <option value="mouse">Cockpit Mouse Cursor (REL_X / REL_Y)</option>
           </select>
         </label>
         <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">A1 Center Click (B20)
           <select id="glad-a1-click" class="dlg-select" style="margin-bottom:0;"></select>
+        </label>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
+          <input id="glad-cycle-mouse" type="checkbox" checked /> Include Mouse Cursor in 3-way A1 toggle (Analog → Hat → Mouse)
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">Mouse Speed
+          <input id="glad-mouse-speed" type="range" min="4" max="40" step="1" value="14" style="width:110px;" />
+          <span id="glad-mouse-speed-val" style="font-family:var(--mono);color:var(--text);min-width:24px;text-align:right;">14</span>
         </label>
       </div>
     </div>
@@ -1877,6 +2020,58 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </dialog>
 
+<dialog id="tester-dialog" closedby="any" aria-labelledby="tester-title" style="--dlg-w: 790px; max-height: 90vh; overflow-y: auto;">
+  <h1 id="tester-title">Live Virtual Controller Tester &amp; Diagnostics</h1>
+  <p id="tester-mode-summary">Live virtual output state (axes, POV hat, buttons) plus Linux / Steam Input readiness checks.</p>
+  <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:12px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Virtual Axes (8)</div>
+      <div id="tester-axes" style="display:grid;gap:6px;"></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:10px;align-content:start;">
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">POV Hat / D-Pad</div>
+        <div id="tester-hat" style="display:grid;grid-template-columns:repeat(3,34px);gap:4px;justify-content:center;"></div>
+      </div>
+      <div>
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">A1 Ministick Mode</div>
+        <div id="tester-a1-mode" style="font:600 12px/1.3 var(--mono);color:var(--text);">analog</div>
+      </div>
+    </div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Virtual Buttons (32)</div>
+    <div id="tester-buttons" style="display:grid;grid-template-columns:repeat(8,1fr);gap:5px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">System &amp; Steam Input Diagnostics</div>
+      <button id="btn-tester-refresh-diag" type="button" class="small">Re-check</button>
+    </div>
+    <div id="tester-diag-list" style="display:grid;gap:6px;font-size:12px;"></div>
+  </div>
+  <div class="dlg-actions">
+    <button id="tester-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="sim-export-dialog" closedby="any" aria-labelledby="sim-export-title" style="--dlg-w: 700px; max-height: 90vh; overflow-y: auto;">
+  <h1 id="sim-export-title">Export Sim Binding Files</h1>
+  <p>Generate starter binding files mapped from your active FlightDeck configuration for <strong>Elite Dangerous</strong>, <strong>Star Citizen</strong>, or <strong>DCS World</strong>.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+    <button id="btn-sim-exp-elite" type="button" class="small primary">Elite Dangerous (.binds)</button>
+    <button id="btn-sim-exp-sc" type="button" class="small">Star Citizen (.xml)</button>
+    <button id="btn-sim-exp-dcs" type="button" class="small">DCS World (.diff.lua)</button>
+  </div>
+  <div id="sim-export-meta" style="font:600 11.5px/1.3 var(--mono);color:var(--muted);margin-bottom:6px;">Select a simulator above to preview.</div>
+  <textarea id="sim-export-preview" readonly spellcheck="false" style="width:100%;height:300px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:12px/1.45 var(--mono);resize:vertical;"></textarea>
+  <div class="dlg-actions">
+    <button id="sim-export-copy" type="button">Copy</button>
+    <button id="sim-export-download" type="button" class="primary">Download File</button>
+    <button id="sim-export-close" type="button">Close</button>
+  </div>
+</dialog>
+
 <div id="kneeboard-print-area" style="display:none;"></div>
 
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
@@ -1904,6 +2099,9 @@ const XBOX_HINTS = {
 };
 
 const KB_ACTIONS = [
+  ["MOUSE_LEFT", "Mouse Left Click (Cockpit Switch)"],
+  ["MOUSE_RIGHT", "Mouse Right Click (Cockpit Switch)"],
+  ["MOUSE_MIDDLE", "Mouse Middle Click (Cockpit Look)"],
   ["WHEEL_UP", "Mouse Wheel Up (Zoom / Speed Limiter)"],
   ["WHEEL_DOWN", "Mouse Wheel Down (Zoom / Speed Limiter)"],
   ["KB_ENTER", "Key: Enter (Menu OK)"],
@@ -2312,7 +2510,7 @@ function getButtonActions() {
   const out = [
     ["NONE", "— Unassigned —", false],
     ["SHIFT", "★ Shift Layer Modifier (Hold)", false],
-    ["TOGGLE_A1_MODE", "★ Toggle A1 Ministick (Analog ↔ POV Hat)", false],
+    ["TOGGLE_A1_MODE", "★ Toggle A1 Ministick (Analog ↔ Hat ↔ Mouse)", false],
   ];
   for (const key of ACTION_ORDER) {
     const label = game.labels[key] || key;
@@ -2369,6 +2567,8 @@ function getAxisOptions() {
       ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
       ["RX", "Camera X (HOTAS RX)", false],
       ["RY", "Camera Y (HOTAS RY)", false],
+      ["MOUSE_X", "Cockpit Mouse Cursor X (REL_X)", false],
+      ["MOUSE_Y", "Cockpit Mouse Cursor Y (REL_Y)", false],
     ];
   }
   if (isTm) {
@@ -2389,6 +2589,8 @@ function getAxisOptions() {
       ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
       ["RX", "Camera X (Xbox-only)", true],
       ["RY", "Camera Y (Xbox-only)", true],
+      ["MOUSE_X", "Cockpit Mouse Cursor X (REL_X)", false],
+      ["MOUSE_Y", "Cockpit Mouse Cursor Y (REL_Y)", false],
     ];
   }
   return [
@@ -2408,6 +2610,8 @@ function getAxisOptions() {
     ["STEP_CUSTOM", "Thumb Roller → Custom Step Actions", false],
     ["RX", "Camera X (Xbox RX)", false],
     ["RY", "Camera Y (Xbox RY)", false],
+    ["MOUSE_X", "Cockpit Mouse Cursor X (REL_X)", false],
+    ["MOUSE_Y", "Cockpit Mouse Cursor Y (REL_Y)", false],
   ];
 }
 
@@ -4819,6 +5023,10 @@ function openGladiatorBaseModal() {
   const sAxes = (cfg.stick && cfg.stick.axes) || {};
   const sBtns = (cfg.stick && cfg.stick.buttons) || {};
   document.getElementById("glad-a1-mode").value = s.a1_ministick_mode || "analog";
+  document.getElementById("glad-cycle-mouse").checked = s.a1_cycle_mouse !== false;
+  const ms = Number.isFinite(Number(s.mouse_speed)) ? Number(s.mouse_speed) : 14;
+  document.getElementById("glad-mouse-speed").value = String(ms);
+  document.getElementById("glad-mouse-speed-val").textContent = String(ms);
   populateActionSelect(document.getElementById("glad-a1-click"), sBtns["20"] || "TOGGLE_A1_MODE");
   const wSel = document.getElementById("glad-wheel-role");
   wSel.textContent = "";
@@ -4856,6 +5064,9 @@ document.getElementById("btn-glad-preset-space").addEventListener("click", () =>
 document.getElementById("btn-glad-preset-arcade").addEventListener("click", () => {
   applyGladiatorPreset({ a1Mode: "hat", a1Click: "TOGGLE_A1_MODE", wheel: "NONE", en1Up: "Y", en1Down: "X", sw1Up: "FLARES", sw1Down: "HIGH_G" });
 });
+document.getElementById("glad-mouse-speed").addEventListener("input", (e) => {
+  document.getElementById("glad-mouse-speed-val").textContent = e.target.value;
+});
 document.getElementById("gladiator-base-cancel").addEventListener("click", () => {
   document.getElementById("gladiator-base-dialog").close();
 });
@@ -4865,6 +5076,8 @@ document.getElementById("gladiator-base-save").addEventListener("click", () => {
   cfg.stick.axes ||= {};
   cfg.stick.buttons ||= {};
   cfg.settings.a1_ministick_mode = document.getElementById("glad-a1-mode").value;
+  cfg.settings.a1_cycle_mouse = !!document.getElementById("glad-cycle-mouse").checked;
+  cfg.settings.mouse_speed = Number(document.getElementById("glad-mouse-speed").value) || 14;
   const wheel = document.getElementById("glad-wheel-role").value;
   if (wheel && wheel !== "NONE") cfg.stick.axes.ABS_Z = wheel;
   else delete cfg.stick.axes.ABS_Z;
@@ -4878,6 +5091,207 @@ document.getElementById("gladiator-base-save").addEventListener("click", () => {
   document.getElementById("gladiator-base-dialog").close();
   renderAll();
   showToast("Applied Gladiator Base & A1 — Save & Apply to activate on bridge.");
+});
+
+// ---------------------------------------------------------------------------
+// Live Virtual Controller Tester & System Diagnostics
+// ---------------------------------------------------------------------------
+function initTesterDOM() {
+  const hat = document.getElementById("tester-hat");
+  if (!hat.childElementCount) {
+    const cells = [
+      ["", ""], ["N", "0,-1"], ["", ""],
+      ["W", "-1,0"], ["•", "0,0"], ["E", "1,0"],
+      ["", ""], ["S", "0,1"], ["", ""],
+    ];
+    for (const [lbl, key] of cells) {
+      const d = document.createElement("div");
+      d.textContent = lbl;
+      d.style.cssText = "height:32px;display:grid;place-items:center;border-radius:6px;font:700 11px var(--mono);border:1px solid " +
+        (key ? "var(--border);background:var(--card);color:var(--muted);" : "transparent;");
+      if (key) d.dataset.hat = key;
+      hat.appendChild(d);
+    }
+  }
+  const btns = document.getElementById("tester-buttons");
+  if (!btns.childElementCount) {
+    for (let i = 1; i <= 32; i++) {
+      const b = document.createElement("div");
+      b.dataset.btn = String(i);
+      b.textContent = `B${i}`;
+      b.style.cssText = "padding:6px 0;text-align:center;border-radius:6px;font:600 11px var(--mono);border:1px solid var(--border);background:var(--card);color:var(--muted);";
+      btns.appendChild(b);
+    }
+  }
+}
+
+function updateTesterUI(data) {
+  initTesterDOM();
+  const mode = data.output_mode || currentOutputMode();
+  const x = data.xbox || {};
+  document.getElementById("tester-mode-summary").textContent =
+    `Output mode: ${mode.toUpperCase()} | Bridge: ${data.bridge_running ? "Running" : "Stopped"}${data.paused ? " (PAUSED)" : ""}${data.grabbed ? " | Grab ON" : ""}`;
+  document.getElementById("tester-a1-mode").textContent =
+    data.a1_mode || (data.a1_hat_mode ? "hat" : "analog");
+
+  const axesHost = document.getElementById("tester-axes");
+  axesHost.textContent = "";
+  const pctSigned = v => Math.max(0, Math.min(100, ((Number(v || 0) + 32767) / 65534) * 100));
+  const pctTrig = v => Math.max(0, Math.min(100, (Number(v || 0) / 255) * 100));
+  const axisDefs = [
+    ["LX / Roll", pctSigned(x.lx), `${Math.round((Number(x.lx || 0) / 32767) * 100)}%`],
+    ["LY / Pitch", pctSigned(x.ly), `${Math.round((Number(x.ly || 0) / 32767) * 100)}%`],
+    ["RX / Yaw·CamX", pctSigned(x.rx), `${Math.round((Number(x.rx || 0) / 32767) * 100)}%`],
+    ["RY / CamY", pctSigned(x.ry), `${Math.round((Number(x.ry || 0) / 32767) * 100)}%`],
+    ["LT / Thr·R", pctTrig(x.lt), `${Math.round((Number(x.lt || 0) / 255) * 100)}%`],
+    ["RT / Thr·Z", pctTrig(x.rt), `${Math.round((Number(x.rt || 0) / 255) * 100)}%`],
+    ["Throttle Norm", Math.max(0, Math.min(100, Number(data.throttle_norm || 0) * 100)), `${Math.round(Number(data.throttle_norm || 0) * 100)}%`],
+    ["Aux / Rudder", pctSigned(x.aux || 0), `${Math.round((Number(x.aux || 0) / 32767) * 100)}%`],
+  ];
+  for (const [label, pct, txt] of axisDefs) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:108px 1fr 44px;align-items:center;gap:8px;font:11.5px var(--mono);";
+    const l = document.createElement("span");
+    l.style.color = "var(--muted)";
+    l.textContent = label;
+    const track = document.createElement("div");
+    track.style.cssText = "height:8px;background:#0d1117;border:1px solid var(--border);border-radius:999px;overflow:hidden;";
+    const fill = document.createElement("div");
+    fill.style.cssText = `height:100%;width:${pct.toFixed(1)}%;background:var(--accent);`;
+    track.appendChild(fill);
+    const v = document.createElement("span");
+    v.style.cssText = "text-align:right;color:var(--text);";
+    v.textContent = txt;
+    row.append(l, track, v);
+    axesHost.appendChild(row);
+  }
+
+  const dp = Array.isArray(x.dpad) ? x.dpad : [0, 0];
+  const dpKey = `${Math.sign(dp[0] || 0)},${Math.sign(dp[1] || 0)}`;
+  document.querySelectorAll("#tester-hat [data-hat]").forEach(el => {
+    const active = el.dataset.hat === dpKey && dpKey !== "0,0";
+    el.style.background = active ? "var(--accent)" : "var(--card)";
+    el.style.color = active ? "#08121c" : "var(--muted)";
+    el.style.borderColor = active ? "var(--accent)" : "var(--border)";
+  });
+
+  const activeSet = new Set((x.buttons || []).map(String));
+  const xboxMap = { A: "1", B: "2", X: "3", Y: "4", LB: "5", RB: "6", BACK: "7", START: "8", L3: "9", R3: "10", FLARES: "11", HIGH_G: "12" };
+  const activeNums = new Set();
+  for (const b of activeSet) {
+    if (xboxMap[b]) activeNums.add(xboxMap[b]);
+    const m = b.match(/(\d+)$/);
+    if (m) activeNums.add(m[1]);
+  }
+  document.querySelectorAll("#tester-buttons [data-btn]").forEach(el => {
+    const on = activeNums.has(el.dataset.btn);
+    el.style.background = on ? "var(--accent)" : "var(--card)";
+    el.style.color = on ? "#08121c" : "var(--muted)";
+    el.style.borderColor = on ? "var(--accent)" : "var(--border)";
+  });
+}
+
+async function refreshDiagnostics() {
+  const host = document.getElementById("tester-diag-list");
+  host.textContent = "Checking system readiness…";
+  try {
+    const res = await fetch("/api/diagnostics");
+    const data = await res.json();
+    host.textContent = "";
+    for (const chk of data.checks || []) {
+      const row = document.createElement("div");
+      const col = chk.status === "pass" ? "#3fb97a" : (chk.status === "warn" ? "#e3b341" : "#f85149");
+      row.style.cssText = "display:grid;grid-template-columns:54px 1fr;gap:8px;align-items:start;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const badge = document.createElement("span");
+      badge.textContent = chk.status.toUpperCase();
+      badge.style.cssText = `font:700 10.5px var(--mono);color:${col};padding-top:1px;`;
+      const body = document.createElement("div");
+      const title = document.createElement("div");
+      title.style.cssText = "font-weight:600;color:var(--text);";
+      title.textContent = chk.label;
+      const det = document.createElement("div");
+      det.style.cssText = "font-size:11.5px;color:var(--muted);";
+      det.textContent = chk.detail;
+      body.append(title, det);
+      row.append(badge, body);
+      host.appendChild(row);
+    }
+  } catch (e) {
+    host.textContent = "Diagnostics failed: " + e.message;
+  }
+}
+
+function openTesterModal() {
+  closeToolsPopover();
+  initTesterDOM();
+  document.getElementById("tester-dialog").showModal();
+  refreshDiagnostics();
+}
+
+document.getElementById("btn-tester").addEventListener("click", openTesterModal);
+document.getElementById("btn-bar-tester").addEventListener("click", openTesterModal);
+document.getElementById("btn-tester-refresh-diag").addEventListener("click", refreshDiagnostics);
+document.getElementById("tester-close").addEventListener("click", () => {
+  document.getElementById("tester-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Sim Binding File Exporter (Elite / Star Citizen / DCS)
+// ---------------------------------------------------------------------------
+let activeSimExport = { target: "elite", filename: "VKB-FlightDeck.4.1.binds", content: "" };
+
+async function loadSimExport(target) {
+  activeSimExport.target = target;
+  for (const [id, t] of [["btn-sim-exp-elite", "elite"], ["btn-sim-exp-sc", "starcitizen"], ["btn-sim-exp-dcs", "dcs"]]) {
+    document.getElementById(id).classList.toggle("primary", t === target);
+  }
+  const meta = document.getElementById("sim-export-meta");
+  const prev = document.getElementById("sim-export-preview");
+  meta.textContent = "Generating…";
+  try {
+    const res = await fetch("/api/export/sim?target=" + encodeURIComponent(target));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : `${target}.txt`;
+    const txt = await res.text();
+    activeSimExport = { target, filename: fname, content: txt };
+    meta.textContent = `File: ${fname} (${txt.length} bytes)`;
+    prev.value = txt;
+  } catch (e) {
+    meta.textContent = "Export error: " + e.message;
+    prev.value = "";
+  }
+}
+
+function openSimExportModal() {
+  closeToolsPopover();
+  document.getElementById("sim-export-dialog").showModal();
+  loadSimExport(activeSimExport.target || "elite");
+}
+
+document.getElementById("btn-sim-export").addEventListener("click", openSimExportModal);
+document.getElementById("btn-sim-exp-elite").addEventListener("click", () => loadSimExport("elite"));
+document.getElementById("btn-sim-exp-sc").addEventListener("click", () => loadSimExport("starcitizen"));
+document.getElementById("btn-sim-exp-dcs").addEventListener("click", () => loadSimExport("dcs"));
+document.getElementById("sim-export-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(activeSimExport.content || "");
+    showToast(`Copied ${activeSimExport.filename}!`);
+  } catch {
+    showToast("Copy failed — select text manually.", true);
+  }
+});
+document.getElementById("sim-export-download").addEventListener("click", () => {
+  const blob = new Blob([activeSimExport.content || ""], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = activeSimExport.filename || "bindings.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+});
+document.getElementById("sim-export-close").addEventListener("click", () => {
+  document.getElementById("sim-export-dialog").close();
 });
 
 function buildKneeboardDOM(target) {
@@ -5270,6 +5684,7 @@ setInterval(async () => {
       updateDetentAndDialBarButtons();
       if (document.getElementById("mode-dial-dialog").open) updateModeDialLiveHighlight();
     }
+    if (document.getElementById("tester-dialog").open) updateTesterUI(data);
     if (Object.prototype.hasOwnProperty.call(data, "active_mode_dial")) {
       const mdNext = data.active_mode_dial || "";
       if (mdNext && mdNext !== lastModeDialStatus) {
@@ -5451,6 +5866,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Disposition", 'attachment; filename="vkb-flightdeck-bundle.json"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/diagnostics":
+            self._json(200, run_system_diagnostics(load_config()))
+        elif path == "/api/export/sim":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            target = (qs.get("target") or ["elite"])[0]
+            try:
+                fname, ctype, text = export_sim_profile(load_config(), target)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+                return
+            body = text.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

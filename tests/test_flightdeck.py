@@ -500,6 +500,72 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         for needle in ("encoders_pov_ng", "logical_buttons_ng", "profile_stats"):
             self.assertIn(needle, hw_html)
 
+    def test_v032_endpoints_and_ui(self):
+        # Diagnostics endpoint
+        st_d, diag = self._req("/api/diagnostics")
+        self.assertEqual(st_d, 200)
+        self.assertIsInstance(diag.get("checks"), list)
+        self.assertIn("summary", diag)
+        check_ids = {c["id"] for c in diag["checks"]}
+        self.assertIn("steam_input", check_ids)
+        self.assertIn("udev_rule", check_ids)
+
+        # Sim exporter endpoints
+        for target, expect in (
+            ("elite", b"RollAxisRaw"),
+            ("starcitizen", b"<ActionMaps"),
+            ("dcs", b"axisDiffs"),
+        ):
+            st_e, body = self._req(f"/api/export/sim?target={target}")
+            self.assertEqual(st_e, 200)
+            self.assertIn(expect, body)
+        st_bad, _ = self._req("/api/export/sim?target=invalid_sim")
+        self.assertEqual(st_bad, 400)
+
+        # RAM-only RGB LED preview & mock send endpoints
+        st_p, prev = self._req(
+            "/api/hw/led/preview",
+            method="POST",
+            body={"led_id": 10, "r1": 7, "g1": 0, "b1": 0, "led_mode": "constant"},
+        )
+        self.assertEqual(st_p, 200)
+        self.assertTrue(prev["ram_only"])
+        self.assertTrue(prev["experimental"])
+        self.assertEqual(prev["count"], 1)
+        self.assertIn("a5 0a", prev["frame_hex"])
+
+        st_s, sent = self._req(
+            "/api/hw/led/send",
+            method="POST",
+            body={"led_id": 10, "r1": 0, "g1": 7, "b1": 0, "led_mode": "slow_blink"},
+        )
+        self.assertEqual(st_s, 200)
+        self.assertTrue(sent["ram_only"])
+        self.assertEqual(sent["count"], 1)
+
+        # UI elements
+        st_r, root_bytes = self._req("/")
+        self.assertEqual(st_r, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="tester-dialog"',
+            'id="sim-export-dialog"',
+            'id="btn-tester"',
+            'id="btn-bar-tester"',
+            'id="btn-sim-export"',
+            'id="glad-cycle-mouse"',
+            'id="glad-mouse-speed"',
+            "MOUSE_X",
+            "MOUSE_Y",
+            "MOUSE_LEFT",
+        ):
+            self.assertIn(needle, root_html)
+        st_hw, hw_bytes = self._req("/hardware")
+        self.assertEqual(st_hw, 200)
+        hw_html = hw_bytes.decode("utf-8")
+        for needle in ("led-preview-btn", "led-send-btn", "led-id", "led-mode"):
+            self.assertIn(needle, hw_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -1551,6 +1617,142 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertEqual(info["profile_stats"]["active_booleans"], 1)
         self.assertEqual(info["profile_stats"]["active_encoders_pov"], 1)
         self.assertEqual(info["profile_stats"]["active_logical_slots"], 1)
+
+    def test_cockpit_mouse_look_and_3way_a1_toggle(self):
+        from evdev import ecodes
+        mod = self.hotas_mod
+
+        # Pure relative step helper
+        dx, dy, rx, ry = mod.compute_mouse_rel_step(0.0, 0.0, speed=14.0, dt=0.05)
+        self.assertEqual((dx, dy), (0, 0))
+        dx, dy, rx, ry = mod.compute_mouse_rel_step(1.0, -0.5, speed=20.0, dt=0.1)
+        self.assertGreater(dx, 0)
+        self.assertLess(dy, 0)
+
+        class _FakeMouse:
+            def __init__(self):
+                self.events = []
+            def write(self, t, c, v):
+                self.events.append((t, c, v))
+            def syn(self):
+                pass
+
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b.mouse = _FakeMouse()
+        b.emit_telemetry = lambda: None
+        b.config["settings"]["a1_cycle_mouse"] = True
+        b.config["settings"]["mouse_speed"] = 20
+        b.a1_mode = "analog"
+        b.a1_hat_mode = False
+        b._a1_hat_x = 0
+        b._a1_hat_y = 0
+        b._mouse_vx = 0.0
+        b._mouse_vy = 0.0
+        b._mouse_rem_x = 0.0
+        b._mouse_rem_y = 0.0
+        b._last_mouse_tick = 0.0
+        b.axis_ranges["stick"]["ABS_RX"] = (0, 4095)
+
+        # 3-way cycle: analog -> hat -> mouse -> analog
+        b.apply_action("TOGGLE_A1_MODE", 1)
+        self.assertEqual(b.a1_mode, "hat")
+        b.apply_action("TOGGLE_A1_MODE", 1)
+        self.assertEqual(b.a1_mode, "mouse")
+
+        # Mouse movement via A1 while in mouse mode
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_RX, 4095))
+        self.assertGreater(b._mouse_vx, 0.5)
+        b._last_mouse_tick = 0.0
+        b.tick_timers(now=0.1)
+        self.assertTrue(any(t == ecodes.EV_REL and c == ecodes.REL_X and v > 0 for t, c, v in b.mouse.events))
+
+        # Mouse clicks
+        b.apply_action("MOUSE_LEFT", 1)
+        b.apply_action("MOUSE_RIGHT", 1)
+        b.apply_action("MOUSE_MIDDLE", 1)
+        pressed_keys = {c for t, c, v in b.mouse.events if t == ecodes.EV_KEY and v == 1}
+        self.assertEqual(pressed_keys, {ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE})
+
+        # Cycle back to analog
+        b.apply_action("TOGGLE_A1_MODE", 1)
+        self.assertEqual(b.a1_mode, "analog")
+        self.assertEqual(b._mouse_vx, 0.0)
+
+    def test_ram_led_packet_and_mock_send(self):
+        from port.config import Config
+        from port.crc import crc16_fast
+        from port.led import build_led_test_report, pack_led_entry, send_led_test
+        from port.mock import MockLink
+
+        ent = pack_led_entry(10, 7, 2, 5, color_mode=0, led_mode=1)
+        self.assertEqual(len(ent), 4)
+        self.assertEqual(ent[0], 10)
+
+        rep = build_led_test_report([ent], report_id=0x59, report_size=129, nonce=(0x11, 0x22))
+        self.assertEqual(len(rep), 129)
+        self.assertEqual(rep[:3], bytes([0x59, 0xA5, 0x0A]))
+        self.assertEqual(rep[5:8], bytes([0x11, 0x22, 0x01]))
+        self.assertEqual(rep[8:12], ent)
+        # Exact length from 0x423a42: count * 3 + 3
+        expected_crc = crc16_fast(rep[5:5 + 1 * 3 + 3])
+        self.assertEqual(rep[3] | (rep[4] << 8), expected_crc)
+
+        with self.assertRaises(ValueError):
+            build_led_test_report([ent] * 13)
+
+        sent_reports = []
+        link = MockLink()
+        orig_send = link.send_feature
+        link.send_feature = lambda buf: (sent_reports.append(bytes(buf)), orig_send(buf))[1]
+        cfg = Config(report_id=0x59, report_size=129)
+        res = send_led_test(link, cfg, [ent], nonce=(0x33, 0x44))
+        self.assertTrue(res["ram_only"])
+        self.assertEqual(res["count"], 1)
+        self.assertEqual(len(sent_reports), 1)
+        self.assertEqual(sent_reports[0][:3], bytes([0x59, 0xA5, 0x0A]))
+
+    def test_sim_exporters(self):
+        from port.sim_export import (
+            export_dcs_diff_lua,
+            export_elite_binds,
+            export_sim_profile,
+            export_star_citizen_xml,
+        )
+
+        cfg = {
+            "settings": {"deadzone": 0.05, "invert_y": True},
+            "stick": {
+                "axes": {"ABS_X": "LX", "ABS_Y": "LY", "ABS_RZ": "TWIST_YAW"},
+                "buttons": {"1": "A", "3": "B", "13": "FLARES"},
+            },
+            "throttle": {
+                "axes": {"ABS_X": "THROTTLE"},
+                "buttons": {"1": "HIGH_G"},
+            },
+        }
+        ed = export_elite_binds(cfg)
+        self.assertIn("<Root", ed)
+        self.assertIn("Joy_XAxis", ed)
+        self.assertIn("0.0500", ed)
+        self.assertIn("PrimaryFire", ed)
+
+        sc = export_star_citizen_xml(cfg)
+        self.assertIn("<ActionMaps", sc)
+        self.assertIn("v_roll", sc)
+        self.assertIn("js1_button1", sc)
+
+        dcs = export_dcs_diff_lua(cfg)
+        self.assertIn('["axisDiffs"]', dcs)
+        self.assertIn("JOY_BTN1", dcs)
+
+        fname, ctype, txt = export_sim_profile(cfg, "elite")
+        self.assertTrue(fname.endswith(".binds"))
+        self.assertIn("xml", ctype)
+        self.assertEqual(txt, ed)
+
+        with self.assertRaises(ValueError):
+            export_sim_profile(cfg, "unknown_sim")
 
 
 if __name__ == "__main__":

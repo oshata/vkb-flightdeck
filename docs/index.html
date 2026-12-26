@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VKB FlightDeck — Linux &amp; Proton HOTAS Bridge</title>
-  <link rel="icon" type="image/png" href="../assets/vkb-flightdeck.png" />
+  <link rel="icon" type="image/png" href="vkb-flightdeck.png" />
   <style>
     :root {
       --bg: #111317; --panel: #16191f; --card: #1b1f27; --elev: #232833;
@@ -43,14 +43,14 @@
 <body>
   <div class="wrap">
     <div class="hero">
-      <img src="../assets/vkb-flightdeck.png" alt="VKB FlightDeck icon" />
+      <img src="vkb-flightdeck.png" alt="VKB FlightDeck icon" />
       <div>
         <span class="badge">Open Source &bull; MIT License &bull; Linux / Bazzite / SteamOS</span>
         <h1>VKB FlightDeck</h1>
       </div>
     </div>
     <p class="lead">
-      A unified Linux &amp; Proton HOTAS/HOSAS bridge, visual configurator, and reverse-engineered <strong>VKBDevCfg / NJoy32</strong> USB HID bench for <strong>VKB-Sim</strong> sticks, throttles, and pedals — featuring software throttle detents, STECS 5-position Mode Dial switching, and axis-to-step roller/encoder presets.
+      A unified Linux &amp; Proton HOTAS/HOSAS bridge, visual configurator, and reverse-engineered <strong>VKBDevCfg / NJoy32</strong> USB HID bench for <strong>VKB-Sim</strong> sticks, throttles, and pedals — featuring software throttle detents, STECS 5-position Mode Dial switching, cockpit mouse-look, a live virtual controller tester, sim binding exports, and a RAM-only RGB LED lab.
     </p>
     <div class="cta-row">
       <a class="btn primary" href="https://github.com/oshata/vkb-flightdeck/releases/latest">Download Latest AppImage</a>
@@ -86,24 +86,28 @@
         <p>Official VKB dark-mode diagrams with live pressed-button/hat/axis highlighting, Side-by-Side swap, and click-to-arm <code>B#</code> re-linking.</p>
       </div>
       <div class="card">
-        <h3>Dual Virtual Output Modes</h3>
-        <p>Emulate Xbox 360 + Virtual Keyboard + Virtual Mouse Wheel (<code>uinput</code>) or Thrustmaster T.Flight Hotas 4 (<code>/dev/uhid</code>), plus 6DoF HOSAS strafe axes.</p>
+        <h3>Dual &amp; Combined Virtual Output</h3>
+        <p>Emulate Xbox 360 + Keyboard + Mouse (<code>uinput</code>), T.Flight Hotas 4 (<code>/dev/uhid</code>), or a 32-button / 8-axis Combined Virtual HOTAS with 6DoF HOSAS strafe axes and OSD/audio cues.</p>
+      </div>
+      <div class="card">
+        <h3>Cockpit Mouse-Look &amp; A1 3-Way</h3>
+        <p>Cycle the Gladiator A1 ministick across Analog Camera, POV Hat, and relative Cockpit Mouse Cursor (<code>REL_X</code>/<code>REL_Y</code>) with click bindings.</p>
+      </div>
+      <div class="card">
+        <h3>Live Tester &amp; Sim Exporters</h3>
+        <p>Inspect 8 axes, POV hat, and 32 buttons with Steam Input/udev readiness checks, and export starter files for Elite Dangerous (<code>.binds</code>), Star Citizen (<code>.xml</code>), and DCS (<code>.diff.lua</code>).</p>
       </div>
       <div class="card">
         <h3>STECS Detents &amp; Mode Dial</h3>
-        <p>Zero-flash software detents with live capture and triggers, plus 5-position rotary dial switching across profiles and detent presets.</p>
+        <p>Zero-flash software detents with live capture and split dual-throttle modes, plus 5-position rotary dial switching across profiles and detent presets.</p>
       </div>
       <div class="card">
-        <h3>Roller &amp; Encoder Presets</h3>
-        <p>Convert <code>ABS_Z</code> into discrete mouse wheel, zoom, radar, or trim ticks with 1-click Fighter Sim, Space Sim, and Arcade Combat presets.</p>
+        <h3>Roller, Encoders &amp; Tempo</h3>
+        <p>Axis-to-step mouse wheel, zoom, radar, or trim ticks, plus Shift layers, short/long-press Tempo, macros, conflict detection, and printable kneeboards.</p>
       </div>
       <div class="card">
-        <h3>Tempo, Macros &amp; Auto-Switch</h3>
-        <p>Shift layer, short/long press Tempo rules, multi-key macros, conflict detection, process-based profile switching, bundles, and printable kneeboard.</p>
-      </div>
-      <div class="card">
-        <h3>Hardware Bench &amp; NJoy32 RE</h3>
-        <p>Verified read-only NJoy32 <code>Type=6</code> profile/CPUID reads and automatic <code>SYS_Encode</code> RC4 decryption, with all flashing actions marked <code>[Experimental]</code>.</p>
+        <h3>Hardware Bench &amp; RGB LED Lab</h3>
+        <p>Verified read-only NJoy32 <code>Type=6</code> profile/CPUID reads, <code>SYS_Encode</code> RC4 decryption, deeper NG table decoding, and a RAM-only RGB LED Lab (<code>0xA5 0x0A</code>) <code>[Experimental]</code>.</p>
       </div>
     </div>
 

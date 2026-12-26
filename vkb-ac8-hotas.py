@@ -122,6 +122,8 @@ DEFAULT_SETTINGS = {
     "throttle_split_mode": "combined",
     "split_right_role": "AUX_SLIDER",
     "a1_ministick_mode": "analog",
+    "a1_cycle_mouse": True,
+    "mouse_speed": 14,
 }
 
 DEFAULT_WATCHERS = {
@@ -293,6 +295,23 @@ STEP_AXIS_ROLES = {
     "STEP_RADAR": ("KB_RBRACE", "KB_LBRACE"),
     "STEP_TRIM": ("KB_PGUP", "KB_PGDN"),
 }
+
+MOUSE_ACTION_TO_KEY = {
+    "MOUSE_LEFT": ecodes.BTN_LEFT,
+    "MOUSE_RIGHT": ecodes.BTN_RIGHT,
+    "MOUSE_MIDDLE": ecodes.BTN_MIDDLE,
+}
+
+
+def compute_mouse_rel_step(vx: float, vy: float, speed: float = 14.0, dt: float = 0.02, rem_x: float = 0.0, rem_y: float = 0.0):
+    """Integrate normalized pointer velocity [-1..1] into integer REL_X/REL_Y pixels + remainders."""
+    clamped_dt = max(0.0, min(0.05, float(dt)))
+    scale = (max(4.0, min(32.0, float(speed))) / 0.02) * clamped_dt
+    fx = float(vx) * scale + float(rem_x)
+    fy = float(vy) * scale + float(rem_y)
+    dx = int(round(fx))
+    dy = int(round(fy))
+    return dx, dy, fx - dx, fy - dy
 
 TM_ACTION_TO_BTN = {
     "A": 0, "B": 1, "X": 2, "Y": 3, "LB": 4, "RB": 5,
@@ -820,7 +839,7 @@ class AC8HotasBridge:
         }
         self.mouse_cap = {
             ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
-            ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT],
+            ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE],
         }
 
         self.stick = None
@@ -849,9 +868,15 @@ class AC8HotasBridge:
         self.active_detent_names = []
         self.throttle_norm = 0.0
         self.active_mode_dial = ""
+        self.a1_mode = "analog"
         self.a1_hat_mode = False
         self._a1_hat_x = 0
         self._a1_hat_y = 0
+        self._mouse_vx = 0.0
+        self._mouse_vy = 0.0
+        self._last_mouse_tick = 0.0
+        self._mouse_rem_x = 0.0
+        self._mouse_rem_y = 0.0
         self._last_detent_notify = {}
         self.twist_calibrated_center = False
         self.config_mtime = 0.0
@@ -1000,9 +1025,15 @@ class AC8HotasBridge:
             self.throttle_axes.clear()
             if hasattr(self, "_axis_step_pos"):
                 self._axis_step_pos.clear()
-            self.a1_hat_mode = self.config.get("settings", {}).get("a1_ministick_mode", "analog") == "hat"
+            init_mode = str(self.config.get("settings", {}).get("a1_ministick_mode", "analog"))
+            self.a1_mode = init_mode if init_mode in ("analog", "hat", "mouse") else "analog"
+            self.a1_hat_mode = (self.a1_mode == "hat")
             self._a1_hat_x = 0
             self._a1_hat_y = 0
+            self._mouse_vx = 0.0
+            self._mouse_vy = 0.0
+            self._mouse_rem_x = 0.0
+            self._mouse_rem_y = 0.0
             self._release_all()
             new_mode = self.config.get("settings", {}).get("output_mode", "xbox")
             if new_mode != old_mode and not self.paused:
@@ -1131,6 +1162,7 @@ class AC8HotasBridge:
             "detected_models": self.detected_models,
             "active_auto_profile": self.active_auto_profile,
             "active_mode_dial": getattr(self, "active_mode_dial", ""),
+            "a1_mode": getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog"),
             "a1_hat_mode": bool(getattr(self, "a1_hat_mode", False)),
             "throttle_norm": round(getattr(self, "throttle_norm", 0.0), 4),
             "active_detents": list(getattr(self, "active_detent_names", [])),
@@ -1622,6 +1654,33 @@ class AC8HotasBridge:
             if ran:
                 self._sync_virtual_outputs()
 
+        mvx = float(getattr(self, "_mouse_vx", 0.0))
+        mvy = float(getattr(self, "_mouse_vy", 0.0))
+        if abs(mvx) > 0.01 or abs(mvy) > 0.01:
+            last_t = float(getattr(self, "_last_mouse_tick", 0.0))
+            dt = 0.02 if last_t <= 0.0 or t <= last_t else min(0.05, t - last_t)
+            self._last_mouse_tick = t
+            settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+            spd = float(settings.get("mouse_speed", 14))
+            dx, dy, rx, ry = compute_mouse_rel_step(
+                mvx, mvy, spd, dt,
+                getattr(self, "_mouse_rem_x", 0.0),
+                getattr(self, "_mouse_rem_y", 0.0),
+            )
+            self._mouse_rem_x = rx
+            self._mouse_rem_y = ry
+            mouse = getattr(self, "mouse", None)
+            if mouse is not None and (dx != 0 or dy != 0):
+                if dx != 0:
+                    mouse.write(ecodes.EV_REL, ecodes.REL_X, dx)
+                if dy != 0:
+                    mouse.write(ecodes.EV_REL, ecodes.REL_Y, dy)
+                mouse.syn()
+        else:
+            self._last_mouse_tick = t
+            self._mouse_rem_x = 0.0
+            self._mouse_rem_y = 0.0
+
     def apply_action(self, action: str, value: int, now: float | None = None):
         if not action or action == "NONE":
             return
@@ -1639,9 +1698,22 @@ class AC8HotasBridge:
             return
         if action == "TOGGLE_A1_MODE":
             if value:
-                self.a1_hat_mode = not bool(getattr(self, "a1_hat_mode", False))
+                settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+                cycle_mouse = bool(settings.get("a1_cycle_mouse", True))
+                cur = getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog")
+                if cycle_mouse:
+                    order = ("analog", "hat", "mouse")
+                    nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else "hat"
+                else:
+                    nxt = "analog" if cur == "hat" else "hat"
+                self.a1_mode = nxt
+                self.a1_hat_mode = (nxt == "hat")
                 self._a1_hat_x = 0
                 self._a1_hat_y = 0
+                self._mouse_vx = 0.0
+                self._mouse_vy = 0.0
+                self._mouse_rem_x = 0.0
+                self._mouse_rem_y = 0.0
                 if self.tm is not None:
                     self.tm.hat_x = 0
                     self.tm.hat_y = 0
@@ -1652,10 +1724,20 @@ class AC8HotasBridge:
                     self._write_abs(ecodes.ABS_RX, 0)
                     self._write_abs(ecodes.ABS_RY, 0)
                     self.ui.syn()
-                label = "POV Hat Mode" if self.a1_hat_mode else "Analog Camera Mode"
-                self._notify_osd("Gladiator A1 Ministick", label, kind="ministick")
+                labels = {
+                    "analog": "Analog Camera Mode",
+                    "hat": "POV Hat Mode",
+                    "mouse": "Cockpit Mouse Cursor Mode",
+                }
+                self._notify_osd("Gladiator A1 Ministick", labels[nxt], kind="ministick")
                 self._play_cue("ministick")
                 self.emit_telemetry()
+            return
+        if action in MOUSE_ACTION_TO_KEY:
+            mouse = getattr(self, "mouse", None)
+            if mouse is not None:
+                mouse.write(ecodes.EV_KEY, MOUSE_ACTION_TO_KEY[action], 1 if value else 0)
+                mouse.syn()
             return
         if action in ("WHEEL_UP", "WHEEL_DOWN"):
             if value:
@@ -1890,7 +1972,10 @@ class AC8HotasBridge:
                 lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("RX", cam_dz, 1.0)
                 val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
-                if side == "stick" and getattr(self, "a1_hat_mode", False):
+                a1m = getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog")
+                if side == "stick" and a1m == "mouse":
+                    self._mouse_vx = val / 32767.0
+                elif side == "stick" and a1m == "hat":
                     hx = 1 if val > 14745 else (-1 if val < -14745 else 0)
                     if hx != getattr(self, "_a1_hat_x", 0):
                         self._a1_hat_x = hx
@@ -1909,7 +1994,10 @@ class AC8HotasBridge:
                 val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
                 if settings.get("invert_ry", False):
                     val = -val if val != -32768 else 32767
-                if side == "stick" and getattr(self, "a1_hat_mode", False):
+                a1m = getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog")
+                if side == "stick" and a1m == "mouse":
+                    self._mouse_vy = val / 32767.0
+                elif side == "stick" and a1m == "hat":
                     hy = 1 if val > 14745 else (-1 if val < -14745 else 0)
                     if hy != getattr(self, "_a1_hat_y", 0):
                         self._a1_hat_y = hy
@@ -1921,6 +2009,20 @@ class AC8HotasBridge:
                             self._write_abs(ecodes.ABS_HAT0Y, hy)
                 else:
                     self._write_abs(ecodes.ABS_RY, val)
+            elif target == "MOUSE_X":
+                default_max = 1023 if side == "throttle" else 4095
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
+                a_dz, a_expo, a_sat, a_pts = self._axis_curve("RX", cam_dz, 1.0)
+                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                self._mouse_vx = val / 32767.0
+            elif target == "MOUSE_Y":
+                default_max = 1023 if side == "throttle" else 4095
+                lo, hi, center = self._axis_cal(side, axis_name, default=(0, default_max))
+                a_dz, a_expo, a_sat, a_pts = self._axis_curve("RY", cam_dz, 1.0)
+                val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                if settings.get("invert_ry", False):
+                    val = -val if val != -32768 else 32767
+                self._mouse_vy = val / 32767.0
             elif target == "AUX_SLIDER":
                 lo, hi, _center = self._axis_cal(side, axis_name, default=(0, 4095 if side == "throttle" else 1023))
                 if hi > lo:
@@ -2148,7 +2250,12 @@ class AC8HotasBridge:
                         self.check_auto_switch()
                         self.check_pause()
                         self.tick_timers()
-                        pending_timers = bool(getattr(self, "_tempo_state", None) or getattr(self, "_macro_queue", None))
+                        pending_timers = bool(
+                            getattr(self, "_tempo_state", None)
+                            or getattr(self, "_macro_queue", None)
+                            or abs(float(getattr(self, "_mouse_vx", 0.0))) > 0.01
+                            or abs(float(getattr(self, "_mouse_vy", 0.0))) > 0.01
+                        )
                         events = sel.select(timeout=0.02 if pending_timers else 0.25)
                         changed = False
                         for key, _ in events:

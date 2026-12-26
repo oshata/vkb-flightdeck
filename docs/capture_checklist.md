@@ -17,14 +17,9 @@ end (see §6 item 5: zero `cmd_*` UTF-16 literals, and the only ASCII ones are l
 labels), so these files are the cheapest possible unlock — copy them before
 touching a device.
 
-- [ ] `zconfig.ini` — the app/device settings (string VA `0xdaba96`)
-- [ ] `zconfig_GNX_profiles.ini` — the per-device profiles (string VA `0xdac4c3`)
-- [ ] any other `zconfig*.ini` / `*.ini` next to `VKBDevCfg-C.exe` and in the same
-      directory the app uses as its working directory
-- [ ] the whole install directory if it is small (the app loads profile and image
-      resources by name; `resources/*.bin` here came from the EXE, not the install)
-- [ ] the device model + firmware version string the app displays (a capture is
-      worthless if we cannot say which firmware produced it)
+- [x] `zconfig.ini` — recovered from Windows VKBDevCfg v0.93.89 (`[Device] Type=6` = VKB NJoy32)
+- [ ] `zconfig_GNX_profiles.ini` — optional per-device profile file if present on Windows install
+- [x] device model + firmware versions verified live via read-only `0x02`/`0x0B`: **STECS Mini (`v2.19.9`)** & **Gladiator EVO R (`v2.20.C`)**
 
 What each key answers, once we have the files: `ReportID` / `FeatureLen` → **(1)**;
 the per-device command-name table → **(5)**; `PartialWrite*` → confirms §10.1
@@ -37,15 +32,11 @@ partial path on all-ones, `0x410b1c`).
 
 ## B. Linux bench setup
 
-- [ ] `python3 -m pip install hidapi` — if `pip` itself is missing, use the distro
-      package (`python3-hidapi` on Fedora) or `python3 -m ensurepip --user`.
-      Without it, everything except `scan` still runs via `--mock`.
-- [ ] `python3 -m port scan` → note the real VID/PID (VKB is normally
-      `0x007e:0x05a4`) and the `/dev/hidrawN` path.
-- [ ] a `udev` rule so the port does not need root, installed via
-      `sudo bash scripts/install-udev-rules.sh` to
-      `/etc/udev/rules.d/70-vkb-flightdeck.rules` (must sort before
-      `73-seat-late.rules` so `TAG+="uaccess"` grants the user ACL):
+- [x] Linux `hidraw` Feature report geometry auto-detected (`RID=0x59`, `129 B` incl. ReportID)
+- [x] `udev` rule `70-vkb-flightdeck.rules` installed & verified (`R=True W=True` on both `/dev/hidraw20` EVO R and `/dev/hidraw21` STECS Mini)
+- [x] `NJoy32 Type=6` read-only commands (`0x02` Profile 3072 B w/ `CRC-16/MODBUS ok=True`, `0x0B` CPUID 120 B) + `SYS_Encode` RC4 master key (`f91462a0d26c8d4e88c6b04c29`) verified live
+- [x] RAM-only LED packet wire format disassembled from `ProfileIDChange` (`0x423954`: `0xA5 0x0A`, `crc16_fast` over `count*3 + 3` bytes) — implemented in `port/led.py`
+- [ ] Remaining open item for flashing: capture one Windows `USBPcap` **write (`Set`)** session before enabling unguarded flash writes on real controllers
 
       ```
       SUBSYSTEM=="hidraw", ATTRS{idVendor}=="231d", MODE="0660", TAG+="uaccess"
