@@ -19,6 +19,8 @@ _SHARE_SECTIONS = (
     "mode_dial",
     "axis_curves",
     "reactive_led_palette",
+    "axis_bands",
+    "button_ramps",
 )
 _EXPECTED_KEYS = ("settings", "stick", "throttle")
 
@@ -184,3 +186,43 @@ def render_kneeboard_svg(cfg: dict, game_name: str = "") -> str:
     )
     parts.append("</svg>")
     return "\n".join(parts)
+
+
+def diff_configs(cfg_a: dict, cfg_b: dict) -> dict:
+    """Compare two FlightDeck config dicts and return structured field-level diffs."""
+    a = cfg_a or {}
+    b = cfg_b or {}
+    changes: list[dict] = []
+
+    def _cmp_map(section: str, ma: dict, mb: dict) -> None:
+        da = ma if isinstance(ma, dict) else {}
+        db = mb if isinstance(mb, dict) else {}
+        for k in sorted(set(da.keys()) | set(db.keys()), key=str):
+            va, vb = da.get(k), db.get(k)
+            if va != vb:
+                changes.append({"section": section, "key": str(k), "before": va, "after": vb})
+
+    _cmp_map("settings", a.get("settings") or {}, b.get("settings") or {})
+    for side in ("stick", "throttle", "aux"):
+        sa = a.get(side) or {}
+        sb = b.get(side) or {}
+        for sub in ("buttons", "shift_buttons", "axes"):
+            _cmp_map(f"{side}.{sub}", sa.get(sub) or {}, sb.get(sub) or {})
+        if sa.get("hat") != sb.get("hat"):
+            changes.append({"section": side, "key": "hat", "before": sa.get("hat"), "after": sb.get("hat")})
+    for sec in ("axis_curves", "throttle_detents", "mode_dial", "tempo", "macros", "reactive_led_palette"):
+        va, vb = a.get(sec), b.get(sec)
+        if isinstance(va, dict) or isinstance(vb, dict):
+            _cmp_map(sec, va or {}, vb or {})
+        elif va != vb:
+            changes.append({"section": sec, "key": "*", "before": va, "after": vb})
+    for sec in ("axis_bands", "button_ramps"):
+        va, vb = a.get(sec) or [], b.get(sec) or []
+        if va != vb:
+            changes.append({"section": sec, "key": "list", "before": va, "after": vb})
+
+    return {
+        "identical": len(changes) == 0,
+        "change_count": len(changes),
+        "changes": changes,
+    }

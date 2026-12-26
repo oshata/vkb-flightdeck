@@ -713,6 +713,70 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         # --smoke-ui CLI check
         self.assertEqual(self.cfg_mod.main(["--smoke-ui"]), 0)
 
+    def test_profile_diff_engine_and_api(self):
+        from port.share import diff_configs
+
+        a = {"settings": {"game": "ac8", "expo": 1.25}, "stick": {"buttons": {"1": "A"}, "axes": {"ABS_X": "LX"}, "hat": "DPAD"}}
+        b = {"settings": {"game": "dcs", "expo": 1.25}, "stick": {"buttons": {"1": "A", "2": "SHIFT"}, "axes": {"ABS_X": "LX"}, "hat": "DPAD"}}
+        self.assertTrue(diff_configs(a, a)["identical"])
+        res = diff_configs(a, b)
+        self.assertFalse(res["identical"])
+        keys = {(c["section"], c["key"]) for c in res["changes"]}
+        self.assertIn(("settings", "game"), keys)
+        self.assertIn(("stick.buttons", "2"), keys)
+
+        st, api_res = self._req(
+            "/api/profiles/diff",
+            method="POST",
+            body={"left": "__saved__", "right": "__active__", "current_config": b},
+        )
+        self.assertEqual(st, 200)
+        self.assertGreater(api_res["change_count"], 0)
+
+    def test_v033_final_endpoints_and_ui(self):
+        # /api/quick-setting
+        st_q, q_ok = self._req("/api/quick-setting", method="POST", body={"key": "output_mode", "value": "hotas"})
+        self.assertEqual(st_q, 200)
+        self.assertEqual(q_ok["value"], "hotas")
+        st_g, g_ok = self._req("/api/quick-setting", method="POST", body={"key": "grab", "value": True})
+        self.assertEqual(st_g, 200)
+        self.assertTrue(g_ok["value"])
+        st_t, t_ok = self._req("/api/quick-setting", method="POST", body={"key": "audio_theme", "value": "scifi"})
+        self.assertEqual(st_t, 200)
+        self.assertEqual(t_ok["value"], "scifi")
+        st_bad, _ = self._req("/api/quick-setting", method="POST", body={"key": "output_mode", "value": "invalid"})
+        self.assertEqual(st_bad, 400)
+        st_bad2, _ = self._req("/api/quick-setting", method="POST", body={"key": "unknown", "value": 1})
+        self.assertEqual(st_bad2, 400)
+
+        # /api/audio/test (dry_run=True)
+        st_a, a_res = self._req("/api/audio/test", method="POST", body={"kind": "dial", "theme": "scifi", "dry_run": True})
+        self.assertEqual(st_a, 200)
+        self.assertTrue(a_res["ok"])
+        self.assertTrue(pathlib.Path(a_res["path"]).is_file())
+
+        # UI elements
+        st_r, root_bytes = self._req("/")
+        self.assertEqual(st_r, 200)
+        root_html = root_bytes.decode("utf-8")
+        for needle in (
+            'id="btn-undo"',
+            'id="btn-redo"',
+            'id="profile-diff-dialog"',
+            'id="btn-profile-diff"',
+            'id="axis-bands-dialog"',
+            'id="btn-axis-bands"',
+            'id="audio-cues-dialog"',
+            'id="btn-audio-cues"',
+            'id="opt-curve-preset"',
+            'id="opt-neg-expo"',
+            'id="curve-neg-path"',
+            'id="opt-audio-theme"',
+            "RAMP_1_INC",
+            "RAMP_2_RESET",
+        ):
+            self.assertIn(needle, root_html)
+
 
 class _FakeTm:
     def __init__(self) -> None:
@@ -2135,6 +2199,72 @@ class HotasBridgeModeTests(unittest.TestCase):
             self.assertEqual(s1["backup_path"], "")
             s2 = save_sim_export_to_dir(cfg, "dcs", str(out_dir))
             self.assertTrue(s2["backup_path"].endswith(".bak"))
+
+    def test_axis_bands_button_ramps_and_asymmetric_curves(self):
+        from evdev import ecodes
+        mod = self.hotas_mod
+
+        # Asymmetric curves: positive expo=2.0 vs negative neg_expo=1.0
+        pos_v = mod.scale_axis_centered(3071, 0, 4095, deadzone=0.0, expo=2.0, neg_expo=1.0)
+        neg_v = mod.scale_axis_centered(1024, 0, 4095, deadzone=0.0, expo=2.0, neg_expo=1.0)
+        self.assertGreater(abs(neg_v), abs(pos_v))
+
+        # Axis bands pure helper
+        bands = [{"side": "stick", "axis": "ABS_Z", "min": 0.7, "max": 1.0, "action": "KB_F", "enabled": True}]
+        self.assertEqual(mod.evaluate_axis_bands(0.5, bands), [])
+        self.assertEqual(len(mod.evaluate_axis_bands(0.85, bands)), 1)
+
+        # Ramp pure helper
+        self.assertAlmostEqual(mod.step_button_ramp(0.5, 1, 0.5, 0.1), 0.55)
+        self.assertEqual(mod.step_button_ramp(0.98, 1, 0.5, 0.1), 1.0)
+
+        # Bridge integration: axis band enter/exit + button ramp hold/reset
+        b = self._make_bridge(tm_mode=False)
+        b.ui = _FakeUi()
+        b.emit_telemetry = lambda: None
+        b._active_axis_bands = {}
+        b._ramp_values = {1: 0.5, 2: 0.5}
+        b._ramp_dirs = {1: 0, 2: 0}
+        b._last_ramp_tick = 0.0
+        b.output_mode = "hotas"
+        b.config["axis_bands"] = bands
+        b.config["button_ramps"] = [{"id": 1, "target_axis": "AUX_SLIDER", "rate": 1.0, "default_val": 0.5}]
+        b.axis_ranges["stick"]["ABS_Z"] = (0, 4095)
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 3600))
+        self.assertEqual(b._active_axis_bands.get(0), "KB_F")
+        b.handle_device_event("stick", _FakeEv(ecodes.EV_ABS, ecodes.ABS_Z, 500))
+        self.assertNotIn(0, b._active_axis_bands)
+
+        b.apply_action("RAMP_1_INC", 1)
+        b._last_ramp_tick = 1.0
+        b.tick_timers(now=1.05)
+        self.assertGreater(b._ramp_values[1], 0.53)
+        b.apply_action("RAMP_1_INC", 0)
+        b.apply_action("RAMP_1_RESET", 1)
+        self.assertAlmostEqual(b._ramp_values[1], 0.5)
+
+    def test_audio_themes_custom_wav_and_tray_helpers(self):
+        mod = self.hotas_mod
+        for theme in ("subtle", "fighter", "scifi"):
+            p = mod._ensure_cue_wav("dial", theme=theme)
+            self.assertIsNotNone(p)
+            self.assertTrue(pathlib.Path(p).is_file())
+            self.assertGreater(pathlib.Path(p).stat().st_size, 44)
+
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+            tf.write(b"RIFFtest")
+            custom_p = tf.name
+        try:
+            self.assertEqual(mod._ensure_cue_wav("dial", custom_map={"dial": custom_p}), custom_p)
+        finally:
+            os.unlink(custom_p)
+
+        spec = importlib.util.spec_from_file_location("vkb_tray_test", ROOT / "vkb-tray.py")
+        tray_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tray_mod)
+        self.assertIn("Virtual HOTAS", tray_mod.status_label_for_state({"bridge_running": True, "output_mode": "hotas"}))
+        self.assertIn("Paused", tray_mod.status_label_for_state({"bridge_running": True, "paused": True}))
+        self.assertIn("Stopped", tray_mod.status_label_for_state({"bridge_running": False}))
 
 
 if __name__ == "__main__":

@@ -119,6 +119,8 @@ DEFAULT_SETTINGS = {
     "roller_down_action": "WHEEL_DOWN",
     "osd_notifications": True,
     "audio_cues": False,
+    "audio_theme": "fighter",
+    "custom_audio_cues": {},
     "throttle_split_mode": "combined",
     "split_right_role": "AUX_SLIDER",
     "a1_ministick_mode": "analog",
@@ -398,17 +400,58 @@ CUE_SPECS = {
     "shift_on": [(740.0, 0.040)],
     "shift_off": [(520.0, 0.040)],
     "pause": [(440.0, 0.052), (330.0, 0.062)],
+    "resume": [(330.0, 0.040), (550.0, 0.052)],
     "ministick": [(980.0, 0.045)],
+    "trim": [(720.0, 0.025)],
+}
+
+AUDIO_THEMES = {
+    "subtle": {
+        "gain": 0.14,
+        "cues": {
+            "detent": [(600.0, 0.028)],
+            "dial": [(520.0, 0.025), (660.0, 0.030)],
+            "shift_on": [(580.0, 0.025)],
+            "shift_off": [(440.0, 0.025)],
+            "pause": [(390.0, 0.035), (300.0, 0.040)],
+            "resume": [(320.0, 0.030), (460.0, 0.035)],
+            "ministick": [(700.0, 0.026)],
+            "trim": [(540.0, 0.018)],
+        },
+    },
+    "fighter": {"gain": 0.22, "cues": CUE_SPECS},
+    "scifi": {
+        "gain": 0.20,
+        "cues": {
+            "detent": [(523.25, 0.030), (1046.5, 0.040)],
+            "dial": [(440.0, 0.032), (659.25, 0.032), (880.0, 0.045)],
+            "shift_on": [(587.33, 0.030), (880.0, 0.038)],
+            "shift_off": [(880.0, 0.030), (587.33, 0.038)],
+            "pause": [(523.25, 0.045), (392.0, 0.045), (261.63, 0.060)],
+            "resume": [(261.63, 0.035), (392.0, 0.035), (523.25, 0.050)],
+            "ministick": [(783.99, 0.030), (1174.66, 0.038)],
+            "trim": [(659.25, 0.020), (783.99, 0.022)],
+        },
+    },
 }
 
 
-def _ensure_cue_wav(kind: str) -> str | None:
-    """Generate and cache a tiny 16-bit mono 22050 Hz sine-envelope WAV cue."""
-    spec = CUE_SPECS.get(kind)
+def _ensure_cue_wav(kind: str, theme: str = "fighter", custom_map: dict | None = None) -> str | None:
+    """Resolve a custom .wav path or synthesize/cache a themed mono 22050 Hz WAV cue."""
+    if isinstance(custom_map, dict):
+        custom_path = str(custom_map.get(kind) or "").strip()
+        if custom_path and os.path.isfile(os.path.expanduser(custom_path)):
+            return os.path.expanduser(custom_path)
+    tname = str(theme or "fighter").strip().lower()
+    if tname not in AUDIO_THEMES:
+        tname = "fighter"
+    tdata = AUDIO_THEMES[tname]
+    spec = tdata["cues"].get(kind) or CUE_SPECS.get(kind)
     if not spec:
         return None
+    gain = float(tdata["gain"])
     cue_dir = os.path.join(tempfile.gettempdir(), "vkb-fd-cues")
-    path = os.path.join(cue_dir, f"{kind}.wav")
+    path = os.path.join(cue_dir, f"{tname}_{kind}.wav")
     if os.path.exists(path) and os.path.getsize(path) > 44:
         return path
     try:
@@ -424,7 +467,7 @@ def _ensure_cue_wav(kind: str) -> str | None:
                     env = i / float(fade)
                 elif i > n - fade:
                     env = (n - i) / float(fade)
-                val = int(round(math.sin(2.0 * math.pi * freq * (i / float(sr))) * 0.22 * env * 32767))
+                val = int(round(math.sin(2.0 * math.pi * freq * (i / float(sr))) * gain * env * 32767))
                 samples.extend(struct.pack("<h", max(-32768, min(32767, val))))
         tmp = path + ".tmp"
         with wave.open(tmp, "wb") as wf:
@@ -436,6 +479,44 @@ def _ensure_cue_wav(kind: str) -> str | None:
         return path
     except OSError:
         return None
+
+
+def evaluate_axis_bands(norm: float, bands: list[dict]) -> list[tuple[int, dict]]:
+    """Return active (index, band) pairs whose [min, max] range includes norm [0..1]."""
+    nv = max(0.0, min(1.0, float(norm)))
+    out = []
+    for idx, b in enumerate(bands or []):
+        if not isinstance(b, dict) or not b.get("enabled", True):
+            continue
+        act = str(b.get("action") or "").strip()
+        if not act or act == "NONE":
+            continue
+        try:
+            lo = float(b.get("min", 0.0))
+            hi = float(b.get("max", 1.0))
+        except (TypeError, ValueError):
+            continue
+        if lo > hi:
+            lo, hi = hi, lo
+        if lo <= nv <= hi:
+            out.append((idx, b))
+    return out
+
+
+def step_button_ramp(cur: float, direction: int, rate: float, dt: float) -> float:
+    """Integrate a button-controlled virtual axis ramp [0..1]."""
+    spd = max(0.05, min(2.0, float(rate)))
+    return max(0.0, min(1.0, float(cur) + float(direction) * spd * max(0.0, min(0.1, float(dt)))))
+
+
+RAMP_ACTIONS = {
+    "RAMP_1_INC": (1, 1),
+    "RAMP_1_DEC": (1, -1),
+    "RAMP_1_RESET": (1, 0),
+    "RAMP_2_INC": (2, 1),
+    "RAMP_2_DEC": (2, -1),
+    "RAMP_2_RESET": (2, 0),
+}
 
 
 def compute_split_throttle(norm_l: float, norm_r: float, mode: str = "combined"):
@@ -768,7 +849,18 @@ def compute_axis_step_delta(val: int, lo: int, hi: int, steps: int = 24, prev_bu
     return bucket, delta
 
 
-def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04, expo: float = 1.0, center_v=None, saturation: float = 1.0, points=None) -> int:
+def scale_axis_centered(
+    val: int,
+    min_v: int,
+    max_v: int,
+    deadzone: float = 0.04,
+    expo: float = 1.0,
+    center_v=None,
+    saturation: float = 1.0,
+    points=None,
+    neg_expo=None,
+    neg_saturation=None,
+) -> int:
     if max_v <= min_v:
         return 0
     mid = float(center_v) if (center_v is not None and min_v < float(center_v) < max_v) else (min_v + max_v) / 2.0
@@ -781,13 +873,15 @@ def scale_axis_centered(val: int, min_v: int, max_v: int, deadzone: float = 0.04
     if abs(norm) < deadzone:
         return 0
     sign = 1.0 if norm > 0 else -1.0
+    eff_expo = float(neg_expo) if (norm < 0 and neg_expo is not None) else float(expo)
+    eff_sat = float(neg_saturation) if (norm < 0 and neg_saturation is not None) else float(saturation)
     mag = (abs(norm) - deadzone) / max(1e-6, 1.0 - deadzone)
     mag = max(0.0, min(1.0, mag))
     if points:
         mag = eval_curve_points(mag, points)
-    elif expo != 1.0:
-        mag = math.pow(mag, max(0.5, min(3.0, expo)))
-    sat = max(0.2, min(1.0, float(saturation)))
+    elif eff_expo != 1.0:
+        mag = math.pow(mag, max(0.5, min(3.0, eff_expo)))
+    sat = max(0.2, min(1.0, eff_sat))
     return int(round(sign * mag * sat * 32767))
 
 
@@ -931,6 +1025,10 @@ class AC8HotasBridge:
         self._mouse_rem_y = 0.0
         self.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
         self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
+        self._active_axis_bands = {}
+        self._ramp_values = {1: 0.5, 2: 0.5}
+        self._ramp_dirs = {1: 0, 2: 0}
+        self._last_ramp_tick = 0.0
         self._ot_sock = None
         self._ot_port = None
         self._reactive_led = None
@@ -1186,7 +1284,11 @@ class AC8HotasBridge:
         settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
         if not settings.get("audio_cues", False):
             return
-        wav_path = _ensure_cue_wav(kind)
+        wav_path = _ensure_cue_wav(
+            kind,
+            theme=str(settings.get("audio_theme", "fighter")),
+            custom_map=settings.get("custom_audio_cues"),
+        )
         if not wav_path:
             return
         for player in ("pw-play", "paplay", "aplay"):
@@ -1398,6 +1500,78 @@ class AC8HotasBridge:
         raw_pts = c.get("points")
         pts = raw_pts if (isinstance(raw_pts, list) and len(raw_pts) >= 2) else None
         return dz, expo, sat, pts
+
+    def _axis_asym(self, role: str):
+        curves = (getattr(self, "config", None) or {}).get("axis_curves", {})
+        c = curves.get(role) if isinstance(curves, dict) else None
+        if not isinstance(c, dict):
+            return None, None
+        ne = c.get("neg_expo")
+        ns = c.get("neg_saturation")
+        neg_expo = max(0.5, min(3.0, float(ne))) if isinstance(ne, (int, float)) else None
+        neg_sat = max(0.2, min(1.0, float(ns))) if isinstance(ns, (int, float)) else None
+        return neg_expo, neg_sat
+
+    def _ramp_cfg(self, rid: int) -> dict:
+        ramps = (getattr(self, "config", None) or {}).get("button_ramps") or []
+        for r in ramps:
+            if isinstance(r, dict) and int(r.get("id", 0)) == rid:
+                return r
+        return {"id": rid, "target_axis": "AUX_SLIDER" if rid == 1 else "RY", "rate": 0.45, "default_val": 0.5}
+
+    def _apply_ramp_output(self, rid: int):
+        rcfg = self._ramp_cfg(rid)
+        nv = max(0.0, min(1.0, float(getattr(self, "_ramp_values", {}).get(rid, 0.5))))
+        target = str(rcfg.get("target_axis") or "AUX_SLIDER").upper()
+        if target == "AUX_SLIDER":
+            if getattr(self, "output_mode", "xbox") == "hotas" and self.ui is not None:
+                self.ui.write(ecodes.EV_ABS, ecodes.ABS_RUDDER, int(round(nv * 32767)))
+            self.xbox_out["lt"] = int(round(nv * 255))
+        elif target == "RX":
+            val = int(round((nv * 2.0 - 1.0) * 32767))
+            self._write_abs(ecodes.ABS_RX, val)
+            self.xbox_out["rx"] = val
+        elif target == "RY":
+            val = int(round((nv * 2.0 - 1.0) * 32767))
+            self._write_abs(ecodes.ABS_RY, val)
+            self.xbox_out["ry"] = val
+        elif target == "THROTTLE":
+            self.throttle_norm = nv
+            if self.tm is not None:
+                self.tm.throttle = max(0, min(255, int(round(nv * 255))))
+                self.tm.send()
+            elif getattr(self, "output_mode", "xbox") == "hotas" and self.ui is not None:
+                self.ui.write(ecodes.EV_ABS, ecodes.ABS_Z, int(round(nv * 32767)))
+            self.xbox_out["rt"] = int(round(nv * 255))
+        if self.ui is not None:
+            self.ui.syn()
+
+    def _process_axis_bands(self, side: str, axis_name: str, raw_val: int, lo: int, hi: int, now: float | None = None):
+        all_bands = (getattr(self, "config", None) or {}).get("axis_bands") or []
+        if not all_bands or hi <= lo:
+            return
+        matching = [
+            (idx, b) for idx, b in enumerate(all_bands)
+            if isinstance(b, dict) and b.get("side") == side and b.get("axis") == axis_name
+        ]
+        if not matching:
+            return
+        norm = max(0.0, min(1.0, (raw_val - lo) / float(hi - lo)))
+        if not hasattr(self, "_active_axis_bands"):
+            self._active_axis_bands = {}
+        active_now = {idx: b for idx, b in evaluate_axis_bands(norm, [b for _, b in matching])}
+        # Remap local index back to global index
+        global_active = {matching[loc][0]: b for loc, b in active_now.items()}
+        for idx, _b in matching:
+            was_on = self._active_axis_bands.get(idx)
+            now_b = global_active.get(idx)
+            if now_b and not was_on:
+                act = str(now_b.get("action") or "")
+                self._active_axis_bands[idx] = act
+                self.apply_action(act, 1, now=now)
+            elif was_on and not now_b:
+                self._active_axis_bands.pop(idx, None)
+                self.apply_action(was_on, 0, now=now)
 
     def _set_strafe_pair(self, key_id: str, val: int, neg_code: int, pos_code: int):
         if not hasattr(self, "_strafe_keys"):
@@ -1845,9 +2019,43 @@ class AC8HotasBridge:
             self._mouse_rem_x = 0.0
             self._mouse_rem_y = 0.0
         self._poll_opentrack(t)
+        rdirs = getattr(self, "_ramp_dirs", None)
+        if rdirs and any(v != 0 for v in rdirs.values()):
+            last_rt = float(getattr(self, "_last_ramp_tick", 0.0))
+            dt = 0.02 if last_rt <= 0.0 or t <= last_rt else min(0.05, t - last_rt)
+            self._last_ramp_tick = t
+            if not hasattr(self, "_ramp_values"):
+                self._ramp_values = {1: 0.5, 2: 0.5}
+            for rid, d in list(rdirs.items()):
+                if d != 0:
+                    rcfg = self._ramp_cfg(rid)
+                    self._ramp_values[rid] = step_button_ramp(
+                        self._ramp_values.get(rid, 0.5),
+                        d,
+                        float(rcfg.get("rate", 0.45)),
+                        dt,
+                    )
+                    self._apply_ramp_output(rid)
+        else:
+            self._last_ramp_tick = t
 
     def apply_action(self, action: str, value: int, now: float | None = None):
         if not action or action == "NONE":
+            return
+        if action in RAMP_ACTIONS:
+            rid, direction = RAMP_ACTIONS[action]
+            if not hasattr(self, "_ramp_dirs"):
+                self._ramp_dirs = {1: 0, 2: 0}
+            if not hasattr(self, "_ramp_values"):
+                self._ramp_values = {1: 0.5, 2: 0.5}
+            if direction == 0:
+                if value:
+                    dval = max(0.0, min(1.0, float(self._ramp_cfg(rid).get("default_val", 0.5))))
+                    self._ramp_values[rid] = dval
+                    self._ramp_dirs[rid] = 0
+                    self._apply_ramp_output(rid)
+            else:
+                self._ramp_dirs[rid] = direction if value else 0
             return
         if action in TRIM_ACTIONS:
             if value:
@@ -2135,6 +2343,8 @@ class AC8HotasBridge:
                 return
 
             target = dev_cfg.get("axes", {}).get(axis_name, "")
+            b_lo, b_hi, _b_ctr = self._axis_cal(side, axis_name, default=(0, 4095))
+            self._process_axis_bands(side, axis_name, ev.value, b_lo, b_hi, now=now)
             if (
                 target == "THROTTLE"
                 and axis_name == "ABS_Y"
@@ -2145,7 +2355,8 @@ class AC8HotasBridge:
             if target == "LX":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LX", dz, expo)
-                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                n_expo, n_sat = self._axis_asym("LX")
+                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
                 if not hasattr(self, "_last_raw_axes"):
                     self._last_raw_axes = {"LX": 0, "LY": 0, "YAW": 0}
                 self._last_raw_axes["LX"] = raw_val
@@ -2159,7 +2370,8 @@ class AC8HotasBridge:
             elif target == "LY":
                 lo, hi, center = self._axis_cal(side, axis_name)
                 a_dz, a_expo, a_sat, a_pts = self._axis_curve("LY", dz, expo)
-                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts)
+                n_expo, n_sat = self._axis_asym("LY")
+                raw_val = scale_axis_centered(ev.value, lo, hi, a_dz, a_expo, center_v=center, saturation=a_sat, points=a_pts, neg_expo=n_expo, neg_saturation=n_sat)
                 if settings.get("invert_y", False):
                     raw_val = -raw_val if raw_val != -32768 else 32767
                 if not hasattr(self, "_last_raw_axes"):
@@ -2474,6 +2686,7 @@ class AC8HotasBridge:
                             or abs(float(getattr(self, "_mouse_vx", 0.0))) > 0.01
                             or abs(float(getattr(self, "_mouse_vy", 0.0))) > 0.01
                             or bool((getattr(self, "config", None) or {}).get("settings", {}).get("opentrack_enabled", False))
+                            or any(v != 0 for v in getattr(self, "_ramp_dirs", {}).values())
                         )
                         events = sel.select(timeout=0.02 if pending_timers else 0.25)
                         changed = False

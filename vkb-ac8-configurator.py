@@ -70,7 +70,7 @@ def _data_dir():
 
 from port.config import Config as HwConfig
 from port.led import DEFAULT_REACTIVE_RULES, LED_MODES, normalize_reactive_rules
-from port.share import decode_share_code, encode_share_code, render_kneeboard_svg
+from port.share import decode_share_code, diff_configs, encode_share_code, render_kneeboard_svg
 from port.sim_export import export_sim_profile
 from port.steam_discovery import discover_installed_sims, save_sim_export_to_dir
 from port.web import (WebState as HwWebState, handle_api_get as hw_handle_get,
@@ -142,6 +142,8 @@ DEFAULT_SETTINGS = {
     "roller_down_action": "WHEEL_DOWN",
     "osd_notifications": True,
     "audio_cues": False,
+    "audio_theme": "fighter",
+    "custom_audio_cues": {},
     "throttle_split_mode": "combined",
     "split_right_role": "AUX_SLIDER",
     "a1_ministick_mode": "analog",
@@ -353,6 +355,11 @@ DEFAULT_CONFIG = {
     "throttle_detents": json.loads(json.dumps(DEFAULT_THROTTLE_DETENTS)),
     "mode_dial": json.loads(json.dumps(DEFAULT_MODE_DIAL)),
     "reactive_led_palette": {},
+    "axis_bands": [],
+    "button_ramps": [
+        {"id": 1, "name": "Aux Slider Ramp", "target_axis": "AUX_SLIDER", "rate": 0.45, "default_val": 0.5},
+        {"id": 2, "name": "Camera / Zoom Ramp", "target_axis": "RY", "rate": 0.45, "default_val": 0.5},
+    ],
 }
 
 DEFAULT_WATCHERS = dict(DEFAULT_CONFIG["game_watchers"])
@@ -447,6 +454,13 @@ def normalize_config(cfg):
             md["positions"] = json.loads(json.dumps(DEFAULT_MODE_DIAL["positions"]))
     if "reactive_led_palette" not in cfg or not isinstance(cfg["reactive_led_palette"], dict):
         cfg["reactive_led_palette"] = {}
+    if "axis_bands" not in cfg or not isinstance(cfg["axis_bands"], list):
+        cfg["axis_bands"] = []
+    if "button_ramps" not in cfg or not isinstance(cfg["button_ramps"], list) or not cfg["button_ramps"]:
+        cfg["button_ramps"] = [
+            {"id": 1, "name": "Aux Slider Ramp", "target_axis": "AUX_SLIDER", "rate": 0.45, "default_val": 0.5},
+            {"id": 2, "name": "Camera / Zoom Ramp", "target_axis": "RY", "rate": 0.45, "default_val": 0.5},
+        ]
     return cfg
 
 
@@ -1656,6 +1670,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
         <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
         <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
+        <button id="btn-profile-diff" type="button" class="menu-item" role="menuitem">Compare / Diff Profiles…</button>
+        <button id="btn-axis-bands" type="button" class="menu-item" role="menuitem">Axis Bands &amp; Button Ramps…</button>
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
@@ -1678,6 +1694,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <div class="bar hotas-only">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
+      <button id="btn-undo" type="button" class="small" disabled title="Undo (Ctrl+Z)">↶</button>
+      <button id="btn-redo" type="button" class="small" disabled title="Redo (Ctrl+Y)">↷</button>
       <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
       <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
@@ -1802,6 +1820,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label title="Automatically load mapped profiles when a matching game process launches"><input type="checkbox" id="opt-autoswitch" /> Auto Profile Switch</label>
         <label title="Show non-blocking KDE/desktop OSD toast when switching Mode Dial, Detents, Shift, A1 Mode, or Pause"><input type="checkbox" id="opt-osd" /> OSD Alerts</label>
         <label title="Play subtle synthesized PipeWire audio clicks/chimes for detents, Mode Dial, Shift, and Pause"><input type="checkbox" id="opt-audio-cues" /> Audio Cues</label>
+        <select id="opt-audio-theme" class="bar-sel" aria-label="Audio cue theme" style="padding:2px 6px;font-size:11.5px;">
+          <option value="fighter">Fighter Cockpit</option>
+          <option value="subtle">Subtle Clicks</option>
+          <option value="scifi">Sci-Fi Bridge</option>
+        </select>
+        <button id="btn-audio-cues" type="button" class="small" title="Configure custom .wav callouts and test audio themes">Audio Cues…</button>
       </div>
       <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
         <label style="font-size:12px;font-weight:600;color:var(--muted);">STECS Split Levers
@@ -1868,6 +1892,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="STRAFE_Y">6DoF Strafe Y (Space/Ctrl)</option>
             <option value="STRAFE_Z">6DoF Strafe Z (W/S)</option>
           </select>
+          <select id="opt-curve-preset" class="bar-sel" aria-label="Flight curve preset" style="font-size:11px;padding:2px 6px;">
+            <option value="">Preset…</option>
+            <option value="linear">Linear (1:1)</option>
+            <option value="aar">Air-to-Air Refueling</option>
+            <option value="gunner">Precision Gunner</option>
+            <option value="arcade">Arcade Snap</option>
+            <option value="heli">Helicopter Collective</option>
+            <option value="hover">6DoF Fine Hover</option>
+          </select>
           <button id="btn-curve-points" type="button" class="small" title="Edit multi-point custom curve for this axis">Custom Points…</button>
           <button id="btn-curve-reset" type="button" class="small" title="Reset per-axis override to Global Default">Reset Axis</button>
         </div>
@@ -1880,11 +1913,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <line x1="70" y1="0" x2="70" y2="84" stroke="#2a303c" stroke-width="1"/>
           <line x1="0" y1="84" x2="140" y2="0" stroke="#394152" stroke-width="1" stroke-dasharray="3 3"/>
           <path id="curve-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.25" stroke-linecap="round"/>
+          <path id="curve-neg-path" d="" fill="none" stroke="#e3b341" stroke-width="1.6" stroke-dasharray="3 2" stroke-linecap="round" style="display:none;"/>
           <circle id="curve-live-dot" cx="0" cy="84" r="4" fill="#3fb97a" stroke="#0d1117" stroke-width="1.5" style="display:none;"/>
         </svg>
         <div class="sliders-grid">
           <label class="slider-row"><span>Deadzone</span><input type="range" id="opt-dz" min="0" max="0.20" step="0.01" /><span id="lbl-dz" class="slider-val">4%</span></label>
           <label class="slider-row"><span>Expo</span><input type="range" id="opt-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-expo" class="slider-val">1.25</span></label>
+          <label class="slider-row" title="Asymmetric negative-direction expo (e.g. finer push vs. faster pull on Pitch)"><span>Neg Expo</span><input type="range" id="opt-neg-expo" min="0.5" max="2.5" step="0.05" /><span id="lbl-neg-expo" class="slider-val">sym</span></label>
           <label class="slider-row" title="Maximum output clamp (effective on per-axis curves)"><span>Saturation</span><input type="range" id="opt-sat" min="0.25" max="1.0" step="0.05" /><span id="lbl-sat" class="slider-val">100%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: digital LB/RB yaw threshold on stick twist"><span>Twist Cut</span><input type="range" id="opt-twist" min="0.15" max="0.60" step="0.05" /><span id="lbl-twist" class="slider-val">30%</span></label>
           <label class="slider-row xbox-only-ctrl" title="Xbox-only: throttle midpoint dividing LT brake and RT thrust"><span>Throttle Ctr</span><input type="range" id="opt-tcenter" min="0.25" max="0.75" step="0.05" /><span id="lbl-tcenter" class="slider-val">50%</span></label>
@@ -2375,6 +2410,69 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 </dialog>
 
+<dialog id="profile-diff-dialog" closedby="any" aria-labelledby="profile-diff-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="profile-diff-title">Compare / Diff Profiles</h1>
+  <p>Compare unsaved edits against your saved config, or inspect every binding/curve/detent difference between two saved profiles.</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:10px;">
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Left (Before)
+      <select id="diff-left" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <label style="display:grid;gap:4px;font-size:12px;color:var(--muted);">Right (After)
+      <select id="diff-right" class="dlg-select" style="margin-bottom:0;"></select>
+    </label>
+    <button id="btn-run-profile-diff" type="button" class="small primary">Compare</button>
+  </div>
+  <div id="diff-summary" style="font:600 12px/1.3 var(--mono);color:var(--muted);margin-bottom:8px;">Select two profiles and click Compare.</div>
+  <div id="profile-diff-rows" style="display:grid;gap:4px;max-height:360px;overflow-y:auto;"></div>
+  <div class="dlg-actions">
+    <button id="profile-diff-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="axis-bands-dialog" closedby="any" aria-labelledby="axis-bands-title" style="--dlg-w: 720px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="axis-bands-title">Axis-to-Button Bands &amp; Button-to-Axis Ramps</h1>
+  <p>Trigger virtual actions inside normalized <code>[0.00–1.00]</code> bands on any axis, and configure smooth button-held virtual axis ramps (<code>RAMP_1_*</code> / <code>RAMP_2_*</code>).</p>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:10px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Axis-to-Button Bands</span>
+      <button id="btn-axis-band-add" type="button" class="small">+ Add Band</button>
+    </div>
+    <div id="axis-bands-list" style="display:grid;gap:6px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
+    <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Button-to-Axis Ramping</div>
+    <div style="display:grid;gap:8px;">
+      <div style="display:grid;grid-template-columns:80px 1fr 90px 90px;gap:6px;align-items:center;font-size:12px;">
+        <strong>Ramp 1</strong>
+        <select id="ramp-1-target" class="dlg-select" style="margin-bottom:0;"><option value="AUX_SLIDER">Aux Slider (HOTAS / LT)</option><option value="RX">Camera X (RX)</option><option value="RY">Camera Y (RY)</option><option value="THROTTLE">Throttle</option></select>
+        <input id="ramp-1-rate" type="number" step="0.05" min="0.05" max="2.0" value="0.45" class="dlg-input" style="margin-bottom:0;" title="Speed per second (0.05-2.0)" />
+        <input id="ramp-1-default" type="number" step="0.05" min="0" max="1" value="0.50" class="dlg-input" style="margin-bottom:0;" title="Reset default (0-1)" />
+      </div>
+      <div style="display:grid;grid-template-columns:80px 1fr 90px 90px;gap:6px;align-items:center;font-size:12px;">
+        <strong>Ramp 2</strong>
+        <select id="ramp-2-target" class="dlg-select" style="margin-bottom:0;"><option value="RY">Camera Y (RY)</option><option value="RX">Camera X (RX)</option><option value="AUX_SLIDER">Aux Slider (HOTAS / LT)</option><option value="THROTTLE">Throttle</option></select>
+        <input id="ramp-2-rate" type="number" step="0.05" min="0.05" max="2.0" value="0.45" class="dlg-input" style="margin-bottom:0;" title="Speed per second (0.05-2.0)" />
+        <input id="ramp-2-default" type="number" step="0.05" min="0" max="1" value="0.50" class="dlg-input" style="margin-bottom:0;" title="Reset default (0-1)" />
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="axis-bands-cancel" type="button">Cancel</button>
+    <button id="axis-bands-save" type="button" class="primary">Apply Bands &amp; Ramps</button>
+  </div>
+</dialog>
+
+<dialog id="audio-cues-dialog" closedby="any" aria-labelledby="audio-cues-title" style="--dlg-w: 600px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="audio-cues-title">Cockpit Audio Themes &amp; Custom WAV Callouts</h1>
+  <p>Pick a built-in cue theme in Tuning or override individual events with your own local <code>.wav</code> file paths.</p>
+  <div id="audio-cues-rows" style="display:grid;gap:6px;"></div>
+  <div id="audio-cues-status" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any event to verify synthesis or custom file lookup.</div>
+  <div class="dlg-actions">
+    <button id="audio-cues-cancel" type="button">Cancel</button>
+    <button id="audio-cues-save" type="button" class="primary">Apply Audio Cues</button>
+  </div>
+</dialog>
+
 <div id="kneeboard-print-area" style="display:none;"></div>
 
 <div id="toast" class="toast" role="status" aria-live="polite">Saved &amp; Applied!</div>
@@ -2453,6 +2551,12 @@ const KB_ACTIONS = [
   ["TRIM_YAW_LEFT", "Software Trim: Yaw Left"],
   ["TRIM_YAW_RIGHT", "Software Trim: Yaw Right"],
   ["TRIM_RESET", "Software Trim: Reset All"],
+  ["RAMP_1_INC", "Ramp 1: Increase Axis (Hold)"],
+  ["RAMP_1_DEC", "Ramp 1: Decrease Axis (Hold)"],
+  ["RAMP_1_RESET", "Ramp 1: Reset Axis"],
+  ["RAMP_2_INC", "Ramp 2: Increase Axis (Hold)"],
+  ["RAMP_2_DEC", "Ramp 2: Decrease Axis (Hold)"],
+  ["RAMP_2_RESET", "Ramp 2: Reset Axis"],
 ];
 
 const GAMES = {
@@ -3327,9 +3431,76 @@ let lastAutoProfile = null;
 let cachedProfiles = [];
 let watcherDraft = {};
 
+let historyUndo = [];
+let historyRedo = [];
+let historyLastJson = "";
+let historyRestoring = false;
+
+function _updateUndoRedoButtons() {
+  const u = document.getElementById("btn-undo");
+  const r = document.getElementById("btn-redo");
+  if (u) u.disabled = historyUndo.length === 0;
+  if (r) r.disabled = historyRedo.length === 0;
+}
+
+function resetHistoryBaseline() {
+  historyUndo = [];
+  historyRedo = [];
+  historyLastJson = cfg ? JSON.stringify(cfg) : "";
+  _updateUndoRedoButtons();
+}
+
 function setDirty(dirty) {
   isDirty = dirty;
   document.getElementById("btn-save").classList.toggle("dirty", dirty);
+  if (dirty && !historyRestoring && cfg) {
+    const snap = JSON.stringify(cfg);
+    if (historyLastJson && snap !== historyLastJson) {
+      historyUndo.push(historyLastJson);
+      if (historyUndo.length > 40) historyUndo.shift();
+      historyRedo = [];
+    }
+    historyLastJson = snap;
+    _updateUndoRedoButtons();
+  } else if (!dirty && cfg) {
+    historyLastJson = JSON.stringify(cfg);
+  }
+}
+
+function performUndo() {
+  if (!historyUndo.length) return;
+  historyRedo.push(JSON.stringify(cfg));
+  const prev = historyUndo.pop();
+  historyRestoring = true;
+  try {
+    cfg = JSON.parse(prev);
+    historyLastJson = prev;
+    isDirty = true;
+    document.getElementById("btn-save").classList.toggle("dirty", true);
+    renderAll();
+    showToast("Undid last change");
+  } finally {
+    historyRestoring = false;
+    _updateUndoRedoButtons();
+  }
+}
+
+function performRedo() {
+  if (!historyRedo.length) return;
+  historyUndo.push(JSON.stringify(cfg));
+  const next = historyRedo.pop();
+  historyRestoring = true;
+  try {
+    cfg = JSON.parse(next);
+    historyLastJson = next;
+    isDirty = true;
+    document.getElementById("btn-save").classList.toggle("dirty", true);
+    renderAll();
+    showToast("Redid change");
+  } finally {
+    historyRestoring = false;
+    _updateUndoRedoButtons();
+  }
 }
 
 function updateArmBanner() {
@@ -3696,6 +3867,7 @@ function activeCurveParams() {
     role,
     dz: Number(ov.deadzone ?? s.deadzone ?? 0.04),
     expo: Number(ov.expo ?? s.expo ?? 1.25),
+    negExpo: (typeof ov.neg_expo === "number") ? ov.neg_expo : null,
     sat: Number(ov.saturation ?? 1.0),
     points,
     isOverride: role !== "global" && Boolean(cfg.axis_curves && cfg.axis_curves[role]),
@@ -3703,22 +3875,32 @@ function activeCurveParams() {
 }
 
 function drawCurve() {
-  const { dz, expo, sat, points } = activeCurveParams();
+  const { dz, expo, negExpo, sat, points } = activeCurveParams();
   const W = 140, H = 84;
   document.getElementById("dz-rect").setAttribute("width", (dz * W).toFixed(1));
-  let pts = [];
-  for (let i = 0; i <= 35; i++) {
-    const x = i / 35;
-    let y = 0;
-    if (x >= dz) {
-      const m = Math.min(1, (x - dz) / Math.max(1e-6, 1 - dz));
-      y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
+  const buildPath = (expVal) => {
+    const pts = [];
+    for (let i = 0; i <= 35; i++) {
+      const x = i / 35;
+      let y = 0;
+      if (x >= dz) {
+        const m = Math.min(1, (x - dz) / Math.max(1e-6, 1 - dz));
+        y = (points ? evalCurvePoints(m, points) : Math.pow(m, expVal)) * sat;
+      }
+      pts.push((i === 0 ? "M" : "L") + (x * W).toFixed(1) + "," + (H - y * H).toFixed(1));
     }
-    const px = (x * W).toFixed(1);
-    const py = (H - y * H).toFixed(1);
-    pts.push((i === 0 ? "M" : "L") + px + "," + py);
+    return pts.join(" ");
+  };
+  document.getElementById("curve-path").setAttribute("d", buildPath(expo));
+  const negPath = document.getElementById("curve-neg-path");
+  if (negPath) {
+    if (!points && negExpo !== null && Math.abs(negExpo - expo) > 0.01) {
+      negPath.setAttribute("d", buildPath(negExpo));
+      negPath.style.display = "";
+    } else {
+      negPath.style.display = "none";
+    }
   }
-  document.getElementById("curve-path").setAttribute("d", pts.join(" "));
 }
 
 function updateModeUI() {
@@ -3754,6 +3936,7 @@ function renderSettings() {
   document.getElementById("opt-autoswitch").checked = !!s.auto_switch;
   document.getElementById("opt-osd").checked = s.osd_notifications !== false;
   document.getElementById("opt-audio-cues").checked = !!s.audio_cues;
+  document.getElementById("opt-audio-theme").value = s.audio_theme || "fighter";
   document.getElementById("opt-reactive-leds").checked = !!s.reactive_leds;
   document.getElementById("opt-reactive-led-id").value = String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : 10);
   document.getElementById("opt-opentrack").checked = !!s.opentrack_enabled;
@@ -3776,6 +3959,13 @@ function renderSettings() {
     satEl.value = sat;
     satEl.disabled = (role === "global");
     document.getElementById("lbl-sat").textContent = Math.round(sat * 100) + "%";
+  }
+  const negExpoEl = document.getElementById("opt-neg-expo");
+  if (negExpoEl) {
+    const curNeg = activeCurveParams().negExpo;
+    negExpoEl.disabled = (role === "global" || Boolean(points));
+    negExpoEl.value = curNeg !== null ? curNeg : ex;
+    document.getElementById("lbl-neg-expo").textContent = (role === "global" || curNeg === null) ? "sym" : Number(curNeg).toFixed(2);
   }
   const rstBtn = document.getElementById("btn-curve-reset");
   if (rstBtn) {
@@ -4055,10 +4245,14 @@ async function load() {
   else if (modalParam === "setup") openSetupModal();
   else if (modalParam === "share") openShareCodeModal();
   else if (modalParam === "led-palette") openLedPaletteModal();
+  else if (modalParam === "diff") openProfileDiffModal();
+  else if (modalParam === "axis-bands") openAxisBandsModal();
+  else if (modalParam === "audio-cues") openAudioCuesModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     document.getElementById("kneeboard-dialog").showModal();
   }
+  resetHistoryBaseline();
 }
 
 document.getElementById("opt-game").addEventListener("change", e => {
@@ -4114,6 +4308,43 @@ document.getElementById("opt-invrud").addEventListener("change", e => { cfg.sett
 document.getElementById("opt-autoswitch").addEventListener("change", e => { cfg.settings.auto_switch = e.target.checked; setDirty(true); });
 document.getElementById("opt-osd").addEventListener("change", e => { cfg.settings.osd_notifications = e.target.checked; setDirty(true); });
 document.getElementById("opt-audio-cues").addEventListener("change", e => { cfg.settings.audio_cues = e.target.checked; setDirty(true); });
+document.getElementById("opt-audio-theme").addEventListener("change", e => { cfg.settings.audio_theme = e.target.value; setDirty(true); });
+const FLIGHT_CURVE_PRESETS = {
+  linear: { deadzone: 0.02, expo: 1.0, neg_expo: null, saturation: 1.0 },
+  aar: { deadzone: 0.03, expo: 1.85, neg_expo: 1.65, saturation: 0.90 },
+  gunner: { deadzone: 0.02, expo: 1.60, neg_expo: null, saturation: 0.85 },
+  arcade: { deadzone: 0.04, expo: 0.90, neg_expo: 1.15, saturation: 1.0 },
+  heli: { deadzone: 0.01, expo: 1.45, neg_expo: null, saturation: 1.0 },
+  hover: { deadzone: 0.05, expo: 2.10, neg_expo: null, saturation: 0.80 },
+};
+document.getElementById("opt-curve-preset").addEventListener("change", e => {
+  const p = FLIGHT_CURVE_PRESETS[e.target.value];
+  if (!p) return;
+  const { role } = activeCurveParams();
+  if (role === "global") {
+    cfg.settings.deadzone = p.deadzone;
+    cfg.settings.expo = p.expo;
+  } else {
+    cfg.axis_curves ||= {};
+    cfg.axis_curves[role] = {
+      deadzone: p.deadzone,
+      expo: p.expo,
+      saturation: p.saturation,
+      ...(p.neg_expo !== null ? { neg_expo: p.neg_expo } : {}),
+    };
+  }
+  e.target.value = "";
+  setDirty(true);
+  renderSettings();
+  showToast("Applied flight curve preset!");
+});
+document.getElementById("opt-neg-expo").addEventListener("input", e => {
+  const v = parseFloat(e.target.value);
+  _writeActiveCurveField("neg_expo", v);
+  document.getElementById("lbl-neg-expo").textContent = v.toFixed(2);
+  setDirty(true);
+  renderSettings();
+});
 document.getElementById("opt-reactive-leds").addEventListener("change", e => { cfg.settings.reactive_leds = e.target.checked; setDirty(true); });
 document.getElementById("opt-reactive-led-id").addEventListener("change", e => { cfg.settings.reactive_led_id = Math.max(0, Math.min(127, Number(e.target.value) || 0)); setDirty(true); });
 document.getElementById("opt-opentrack").addEventListener("change", e => { cfg.settings.opentrack_enabled = e.target.checked; setDirty(true); });
@@ -4534,8 +4765,17 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     document.getElementById("btn-save").click();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement || {}).tagName)) {
+    e.preventDefault();
+    if (e.shiftKey) performRedo();
+    else performUndo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y" && !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement || {}).tagName)) {
+    e.preventDefault();
+    performRedo();
   }
 });
+document.getElementById("btn-undo").addEventListener("click", performUndo);
+document.getElementById("btn-redo").addEventListener("click", performRedo);
 
 const toolsBtn = document.getElementById("btn-tools");
 const toolsPop = document.getElementById("tools-menu");
@@ -6138,6 +6378,222 @@ document.getElementById("led-palette-save").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Profile Diff Viewer
+// ---------------------------------------------------------------------------
+async function runProfileDiff() {
+  const left = document.getElementById("diff-left").value;
+  const right = document.getElementById("diff-right").value;
+  const sum = document.getElementById("diff-summary");
+  const rowsHost = document.getElementById("profile-diff-rows");
+  sum.textContent = "Comparing…";
+  rowsHost.textContent = "";
+  try {
+    const res = await fetch("/api/profiles/diff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ left, right, current_config: cfg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    sum.textContent = d.identical ? "Profiles are identical (0 differences)." : `${d.change_count} difference(s) found.`;
+    for (const ch of d.changes || []) {
+      const r = document.createElement("div");
+      r.style.cssText = "display:grid;grid-template-columns:180px 1fr 1fr;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);font:11.5px/1.35 var(--mono);";
+      const k = document.createElement("span");
+      k.style.color = "var(--accent)";
+      k.textContent = `${ch.section}.${ch.key}`;
+      const b = document.createElement("span");
+      b.style.color = "#f85149";
+      b.textContent = ch.before === undefined || ch.before === null ? "—" : (typeof ch.before === "object" ? JSON.stringify(ch.before) : String(ch.before));
+      const a = document.createElement("span");
+      a.style.color = "#3fb97a";
+      a.textContent = ch.after === undefined || ch.after === null ? "—" : (typeof ch.after === "object" ? JSON.stringify(ch.after) : String(ch.after));
+      r.append(k, b, a);
+      rowsHost.appendChild(r);
+    }
+  } catch (e) {
+    sum.textContent = "Diff error: " + e.message;
+  }
+}
+
+async function openProfileDiffModal() {
+  closeToolsPopover();
+  const names = await refreshProfiles();
+  for (const [id, defVal] of [["diff-left", "__saved__"], ["diff-right", "__active__"]]) {
+    const sel = document.getElementById(id);
+    sel.textContent = "";
+    for (const [val, lbl] of [["__saved__", "Saved Active Config"], ["__active__", "Current Unsaved Edits"], ...names.map(n => [n, `Profile: ${n}`])]) {
+      const o = document.createElement("option");
+      o.value = val; o.textContent = lbl;
+      sel.appendChild(o);
+    }
+    sel.value = defVal;
+  }
+  document.getElementById("profile-diff-dialog").showModal();
+  runProfileDiff();
+}
+
+document.getElementById("btn-profile-diff").addEventListener("click", openProfileDiffModal);
+document.getElementById("btn-run-profile-diff").addEventListener("click", runProfileDiff);
+document.getElementById("profile-diff-close").addEventListener("click", () => {
+  document.getElementById("profile-diff-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Axis-to-Button Bands & Button-to-Axis Ramps
+// ---------------------------------------------------------------------------
+let axisBandsDraft = [];
+
+function renderAxisBandsModal() {
+  const host = document.getElementById("axis-bands-list");
+  host.textContent = "";
+  if (!axisBandsDraft.length) {
+    const emp = document.createElement("div");
+    emp.style.cssText = "font-size:12px;color:var(--muted);padding:4px 0;";
+    emp.textContent = "No Axis-to-Button bands configured yet. Click + Add Band above.";
+    host.appendChild(emp);
+    return;
+  }
+  axisBandsDraft.forEach((b, idx) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:86px 96px 66px 66px 1fr auto;gap:6px;align-items:center;";
+    const sSel = document.createElement("select"); sSel.className = "dlg-select"; sSel.style.marginBottom = "0";
+    for (const sv of ["stick", "throttle", "aux"]) {
+      const o = document.createElement("option"); o.value = sv; o.textContent = sv;
+      sSel.appendChild(o);
+    }
+    sSel.value = b.side || "throttle";
+    sSel.addEventListener("change", () => { b.side = sSel.value; });
+    const axSel = document.createElement("select"); axSel.className = "dlg-select"; axSel.style.marginBottom = "0";
+    for (const av of ["ABS_X", "ABS_Y", "ABS_Z", "ABS_RX", "ABS_RY", "ABS_RZ"]) {
+      const o = document.createElement("option"); o.value = av; o.textContent = av;
+      axSel.appendChild(o);
+    }
+    axSel.value = b.axis || "ABS_Z";
+    axSel.addEventListener("change", () => { b.axis = axSel.value; });
+    const loInp = document.createElement("input"); loInp.type = "number"; loInp.step = "0.05"; loInp.min = "0"; loInp.max = "1";
+    loInp.className = "dlg-input"; loInp.style.marginBottom = "0"; loInp.value = String(b.min ?? 0.0);
+    loInp.addEventListener("change", () => { b.min = Math.max(0, Math.min(1, parseFloat(loInp.value) || 0)); });
+    const hiInp = document.createElement("input"); hiInp.type = "number"; hiInp.step = "0.05"; hiInp.min = "0"; hiInp.max = "1";
+    hiInp.className = "dlg-input"; hiInp.style.marginBottom = "0"; hiInp.value = String(b.max ?? 0.3);
+    hiInp.addEventListener("change", () => { b.max = Math.max(0, Math.min(1, parseFloat(hiInp.value) || 0)); });
+    const actSel = document.createElement("select"); actSel.className = "dlg-select"; actSel.style.marginBottom = "0";
+    populateActionSelect(actSel, b.action || "KB_F");
+    actSel.addEventListener("change", () => { b.action = actSel.value; });
+    const del = document.createElement("button"); del.type = "button"; del.className = "small danger-text"; del.textContent = "×";
+    del.addEventListener("click", () => { axisBandsDraft.splice(idx, 1); renderAxisBandsModal(); });
+    row.append(sSel, axSel, loInp, hiInp, actSel, del);
+    host.appendChild(row);
+  });
+}
+
+function openAxisBandsModal() {
+  closeToolsPopover();
+  axisBandsDraft = JSON.parse(JSON.stringify(cfg.axis_bands || []));
+  const ramps = Array.isArray(cfg.button_ramps) ? cfg.button_ramps : [];
+  const r1 = ramps.find(r => r && r.id === 1) || { target_axis: "AUX_SLIDER", rate: 0.45, default_val: 0.5 };
+  const r2 = ramps.find(r => r && r.id === 2) || { target_axis: "RY", rate: 0.45, default_val: 0.5 };
+  document.getElementById("ramp-1-target").value = r1.target_axis || "AUX_SLIDER";
+  document.getElementById("ramp-1-rate").value = String(r1.rate ?? 0.45);
+  document.getElementById("ramp-1-default").value = String(r1.default_val ?? 0.5);
+  document.getElementById("ramp-2-target").value = r2.target_axis || "RY";
+  document.getElementById("ramp-2-rate").value = String(r2.rate ?? 0.45);
+  document.getElementById("ramp-2-default").value = String(r2.default_val ?? 0.5);
+  renderAxisBandsModal();
+  document.getElementById("axis-bands-dialog").showModal();
+}
+
+document.getElementById("btn-axis-bands").addEventListener("click", openAxisBandsModal);
+document.getElementById("btn-axis-band-add").addEventListener("click", () => {
+  axisBandsDraft.push({ side: "stick", axis: "ABS_Z", min: 0.70, max: 1.0, action: "KB_F", enabled: true });
+  renderAxisBandsModal();
+});
+document.getElementById("axis-bands-cancel").addEventListener("click", () => {
+  document.getElementById("axis-bands-dialog").close();
+});
+document.getElementById("axis-bands-save").addEventListener("click", () => {
+  cfg.axis_bands = JSON.parse(JSON.stringify(axisBandsDraft));
+  cfg.button_ramps = [
+    {
+      id: 1,
+      name: "Aux Slider Ramp",
+      target_axis: document.getElementById("ramp-1-target").value,
+      rate: Math.max(0.05, Math.min(2.0, parseFloat(document.getElementById("ramp-1-rate").value) || 0.45)),
+      default_val: Math.max(0, Math.min(1, parseFloat(document.getElementById("ramp-1-default").value) || 0.5)),
+    },
+    {
+      id: 2,
+      name: "Camera / Zoom Ramp",
+      target_axis: document.getElementById("ramp-2-target").value,
+      rate: Math.max(0.05, Math.min(2.0, parseFloat(document.getElementById("ramp-2-rate").value) || 0.45)),
+      default_val: Math.max(0, Math.min(1, parseFloat(document.getElementById("ramp-2-default").value) || 0.5)),
+    },
+  ];
+  setDirty(true);
+  document.getElementById("axis-bands-dialog").close();
+  showToast("Applied Axis Bands & Button Ramps — Save & Apply to activate.");
+});
+
+// ---------------------------------------------------------------------------
+// Custom Audio Cues Modal
+// ---------------------------------------------------------------------------
+const CUE_EVENTS = ["detent", "dial", "shift_on", "shift_off", "pause", "resume", "ministick", "trim"];
+let customCuesDraft = {};
+
+function openAudioCuesModal() {
+  customCuesDraft = { ...((cfg.settings && cfg.settings.custom_audio_cues) || {}) };
+  const host = document.getElementById("audio-cues-rows");
+  host.textContent = "";
+  for (const kind of CUE_EVENTS) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;";
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font:600 12px var(--mono);color:var(--text);";
+    lbl.textContent = kind;
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.className = "dlg-input"; inp.style.marginBottom = "0";
+    inp.placeholder = "(built-in theme synth) or /path/to/sound.wav";
+    inp.value = customCuesDraft[kind] || "";
+    inp.addEventListener("input", () => { customCuesDraft[kind] = inp.value.trim(); });
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "small"; btn.textContent = "Test";
+    btn.addEventListener("click", async () => {
+      const st = document.getElementById("audio-cues-status");
+      try {
+        const res = await fetch("/api/audio/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind, theme: (cfg.settings && cfg.settings.audio_theme) || "fighter", custom_path: inp.value.trim() }),
+        });
+        const d = await res.json();
+        st.textContent = d.ok ? `[TESTED · ${kind}] ${d.path}` : `Error: ${d.error}`;
+      } catch (e) {
+        st.textContent = "Audio test failed: " + e.message;
+      }
+    });
+    row.append(lbl, inp, btn);
+    host.appendChild(row);
+  }
+  document.getElementById("audio-cues-dialog").showModal();
+}
+
+document.getElementById("btn-audio-cues").addEventListener("click", openAudioCuesModal);
+document.getElementById("audio-cues-cancel").addEventListener("click", () => {
+  document.getElementById("audio-cues-dialog").close();
+});
+document.getElementById("audio-cues-save").addEventListener("click", () => {
+  cfg.settings ||= {};
+  const cleaned = {};
+  for (const [k, v] of Object.entries(customCuesDraft)) {
+    if (v) cleaned[k] = v;
+  }
+  cfg.settings.custom_audio_cues = cleaned;
+  setDirty(true);
+  document.getElementById("audio-cues-dialog").close();
+  showToast("Applied Audio Cues — Save & Apply to activate.");
+});
+
+// ---------------------------------------------------------------------------
 // 1-Click Bazzite / SteamOS Setup & Self-Updater
 // ---------------------------------------------------------------------------
 async function refreshSetupStatus() {
@@ -6880,6 +7336,68 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, res)
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/quick-setting":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            key = str(data.get("key") or "")
+            val = data.get("value")
+            allowed = ("output_mode", "grab", "reactive_leds", "audio_cues", "audio_theme", "osd_notifications")
+            if key not in allowed:
+                self._json(400, {"error": f"Unsupported quick setting: {key!r}"})
+                return
+            if key == "output_mode" and val not in ("xbox", "thrustmaster", "hotas"):
+                self._json(400, {"error": f"Invalid output_mode: {val!r}"})
+                return
+            if key == "audio_theme" and val not in ("subtle", "fighter", "scifi"):
+                self._json(400, {"error": f"Invalid audio_theme: {val!r}"})
+                return
+            cfg_now = load_config()
+            cfg_now.setdefault("settings", {})[key] = bool(val) if key in ("grab", "reactive_leds", "audio_cues", "osd_notifications") else val
+            save_config(cfg_now)
+            self._json(200, {"ok": True, "key": key, "value": cfg_now["settings"][key]})
+        elif path == "/api/profiles/diff":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            def _resolve(ref):
+                if ref == "__active__":
+                    return normalize_config(data.get("current_config") or load_config())
+                if not ref or ref == "__saved__":
+                    return load_config()
+                return load_profile(str(ref))
+            try:
+                self._json(200, diff_configs(_resolve(data.get("left")), _resolve(data.get("right"))))
+            except Exception as e:
+                self._json(400, {"error": str(e)})
+        elif path == "/api/audio/test":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            kind = str(data.get("kind") or "detent")
+            theme = str(data.get("theme") or "fighter")
+            custom_path = str(data.get("custom_path") or "").strip()
+            dry_run = bool(data.get("dry_run", False))
+            import importlib.util as _ilu
+            spec = _ilu.spec_from_file_location("_vkb_hotas_audio", os.path.join(BIN_DIR, "vkb-ac8-hotas.py"))
+            mod = _ilu.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            cmap = {kind: custom_path} if custom_path else {}
+            wav_p = mod._ensure_cue_wav(kind, theme=theme, custom_map=cmap)
+            if not wav_p:
+                self._json(400, {"ok": False, "error": f"Unknown cue event: {kind!r}"})
+                return
+            if not dry_run:
+                for player in ("pw-play", "paplay", "aplay"):
+                    exe = shutil.which(player)
+                    if exe:
+                        cmd = [exe, "-q", wav_p] if player == "aplay" else [exe, wav_p]
+                        try:
+                            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                        except OSError:
+                            pass
+                        break
+            self._json(200, {"ok": True, "path": wav_p, "theme": theme, "kind": kind})
         elif path == "/api/quit":
             srv = self.server
             self._json(200, {"quitting": True})

@@ -16,15 +16,42 @@ import urllib.error
 import urllib.request
 import webbrowser
 
-import gi
+try:
+    import gi
 
-gi.require_version("Gtk", "3.0")
-gi.require_version("AppIndicator3", "0.1")
-from gi.repository import AppIndicator3, GLib, Gtk  # noqa: E402
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("AppIndicator3", "0.1")
+    from gi.repository import AppIndicator3, GLib, Gtk  # noqa: E402
+    HAS_GTK = True
+except (ImportError, ValueError):
+    AppIndicator3 = GLib = Gtk = None  # type: ignore[assignment]
+    HAS_GTK = False
 
 BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIGURATOR_SCRIPT = os.path.join(BIN_DIR, "vkb-ac8-configurator.py")
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+QUICK_SETTING_MODES = [
+    ("xbox", "Xbox 360 + Keyboard"),
+    ("thrustmaster", "T.Flight Hotas 4 (uhid)"),
+    ("hotas", "Combined Virtual HOTAS (32-Btn)"),
+]
+
+
+def status_label_for_state(state: dict) -> str:
+    """Format a concise human status label for the system tray menu."""
+    running = bool((state or {}).get("bridge_running"))
+    paused = bool((state or {}).get("paused"))
+    om = str((state or {}).get("output_mode") or "xbox").lower()
+    mode = {"thrustmaster": "TM HOTAS", "hotas": "Virtual HOTAS"}.get(om, "Xbox+KB")
+    auto_prof = (state or {}).get("active_auto_profile")
+    if not running:
+        return "FlightDeck: Ready (Bridge Stopped)"
+    if paused:
+        return "FlightDeck: Bridge Paused"
+    if auto_prof:
+        return f"FlightDeck: {mode} [{auto_prof}]"
+    return f"FlightDeck: {mode} Active"
 
 
 def find_tray_icon() -> str:
@@ -59,6 +86,10 @@ class FlightDeckTray:
         self.base_url = f"http://127.0.0.1:{port}"
         self.spawn = spawn
         self._last_profiles: list[str] = []
+        self._suppress_toggles = False
+        self._last_output_mode = "xbox"
+        self._last_grab = False
+        self._last_reactive_leds = False
 
         self.ind = AppIndicator3.Indicator.new(
             "vkb-flightdeck",
@@ -79,6 +110,10 @@ class FlightDeckTray:
         self.item_open.connect("activate", self.on_open)
         self.menu.append(self.item_open)
 
+        self.item_hud = Gtk.MenuItem(label="Open Telemetry HUD (/hud)")
+        self.item_hud.connect("activate", self.on_open_hud)
+        self.menu.append(self.item_hud)
+
         self.item_bridge = Gtk.MenuItem(label="Start Bridge")
         self.item_bridge.connect("activate", self.on_toggle_bridge)
         self.menu.append(self.item_bridge)
@@ -86,6 +121,25 @@ class FlightDeckTray:
         self.item_pause = Gtk.MenuItem(label="Pause Virtual Pad")
         self.item_pause.connect("activate", self.on_toggle_pause)
         self.menu.append(self.item_pause)
+
+        self.item_mode = Gtk.MenuItem(label="Output Mode")
+        self.mode_menu = Gtk.Menu()
+        self.mode_items = {}
+        for mode_id, label in QUICK_SETTING_MODES:
+            mi = Gtk.CheckMenuItem(label=label)
+            mi.connect("toggled", self.on_select_mode, mode_id)
+            self.mode_items[mode_id] = mi
+            self.mode_menu.append(mi)
+        self.item_mode.set_submenu(self.mode_menu)
+        self.menu.append(self.item_mode)
+
+        self.item_grab = Gtk.CheckMenuItem(label="Grab Raw VKB")
+        self.item_grab.connect("toggled", self.on_toggle_quick_setting, "grab")
+        self.menu.append(self.item_grab)
+
+        self.item_leds = Gtk.CheckMenuItem(label="Reactive LEDs [Exp]")
+        self.item_leds.connect("toggled", self.on_toggle_quick_setting, "reactive_leds")
+        self.menu.append(self.item_leds)
 
         self.item_profiles = Gtk.MenuItem(label="Load Profile")
         self.profiles_menu = Gtk.Menu()
@@ -131,37 +185,49 @@ class FlightDeckTray:
         try:
             state = api_json(self.base_url, "/api/last-input", timeout=1.2)
             profiles = api_json(self.base_url, "/api/profiles", timeout=1.2)
-            GLib.idle_add(self._apply_state, True, state, profiles)
+            cfg = api_json(self.base_url, "/api/config", timeout=1.2)
+            GLib.idle_add(self._apply_state, True, state, profiles, cfg)
         except Exception:
-            GLib.idle_add(self._apply_state, False, {}, [])
+            GLib.idle_add(self._apply_state, False, {}, [], {})
 
-    def _apply_state(self, online: bool, state: dict, profiles: list) -> bool:
+    def _apply_state(self, online: bool, state: dict, profiles: list, cfg: dict | None = None) -> bool:
         if not online:
             self.item_status.set_label("FlightDeck: Offline")
             self.item_bridge.set_label("Start Bridge")
             self.item_bridge.set_sensitive(False)
             self.item_pause.set_sensitive(False)
+            self.item_mode.set_sensitive(False)
+            self.item_grab.set_sensitive(False)
+            self.item_leds.set_sensitive(False)
             return False
 
         running = bool(state.get("bridge_running"))
         paused = bool(state.get("paused"))
-        mode = "TM HOTAS" if state.get("output_mode") == "thrustmaster" else "Xbox+KB"
-        auto_prof = state.get("active_auto_profile")
+        settings = ((cfg or {}).get("settings") or {})
+        out_mode = str(settings.get("output_mode") or state.get("output_mode") or "xbox")
+        grab_on = bool(settings.get("grab", False))
+        leds_on = bool(settings.get("reactive_leds", False))
 
-        if not running:
-            status_lbl = "FlightDeck: Ready (Bridge Stopped)"
-        elif paused:
-            status_lbl = "FlightDeck: Bridge Paused"
-        elif auto_prof:
-            status_lbl = f"FlightDeck: {mode} [{auto_prof}]"
-        else:
-            status_lbl = f"FlightDeck: {mode} Active"
-
-        self.item_status.set_label(status_lbl)
+        self.item_status.set_label(status_label_for_state(state))
         self.item_bridge.set_sensitive(True)
         self.item_bridge.set_label("Stop Bridge" if running else "Start Bridge")
         self.item_pause.set_sensitive(True)
         self.item_pause.set_label("Resume Virtual Pad" if paused else "Pause Virtual Pad")
+        self.item_mode.set_sensitive(True)
+        self.item_grab.set_sensitive(True)
+        self.item_leds.set_sensitive(True)
+
+        self._suppress_toggles = True
+        try:
+            self._last_output_mode = out_mode
+            self._last_grab = grab_on
+            self._last_reactive_leds = leds_on
+            for mid, mi in self.mode_items.items():
+                mi.set_active(mid == out_mode)
+            self.item_grab.set_active(grab_on)
+            self.item_leds.set_active(leds_on)
+        finally:
+            self._suppress_toggles = False
 
         prof_list = [str(p) for p in (profiles or [])]
         if prof_list != self._last_profiles:
@@ -184,6 +250,34 @@ class FlightDeckTray:
         if self.spawn:
             self._ensure_backend()
         webbrowser.open(self.base_url)
+
+    def on_open_hud(self, _widget):
+        if self.spawn:
+            self._ensure_backend()
+        webbrowser.open(f"{self.base_url}/hud")
+
+    def on_select_mode(self, widget, mode_id: str):
+        if self._suppress_toggles or not widget.get_active():
+            return
+        threading.Thread(
+            target=lambda: (
+                api_json(self.base_url, "/api/quick-setting", {"key": "output_mode", "value": mode_id}),
+                self._refresh_async(),
+            ),
+            daemon=True,
+        ).start()
+
+    def on_toggle_quick_setting(self, widget, key: str):
+        if self._suppress_toggles:
+            return
+        val = bool(widget.get_active())
+        threading.Thread(
+            target=lambda: (
+                api_json(self.base_url, "/api/quick-setting", {"key": key, "value": val}),
+                self._refresh_async(),
+            ),
+            daemon=True,
+        ).start()
 
     def on_toggle_bridge(self, _widget):
         threading.Thread(
@@ -219,6 +313,9 @@ def main():
     parser.add_argument("--port", type=int, default=47892, help="Configurator port (default: 47892)")
     parser.add_argument("--no-spawn", action="store_true", help="Do not auto-start configurator backend")
     args = parser.parse_args()
+    if not HAS_GTK:
+        print("GTK3 / AppIndicator3 is required to run vkb-tray.py", file=sys.stderr)
+        sys.exit(1)
     FlightDeckTray(port=args.port, spawn=not args.no_spawn)
     Gtk.main()
 
