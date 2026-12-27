@@ -1,0 +1,37 @@
+# Maintainer: VKB FlightDeck Contributors <https://github.com/oshata/vkb-flightdeck>
+pkgname=vkb-flightdeck-bin
+pkgver=0.3.10
+pkgrel=1
+pkgdesc="Visual HOTAS/HOSAS configurator, Linux/Proton virtual controller bridge, and NJoy32 bench for VKB-Sim hardware"
+arch=('x86_64')
+url="https://github.com/oshata/vkb-flightdeck"
+license=('MIT')
+depends=('python' 'python-evdev' 'fuse2')
+optdepends=(
+  'python-gobject: GTK3 system tray icon (vkb-tray.py)'
+  'libayatana-appindicator: Wayland/GNOME/KDE StatusNotifier tray support'
+  'libnotify: in-game OSD notifications (notify-send)'
+  'pipewire: subtle cockpit audio cues (pw-play)'
+)
+options=('!strip')
+source=(
+  "VKB-FlightDeck-${pkgver}-x86_64.AppImage::https://github.com/oshata/vkb-flightdeck/releases/download/v${pkgver}/VKB-FlightDeck-x86_64.AppImage"
+)
+sha256sums=('SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/VKB-FlightDeck-${pkgver}-x86_64.AppImage" \
+    "${pkgdir}/usr/bin/vkb-flightdeck"
+  install -Dm644 /dev/stdin "${pkgdir}/usr/share/applications/vkb-flightdeck.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=VKB FlightDeck
+Comment=VKB-Sim HOTAS Bridge, Visual Configurator & Hardware Bench
+Exec=/usr/bin/vkb-flightdeck
+Icon=input-gaming
+StartupWMClass=vkb-flightdeck
+Terminal=false
+Categories=Game;Utility;
+Keywords=VKB;HOTAS;Joystick;Throttle;Flight;
+EOF
+}

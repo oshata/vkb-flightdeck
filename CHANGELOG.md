@@ -3,6 +3,16 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.10] - Unreleased (`main`)
+
+### Added
+- **Cross-Desktop Linux Tray & Wayland/OSD Hardening** (`vkb-tray.py`, `vkb-ac8-hotas.py`): multi-backend tray detection (`AyatanaAppIndicator3` → `AppIndicator3` → `Gtk.StatusIcon`), `vkb-tray.py --check-env [--json]` environment probe with Fedora/Ubuntu/Arch install hints, and `gdbus` (`org.freedesktop.Notifications`) OSD fallback when `notify-send` is unavailable.
+- **Universal Linux Installer & Distro Packaging Recipes** (`scripts/install-linux.sh`, `packaging/`): zero-`sudo` AppImage + XDG desktop/tray installer with `--dry-run` & SHA-256 verification, plus reference recipes for Arch (`PKGBUILD`), Fedora (`vkb-flightdeck.spec`), Debian/Ubuntu (`control`), and Flatpak (`io.github.oshata.VKBFlightDeck.yml`).
+- **Custom Game Action Labels & Markdown/Reddit Profile Summary** (`port/share.py`, `POST /api/share/markdown`, `#custom-labels-dialog`, `#share-code-dialog`): rename any core action (`A`, `B`, `HIGH_G`, etc.) for any custom sim across dropdowns, Matrix, Auditor, Kneeboard SVG, and copy-ready Reddit/Discord Markdown tables with embedded `VKB1:…` share code.
+- **Keyboard Shortcuts Cheatsheet (`?`)** (`#shortcuts-dialog`): press `?` anywhere outside text inputs for a compact reference of UI shortcuts, in-game combos, and headless CLI commands.
+- **Live Input Dot Inside Multi-Point Custom Curve Editor** (`#curve-editor-live-dot`): live virtual output tracking right inside the drag-handle curve editor (works with both physical sticks and the Offline Input Simulator).
+- **Kneeboard Diagram Swap L/R & Aux/Pedals Panel** (`GET /api/kneeboard-diagram.svg?swap=1&aux=1`, `#kb-diag-swap`, `#kb-diag-aux`): honor Side-by-Side Left/Right swap (Stick Left · Throttle Right) and optionally include configured Aux/Pedals panels in SVG/PNG kneeboards.
+
 ## [0.3.9] - 2026-12-26
 
 ### Added

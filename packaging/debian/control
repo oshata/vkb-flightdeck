@@ -1,0 +1,15 @@
+Source: vkb-flightdeck
+Section: utils
+Priority: optional
+Maintainer: VKB FlightDeck Contributors <https://github.com/oshata/vkb-flightdeck>
+Standards-Version: 4.6.2
+Homepage: https://github.com/oshata/vkb-flightdeck
+
+Package: vkb-flightdeck
+Architecture: all
+Depends: python3 (>= 3.10), python3-evdev
+Recommends: python3-gi, gir1.2-ayatanaappindicator3-0.1, libnotify-bin
+Description: Visual HOTAS/HOSAS configurator and Linux/Proton bridge for VKB-Sim
+ VKB FlightDeck combines official VKB controller diagrams, Xbox/T.Flight/HOTAS
+ virtual controller emulation, throttle detents, STECS Mode Dial switching,
+ telemetry HUD, and a read-only/experimental NJoy32 USB HID protocol bench.

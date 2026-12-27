@@ -3306,6 +3306,120 @@ class HotasBridgeModeTests(unittest.TestCase):
                     srv.server_close()
                     t.join(timeout=2)
 
+    def test_v0310_linux_packaging_tray_markdown_and_kneeboard_swap(self):
+        """v0.3.10: Cross-desktop tray/OSD, Linux installer & packaging, custom labels, Markdown summary, and kneeboard swap/aux."""
+        import contextlib
+        import io
+        import subprocess
+        import tempfile
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.share import friendly_action_label, render_kneeboard_diagram_svg, render_markdown_summary
+
+        cfg_mod = _load_configurator()
+
+        # 1. Cross-desktop tray environment probe
+        tray_spec = importlib.util.spec_from_file_location("vkb_tray_0310", ROOT / "vkb-tray.py")
+        tray_mod = importlib.util.module_from_spec(tray_spec)
+        tray_spec.loader.exec_module(tray_mod)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = tray_mod.main(["--check-env", "--json"])
+        self.assertEqual(rc, 0)
+        env_info = json.loads(buf.getvalue())
+        self.assertIn("tray_backend", env_info)
+        self.assertIn("notify_backend", env_info)
+        self.assertIn("fedora", env_info["install_hints"])
+
+        # 2. OSD gdbus fallback when notify-send is unavailable
+        bridge = self._make_bridge()
+        bridge._suppress_side_effects = False
+        bridge.config["settings"]["osd_notifications"] = True
+        with mock.patch("shutil.which", side_effect=lambda name: "/usr/bin/gdbus" if name == "gdbus" else None), \
+             mock.patch("subprocess.Popen") as popen_mock:
+            bridge._notify_osd("VKB FlightDeck", "Mode 2")
+            self.assertEqual(popen_mock.call_count, 1)
+            self.assertEqual(popen_mock.call_args[0][0][0], "gdbus")
+
+        # 3. Universal Linux installer --dry-run and packaging recipes
+        dry_proc = subprocess.run(
+            ["bash", str(ROOT / "scripts" / "install-linux.sh"), "--dry-run"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("[dry-run] Download AppImage", dry_proc.stdout)
+        for rel in (
+            "packaging/README.md",
+            "packaging/arch/PKGBUILD",
+            "packaging/fedora/vkb-flightdeck.spec",
+            "packaging/debian/control",
+            "packaging/flatpak/io.github.oshata.VKBFlightDeck.yml",
+        ):
+            self.assertTrue((ROOT / rel).is_file(), f"Missing packaging file {rel}")
+
+        # 4. Custom labels + Markdown/Reddit summary
+        cfg_c = cfg_mod.normalize_config(json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG)))
+        cfg_c["custom_labels"] = {"A": "Plasma Cannon", "HIGH_G": "Afterburn Drift"}
+        cfg_c["stick"]["buttons"]["1"] = "A"
+        cfg_c["settings"]["aux_model"] = "gnx_sem_aux"
+        self.assertEqual(friendly_action_label("A", "ac8", cfg_c["custom_labels"]), "Plasma Cannon")
+        md = render_markdown_summary(cfg_c, game_name="Custom Sim")
+        self.assertIn("## VKB FlightDeck Profile — Custom Sim", md)
+        self.assertIn("Plasma Cannon", md)
+        self.assertIn("VKB1:", md)
+
+        # 5. Kneeboard diagram swap_sides & include_aux
+        svg_norm = render_kneeboard_diagram_svg(cfg_c, side="both", swap_sides=False, include_aux=False)
+        svg_swap = render_kneeboard_diagram_svg(cfg_c, side="both", swap_sides=True, include_aux=True)
+        self.assertLess(svg_norm.index("THROTTLE —"), svg_norm.index("STICK —"))
+        self.assertLess(svg_swap.index("STICK —"), svg_swap.index("THROTTLE —"))
+        self.assertIn("AUX — GNX_SEM_AUX", svg_swap)
+        self.assertIn("Plasma Cannon", svg_swap)
+
+        # 6. UI DOM elements & HTTP routes
+        for needle in (
+            'id="shortcuts-dialog"',
+            'id="custom-labels-dialog"',
+            'id="curve-editor-live-dot"',
+            'id="kb-diag-swap"',
+            'id="kb-diag-aux"',
+            'id="btn-share-copy-md"',
+        ):
+            self.assertIn(needle, cfg_mod.HTML_PAGE)
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")), \
+                 mock.patch.object(cfg_mod, "PAUSE_PATH", os.path.join(td, "paused")):
+                cfg_mod.save_config(cfg_c)
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/kneeboard-diagram.svg?side=both&swap=1&aux=1", timeout=5) as resp:
+                        body = resp.read().decode("utf-8")
+                    self.assertLess(body.index("STICK —"), body.index("THROTTLE —"))
+                    self.assertIn("AUX — GNX_SEM_AUX", body)
+
+                    md_req = urllib.request.Request(
+                        f"{base_url}/api/share/markdown",
+                        data=json.dumps({"config": cfg_c}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(md_req, timeout=5) as resp:
+                        md_out = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("Plasma Cannon", md_out["markdown"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

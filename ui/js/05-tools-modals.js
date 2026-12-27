@@ -457,7 +457,7 @@ function jumpToBinding(side, layer, slotId) {
 function formatMatrixAction(rawAction) {
   const friendlyOn = document.getElementById("matrix-friendly-labels")?.checked !== false;
   if (!friendlyOn) return rawAction;
-  const labels = (GAMES[currentGameId()] && GAMES[currentGameId()].labels) || {};
+  const labels = (typeof getEffectiveGameLabels === "function" ? getEffectiveGameLabels() : ((GAMES[currentGameId()] && GAMES[currentGameId()].labels) || {}));
   const act = String(rawAction || "");
   if (labels[act]) return `${labels[act]} (${act})`;
   return act;
@@ -871,11 +871,15 @@ function kneeboardDiagramQuery() {
   const side = document.getElementById("kb-diag-side")?.value || "both";
   const layer = document.getElementById("kb-diag-layer")?.value || "both";
   const labels = document.getElementById("kb-diag-labels")?.value || "friendly";
+  const swap = document.getElementById("kb-diag-swap")?.checked ? "1" : "0";
+  const aux = document.getElementById("kb-diag-aux")?.checked ? "1" : "0";
   return {
     side,
     layer,
     labels,
-    qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}&labels=${encodeURIComponent(labels)}`,
+    swap,
+    aux,
+    qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}&labels=${encodeURIComponent(labels)}&swap=${swap}&aux=${aux}`,
   };
 }
 
@@ -903,9 +907,13 @@ document.getElementById("btn-kb-mode-diagram").addEventListener("click", () => s
 document.getElementById("kb-diag-side")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-layer")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-labels")?.addEventListener("change", refreshKneeboardDiagramPreview);
+document.getElementById("kb-diag-swap")?.addEventListener("change", refreshKneeboardDiagramPreview);
+document.getElementById("kb-diag-aux")?.addEventListener("change", refreshKneeboardDiagramPreview);
 
 document.getElementById("btn-kneeboard").addEventListener("click", () => {
   closeToolsPopover();
+  const swEl = document.getElementById("kb-diag-swap");
+  if (swEl) swEl.checked = !!(cfg.settings && cfg.settings.swap_side_by_side);
   buildKneeboardDOM(document.getElementById("kneeboard-body"));
   setKneeboardViewMode(kneeboardViewMode);
   document.getElementById("kneeboard-dialog").showModal();
@@ -987,36 +995,59 @@ document.getElementById("btn-kneeboard-png").addEventListener("click", async () 
 // ---------------------------------------------------------------------------
 function updateCurveLiveDot(data) {
   const dot = document.getElementById("curve-live-dot");
-  if (!dot) return;
-  const { role, dz, expo, sat, points } = activeCurveParams();
+  const ceDot = document.getElementById("curve-editor-live-dot");
+  const ceOpen = Boolean(document.getElementById("curve-editor-dialog")?.open);
+  if (!dot && !ceDot) return;
   const xOut = data.xbox || {};
-  let mag = 0;
-  if (role === "LY") mag = Math.abs(Number(xOut.ly || 0)) / 32767;
-  else if (role === "LX" || role === "global") mag = Math.max(Math.abs(Number(xOut.lx || 0)), Math.abs(Number(xOut.ly || 0))) / 32767;
-  else if (role === "RX") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
-  else if (role === "RY") mag = Math.abs(Number(xOut.ry || 0)) / 32767;
-  else if (role === "THROTTLE") mag = Number(data.throttle_norm || 0);
-  else if (role === "TWIST_YAW" || role === "RUDDER_YAW") mag = Math.abs(Number(xOut.rx || 0)) / 32767;
-  mag = Math.max(0, Math.min(1, mag));
-  if (mag < 0.005) {
-    dot.style.display = "none";
-    return;
+  const magForRole = (r) => {
+    let m = 0;
+    if (r === "LY") m = Math.abs(Number(xOut.ly || 0)) / 32767;
+    else if (r === "LX" || r === "global") m = Math.max(Math.abs(Number(xOut.lx || 0)), Math.abs(Number(xOut.ly || 0))) / 32767;
+    else if (r === "RX") m = Math.abs(Number(xOut.rx || 0)) / 32767;
+    else if (r === "RY") m = Math.abs(Number(xOut.ry || 0)) / 32767;
+    else if (r === "THROTTLE") m = Number(data.throttle_norm || 0);
+    else if (r === "TWIST_YAW" || r === "RUDDER_YAW") m = Math.abs(Number(xOut.rx || 0)) / 32767;
+    return Math.max(0, Math.min(1, m));
+  };
+
+  if (dot) {
+    const { role, dz, expo, sat, points } = activeCurveParams();
+    const mag = magForRole(role);
+    if (mag < 0.005) {
+      dot.style.display = "none";
+    } else {
+      let y = 0;
+      if (mag >= dz) {
+        const m = Math.min(1, (mag - dz) / Math.max(1e-6, 1 - dz));
+        y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
+      }
+      dot.setAttribute("cx", (mag * 140).toFixed(1));
+      dot.setAttribute("cy", (84 - y * 84).toFixed(1));
+      dot.style.display = "";
+    }
   }
-  let y = 0;
-  if (mag >= dz) {
-    const m = Math.min(1, (mag - dz) / Math.max(1e-6, 1 - dz));
-    y = (points ? evalCurvePoints(m, points) : Math.pow(m, expo)) * sat;
+
+  if (ceDot && ceOpen) {
+    const mag = magForRole(typeof curveEditRole !== "undefined" ? curveEditRole : "LX");
+    if (mag < 0.005) {
+      ceDot.style.display = "none";
+    } else {
+      const y = (typeof curveEditPts !== "undefined" && curveEditPts.length >= 2) ? evalCurvePoints(mag, curveEditPts) : mag;
+      ceDot.setAttribute("cx", (20 + mag * 420).toFixed(1));
+      ceDot.setAttribute("cy", (20 + (1 - Math.max(0, Math.min(1, y))) * 200).toFixed(1));
+      ceDot.style.display = "";
+    }
+  } else if (ceDot) {
+    ceDot.style.display = "none";
   }
-  dot.setAttribute("cx", (mag * 140).toFixed(1));
-  dot.setAttribute("cy", (84 - y * 84).toFixed(1));
-  dot.style.display = "";
 }
 
 // ---------------------------------------------------------------------------
-// Community Profile Share Codes (VKB1:...)
+// Community Profile Share Codes (VKB1:...) & Markdown / Reddit Export
 // ---------------------------------------------------------------------------
 async function generateShareCode() {
   const out = document.getElementById("share-code-out");
+  const mdOut = document.getElementById("share-md-out");
   const meta = document.getElementById("share-code-meta");
   meta.textContent = "Encoding…";
   try {
@@ -1028,11 +1059,23 @@ async function generateShareCode() {
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
     out.value = d.code || "";
+    if (mdOut) mdOut.value = d.markdown || "";
     meta.textContent = `${(d.code || "").length} chars — ready to paste into Discord, Reddit, or GitHub.`;
   } catch (e) {
     meta.textContent = "Encode failed: " + e.message;
   }
 }
+
+document.getElementById("btn-share-copy-md")?.addEventListener("click", async () => {
+  try {
+    const md = document.getElementById("share-md-out")?.value || "";
+    if (!md) throw new Error("Summary not generated yet");
+    await navigator.clipboard.writeText(md);
+    showToast("Copied Reddit / Discord Markdown summary!");
+  } catch {
+    showToast("Copy failed — expand preview to copy manually.", true);
+  }
+});
 
 function openShareCodeModal() {
   closeToolsPopover();
@@ -2118,5 +2161,82 @@ document.getElementById("btn-audit-assign-all").addEventListener("click", () => 
 });
 document.getElementById("audit-close").addEventListener("click", () => {
   document.getElementById("audit-dialog").close();
+});
+
+// ---------------------------------------------------------------------------
+// Custom Game Action Labels & Keyboard Shortcuts Cheatsheet (?)
+// ---------------------------------------------------------------------------
+let customLabelsDraft = {};
+
+function openCustomLabelsModal() {
+  closeToolsPopover();
+  const base = (GAMES[currentGameId()] && GAMES[currentGameId()].labels) || {};
+  customLabelsDraft = { ...(cfg.custom_labels || {}) };
+  const host = document.getElementById("custom-labels-rows");
+  if (host) {
+    host.textContent = "";
+    const keys = ["A", "B", "X", "Y", "LB", "RB", "HIGH_G", "FLARES", "LT", "RT", "R3", "L3", "BACK", "START"];
+    for (const k of keys) {
+      const wrap = document.createElement("label");
+      wrap.style.cssText = "display:grid;gap:3px;font-size:11.5px;color:var(--muted);";
+      const sp = document.createElement("span");
+      sp.style.cssText = "font:700 10.5px var(--mono);color:var(--accent);";
+      sp.textContent = `${k} (default: ${base[k] || k})`;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "dlg-input";
+      inp.style.marginBottom = "0";
+      inp.placeholder = base[k] || k;
+      inp.value = customLabelsDraft[k] || "";
+      inp.addEventListener("input", () => {
+        const v = inp.value.trim();
+        if (v) customLabelsDraft[k] = v;
+        else delete customLabelsDraft[k];
+      });
+      wrap.append(sp, inp);
+      host.appendChild(wrap);
+    }
+  }
+  document.getElementById("custom-labels-dialog").showModal();
+}
+
+document.getElementById("btn-custom-labels")?.addEventListener("click", openCustomLabelsModal);
+document.getElementById("custom-labels-clear")?.addEventListener("click", () => {
+  customLabelsDraft = {};
+  cfg.custom_labels = {};
+  setDirty(true);
+  renderAll();
+  document.getElementById("custom-labels-dialog").close();
+  showToast("Reset custom action labels to game defaults.");
+});
+document.getElementById("custom-labels-cancel")?.addEventListener("click", () => {
+  document.getElementById("custom-labels-dialog").close();
+});
+document.getElementById("custom-labels-save")?.addEventListener("click", () => {
+  cfg.custom_labels = { ...customLabelsDraft };
+  setDirty(true);
+  renderAll();
+  document.getElementById("custom-labels-dialog").close();
+  showToast("Applied custom action labels — click Save & Apply to persist.");
+});
+
+function openShortcutsModal() {
+  closeToolsPopover();
+  document.getElementById("shortcuts-dialog").showModal();
+}
+
+document.getElementById("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
+document.getElementById("shortcuts-close")?.addEventListener("click", () => {
+  document.getElementById("shortcuts-dialog").close();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) return;
+  const dlg = document.getElementById("shortcuts-dialog");
+  if (!dlg) return;
+  e.preventDefault();
+  if (dlg.open) dlg.close();
+  else openShortcutsModal();
 });
 

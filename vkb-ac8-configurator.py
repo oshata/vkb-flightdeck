@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.9"
+APP_VERSION = "0.3.10"
 
 
 def _resolve_icon_path(filename):
@@ -96,6 +96,7 @@ from port.share import (
     encode_share_code,
     render_kneeboard_diagram_svg,
     render_kneeboard_svg,
+    render_markdown_summary,
 )
 from port.sim_export import export_sim_profile
 from port.sim_import import apply_imported_patch, auto_import_external_profile
@@ -466,6 +467,8 @@ def normalize_config(cfg):
             cfg["game_watchers"].setdefault(k, v)
     if "macros" not in cfg or not isinstance(cfg["macros"], dict):
         cfg["macros"] = {}
+    if "custom_labels" not in cfg or not isinstance(cfg["custom_labels"], dict):
+        cfg["custom_labels"] = {}
     if "tempo" not in cfg or not isinstance(cfg["tempo"], dict):
         cfg["tempo"] = {s: {} for s in SLOTS}
     else:
@@ -1445,7 +1448,11 @@ class Handler(BaseHTTPRequestHandler):
             side = (qs.get("side") or ["both"])[0]
             layer = (qs.get("layer") or ["both"])[0]
             labels = (qs.get("labels") or ["friendly"])[0]
+            swap_q = (qs.get("swap") or [""])[0].lower()
+            aux_q = (qs.get("aux") or [""])[0].lower()
             cfg_now = load_config()
+            swap_sides = (swap_q in ("1", "true", "yes")) if swap_q else bool((cfg_now.get("settings") or {}).get("swap_side_by_side", False))
+            include_aux = aux_q in ("1", "true", "yes")
             svg = render_kneeboard_diagram_svg(
                 cfg_now,
                 boxes_map=load_diagram_boxes(),
@@ -1454,6 +1461,8 @@ class Handler(BaseHTTPRequestHandler):
                 side=side,
                 layer=layer,
                 labels=labels,
+                swap_sides=swap_sides,
+                include_aux=include_aux,
             )
             body = svg.encode("utf-8")
             self.send_response(200)
@@ -1739,10 +1748,17 @@ class Handler(BaseHTTPRequestHandler):
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
             data = json.loads(raw_b) if raw_b.strip() else {}
             try:
-                code = encode_share_code(data.get("config") or load_config())
-                self._json(200, {"code": code})
+                cfg_use = normalize_config(data.get("config")) if isinstance(data.get("config"), dict) else load_config()
+                code = encode_share_code(cfg_use)
+                self._json(200, {"code": code, "markdown": render_markdown_summary(cfg_use)})
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/share/markdown":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            cfg_use = normalize_config(data.get("config")) if isinstance(data.get("config"), dict) else load_config()
+            self._json(200, {"markdown": render_markdown_summary(cfg_use)})
         elif path == "/api/share/decode":
             length = int(self.headers.get("Content-Length", "0"))
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"

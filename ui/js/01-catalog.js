@@ -436,8 +436,14 @@ function currentOutputMode() {
   return (cfg.settings && cfg.settings.output_mode) || "xbox";
 }
 
+function getEffectiveGameLabels() {
+  const base = (GAMES[currentGameId()] && GAMES[currentGameId()].labels) || {};
+  const custom = (typeof cfg !== "undefined" && cfg && cfg.custom_labels) || {};
+  return { ...base, ...custom };
+}
+
 function getButtonActions() {
-  const game = GAMES[currentGameId()];
+  const labels = getEffectiveGameLabels();
   const mode = currentOutputMode();
   const isTm = mode === "thrustmaster";
   const isHotas = mode === "hotas";
@@ -448,7 +454,7 @@ function getButtonActions() {
     ["TOGGLE_A1_MODE", "★ Toggle A1 Ministick (Analog ↔ Hat ↔ Mouse)", false],
   ];
   for (const key of ACTION_ORDER) {
-    const label = game.labels[key] || key;
+    const label = labels[key] || key;
     if (isHotas) {
       out.push([key, `${label} (HOTAS)`, false]);
     } else if (isTm) {

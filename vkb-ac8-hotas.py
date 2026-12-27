@@ -1313,18 +1313,30 @@ class AC8HotasBridge:
         settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
         if not settings.get("osd_notifications", True):
             return
-        if not shutil.which("notify-send"):
+        cmd = None
+        if shutil.which("notify-send"):
+            cmd = [
+                "notify-send",
+                "-a", "VKB FlightDeck",
+                "-t", "1800",
+                "-h", "string:x-canonical-private-synchronous:vkb-flightdeck",
+                str(title),
+                str(body),
+            ]
+        elif shutil.which("gdbus"):
+            cmd = [
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.Notifications",
+                "--object-path", "/org/freedesktop/Notifications",
+                "--method", "org.freedesktop.Notifications.Notify",
+                "VKB FlightDeck", "0", "input-gaming",
+                str(title), str(body), "[]", "{}", "1800",
+            ]
+        if not cmd:
             return
         try:
             subprocess.Popen(
-                [
-                    "notify-send",
-                    "-a", "VKB FlightDeck",
-                    "-t", "1800",
-                    "-h", "string:x-canonical-private-synchronous:vkb-flightdeck",
-                    str(title),
-                    str(body),
-                ],
+                cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,

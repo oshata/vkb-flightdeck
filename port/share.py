@@ -346,6 +346,10 @@ _MODEL_TO_DIAGRAM = {
     "gnx_thq": "gnx-thq",
     "gnx_thq_ww2": "gnx-thq-ww2",
     "gnx_sem": "gnx-sem",
+    "gnx_sem_aux": "gnx-sem",
+    "gnx_thq_aux": "gnx-thq",
+    "gnx_thq_ww2_aux": "gnx-thq-ww2",
+    "gnx_fsm_ga": "gnx-fsm-ga",
 }
 
 
@@ -464,11 +468,17 @@ _COMMON_ACTION_LABELS: dict[str, str] = {
 }
 
 
-def friendly_action_label(action: str, game: str = "ac8") -> str:
+def friendly_action_label(
+    action: str,
+    game: str = "ac8",
+    custom_labels: dict | None = None,
+) -> str:
     """Resolve a raw FlightDeck action code into a short game-friendly label."""
     act = str(action or "").strip()
     if not act or act == "NONE":
         return "—"
+    if isinstance(custom_labels, dict) and custom_labels.get(act):
+        return str(custom_labels[act]).strip()
     if act.startswith("MACRO:"):
         return f"⚡{act[6:]}"
     gmap = GAME_ACTION_LABELS.get(str(game or "ac8"), GAME_ACTION_LABELS["generic"])
@@ -494,7 +504,8 @@ def _slot_binding_label(
         lay = "both"
     use_friendly = str(labels or "friendly").lower() != "raw"
     game_id = str((cfg.get("settings") or {}).get("game") or "ac8")
-    fmt = (lambda a: friendly_action_label(a, game_id)) if use_friendly else (lambda a: a)
+    clabels = cfg.get("custom_labels") if isinstance(cfg.get("custom_labels"), dict) else None
+    fmt = (lambda a: friendly_action_label(a, game_id, clabels)) if use_friendly else (lambda a: a)
 
     dev = cfg.get(side) or {}
     meta = ((cfg.get("pdf_slots") or {}).get(side) or {}).get(slot_id)
@@ -539,6 +550,8 @@ def render_kneeboard_diagram_svg(
     side: str = "both",
     layer: str = "both",
     labels: str = "friendly",
+    swap_sides: bool = False,
+    include_aux: bool = False,
 ) -> str:
     """Render dark-mode VKB diagram overlay SVG with actual bound labels positioned on each slot."""
     import pathlib
@@ -548,6 +561,7 @@ def render_kneeboard_diagram_svg(
     mode = str(settings.get("output_mode", "xbox")).upper()
     stick_model = str(settings.get("stick_model", "gladiator_scg_rh"))
     thr_model = str(settings.get("throttle_model", "stecs_mini"))
+    aux_model = str(settings.get("aux_model", "none"))
 
     lay = str(layer or "both").lower()
     if lay not in ("both", "normal", "shift"):
@@ -558,6 +572,7 @@ def render_kneeboard_diagram_svg(
 
     s_diag = _MODEL_TO_DIAGRAM.get(stick_model, "gladiator")
     t_diag = _MODEL_TO_DIAGRAM.get(thr_model, "stecs")
+    a_diag = _MODEL_TO_DIAGRAM.get(aux_model, "")
 
     bmap = dict(boxes_map or {})
     bmap.setdefault("gladiator", _DEFAULT_STICK_BOXES)
@@ -565,10 +580,21 @@ def render_kneeboard_diagram_svg(
 
     want = str(side or "both").lower()
     panels: list[tuple[str, str, str]] = []
-    if want in ("both", "throttle"):
+    if want == "both":
+        if swap_sides:
+            panels.append(("stick", s_diag, f"Stick — {stick_model}"))
+            panels.append(("throttle", t_diag, f"Throttle — {thr_model}"))
+        else:
+            panels.append(("throttle", t_diag, f"Throttle — {thr_model}"))
+            panels.append(("stick", s_diag, f"Stick — {stick_model}"))
+    elif want == "throttle":
         panels.append(("throttle", t_diag, f"Throttle — {thr_model}"))
-    if want in ("both", "stick"):
+    elif want == "stick":
         panels.append(("stick", s_diag, f"Stick — {stick_model}"))
+    elif want == "aux" and a_diag:
+        panels.append(("aux", a_diag, f"Aux — {aux_model}"))
+    if include_aux and a_diag and not any(p[0] == "aux" for p in panels):
+        panels.append(("aux", a_diag, f"Aux — {aux_model}"))
     if not panels:
         panels = [("throttle", t_diag, f"Throttle — {thr_model}"), ("stick", s_diag, f"Stick — {stick_model}")]
 
@@ -657,3 +683,85 @@ def render_kneeboard_diagram_svg(
     )
     parts.append("</svg>")
     return "\n".join(parts)
+
+
+def render_markdown_summary(cfg: dict, game_name: str = "") -> str:
+    """Render a Reddit / Discord / GitHub-ready Markdown binding summary with VKB1 share code."""
+    settings = cfg.get("settings") or {}
+    game_id = str(settings.get("game") or "ac8")
+    title = game_name or game_id.upper()
+    mode = str(settings.get("output_mode") or "xbox").upper()
+    stick_m = str(settings.get("stick_model") or "gladiator_scg_rh")
+    thr_m = str(settings.get("throttle_model") or "stecs_mini")
+    aux_m = str(settings.get("aux_model") or "none")
+    clabels = cfg.get("custom_labels") if isinstance(cfg.get("custom_labels"), dict) else None
+
+    def _fmt(act: str) -> str:
+        if not act or act == "NONE":
+            return "—"
+        f = friendly_action_label(act, game_id, clabels)
+        return f if f == act else f"{f} (`{act}`)"
+
+    lines = [
+        f"## VKB FlightDeck Profile — {title}",
+        "",
+        f"- **Output Mode:** `{mode}` | **Stick:** `{stick_m}` | **Throttle:** `{thr_m}`"
+        + (f" | **Aux:** `{aux_m}`" if aux_m != "none" else ""),
+        f"- **Tuning:** Deadzone `{int(round(float(settings.get('deadzone', 0.04)) * 100))}%` | "
+        f"Expo `{float(settings.get('expo', 1.25)):.2f}` | Tempo `{int(settings.get('tempo_ms', 300))}ms`",
+        "",
+    ]
+
+    sides = [("stick", "Stick"), ("throttle", "Throttle")]
+    if aux_m != "none":
+        sides.append(("aux", "Pedals / Aux"))
+
+    for side, heading in sides:
+        dev = cfg.get(side) or {}
+        tempo_s = (cfg.get("tempo") or {}).get(side) or {}
+        btns = sorted(
+            set((dev.get("buttons") or {}).keys())
+            | set((dev.get("shift_buttons") or {}).keys())
+            | set(tempo_s.keys()),
+            key=lambda x: (0, int(x)) if str(x).isdigit() else (1, str(x)),
+        )
+        axes = [(ax, role) for ax, role in (dev.get("axes") or {}).items() if role and role != "NONE"]
+        if not btns and not axes:
+            continue
+        lines.append(f"### {heading}")
+        lines.append("| Input | Normal | Shift / Tempo |")
+        lines.append("| --- | --- | --- |")
+        for b in btns:
+            norm = str((dev.get("buttons") or {}).get(b) or "")
+            shft = str((dev.get("shift_buttons") or {}).get(b) or "")
+            tr = tempo_s.get(b)
+            alts = []
+            if shft and shft != "NONE":
+                alts.append(f"Shift: {_fmt(shft)}")
+            if isinstance(tr, dict) and (tr.get("short") or tr.get("long")):
+                alts.append(f"Tap: {tr.get('short') or '—'} / Hold: {tr.get('long') or '—'}")
+            if (not norm or norm == "NONE") and not alts:
+                continue
+            lines.append(f"| `B{b}` | {_fmt(norm)} | {' · '.join(alts) if alts else '—'} |")
+        for ax, role in axes:
+            lines.append(f"| `{ax}` | {_fmt(str(role))} | Axis |")
+        if dev.get("hat") and dev.get("hat") != "NONE":
+            lines.append(f"| `HAT` | `{dev['hat']}` | 8-way POV |")
+        lines.append("")
+
+    zones = ((cfg.get("throttle_detents") or {}).get("zones") or [])
+    if zones and (cfg.get("throttle_detents") or {}).get("enabled"):
+        lines.append("### Throttle Detents")
+        for z in zones:
+            lines.append(
+                f"- **{z.get('name', 'Detent')}** @ `{int(round(float(z.get('pos', 0)) * 100))}%` "
+                f"(`{z.get('mode', 'in')}`) → {_fmt(str(z.get('action') or 'NONE'))}"
+            )
+        lines.append("")
+
+    code = encode_share_code(cfg)
+    lines.append("### FlightDeck Share Code")
+    lines.append("```text")
+    lines.append(code)
+    lines.append("```")
+    return "\n".join(lines)

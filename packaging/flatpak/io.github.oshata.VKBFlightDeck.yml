@@ -1,0 +1,25 @@
+id: io.github.oshata.VKBFlightDeck
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: vkb-flightdeck
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=all
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-config/vkb-ac8-hotas:create
+modules:
+  - name: vkb-flightdeck
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/vkb-flightdeck /app/bin
+      - cp -r vkb-ac8-configurator.py vkb-ac8-hotas.py vkb-tray.py vkb-ac8-launch.sh vkb-diagram-boxes.json vkb-*.png ui port assets /app/share/vkb-flightdeck/
+      - printf '#!/bin/sh\nexec python3 /app/share/vkb-flightdeck/vkb-ac8-configurator.py "$@"\n' > /app/bin/vkb-flightdeck
+      - chmod +x /app/bin/vkb-flightdeck
+    sources:
+      - type: dir
+        path: ../..

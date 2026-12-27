@@ -90,8 +90,8 @@
         <figcaption><strong>Linux Setup &amp; Self-Updater:</strong> SHA-256 verified AppImage self-updater, XDG desktop launcher + system tray autostart, headless CLI shortcut snippets, and udev helper.</figcaption>
       </figure>
       <figure class="shot-card">
-        <img src="screenshots/share-code.png" alt="Community Profile Share Code" />
-        <figcaption><strong>Share Codes:</strong> Compact pasteable <code>VKB1:…</code> profile strings for sharing setups in one click.</figcaption>
+        <img src="screenshots/share-code.png" alt="Community Profile Share Code and Markdown Export" />
+        <figcaption><strong>Share Codes &amp; Markdown Export:</strong> Compact <code>VKB1:…</code> strings plus 1-click Reddit/Discord Markdown binding tables.</figcaption>
       </figure>
       <figure class="shot-card">
         <img src="screenshots/telemetry-hud.png" alt="OBS Telemetry HUD Overlay" />
@@ -137,6 +137,14 @@
         <img src="screenshots/binding-auditor.png" alt="Binding Coverage and Dead-Button Auditor" />
         <figcaption><strong>Binding Coverage &amp; Dead-Button Auditor:</strong> Live toolbar health pill, physical coverage bars, clickable unbound buttons, 1-click Auto-Assign, and 1-click duplicate cleanup.</figcaption>
       </figure>
+      <figure class="shot-card">
+        <img src="screenshots/custom-labels.png" alt="Custom Game Action Labels" />
+        <figcaption><strong>Custom Action Labels:</strong> Rename core actions for any custom flight or space sim across dropdowns, Matrix, Auditor, Kneeboard SVG, and Markdown summaries.</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <img src="screenshots/shortcuts-cheatsheet.png" alt="Keyboard Shortcuts Cheatsheet" />
+        <figcaption><strong>Keyboard Shortcuts (<code>?</code>):</strong> Instant quick-reference modal covering UI hotkeys, hardware pause/shift combos, and headless CLI commands.</figcaption>
+      </figure>
     </div>
 
     <h2>Key Features</h2>
@@ -180,11 +188,14 @@
     </div>
 
     <h2>Quick Start</h2>
-    <pre><code># Build portable AppImage locally (or download from GitHub Releases)
+    <pre><code># One-step zero-sudo Linux AppImage installer (SHA-256 verified + desktop launcher &amp; tray)
+bash scripts/install-linux.sh
+
+# Or build portable AppImage locally from source
 bash scripts/build-appimage.sh
 
-# Install optional desktop launcher &amp; KDE tray autostart
-bash scripts/install-desktop.sh --tray-autostart
+# Check Linux desktop/Wayland tray &amp; notification backends
+python3 vkb-tray.py --check-env
 
 # Optional: grant user-space hidraw access for read-only Hardware Bench checks
 sudo bash scripts/install-udev-rules.sh

@@ -71,6 +71,7 @@
         <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
         <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
         <button id="btn-wizard" type="button" class="menu-item" role="menuitem">Quick Setup Wizard…</button>
+        <button id="btn-shortcuts" type="button" class="menu-item" role="menuitem">Keyboard Shortcuts (?)…</button>
         <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
         <div class="menu-heading">Reset &amp; App</div>
@@ -137,6 +138,7 @@
       <div class="panel-title">
         <span>Output &amp; Game Profile</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-custom-labels" type="button" class="small" title="Customize action labels for any flight or space sim">Custom Labels…</button>
           <button id="btn-tuning-gladiator" type="button" class="small" title="Configure Gladiator EVO A1 Ministick dual-mode, base wheel, En1, and Sw1">Gladiator Base…</button>
           <button id="btn-tuning-encoders" type="button" class="small" title="Quick presets for STECS Thumb Roller, Side Encoder, and Ring Finger Encoder">Roller &amp; Encoders…</button>
           <button id="btn-game-preset" type="button" class="small" title="Load starter bindings and recommended output mode for the selected game">Load Game Preset</button>
@@ -472,6 +474,12 @@
           <option value="friendly">Game Labels</option>
           <option value="raw">Raw Codes</option>
         </select>
+        <label style="display:inline-flex;align-items:center;gap:4px;font:600 11px var(--mono);color:var(--muted);cursor:pointer;">
+          <input id="kb-diag-swap" type="checkbox" /> Swap L/R
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:4px;font:600 11px var(--mono);color:var(--muted);cursor:pointer;">
+          <input id="kb-diag-aux" type="checkbox" /> + Aux
+        </label>
       </div>
       <button id="btn-kb-mode-table" type="button" class="small primary">Table View</button>
       <button id="btn-kb-mode-diagram" type="button" class="small">Diagram Overlay</button>
@@ -507,6 +515,7 @@
     <line x1="20" y1="20" x2="440" y2="20" stroke="#232833" stroke-width="1"/>
     <line x1="20" y1="220" x2="440" y2="20" stroke="#475569" stroke-width="1" stroke-dasharray="4 4"/>
     <path id="curve-editor-path" d="" fill="none" stroke="#4d9de0" stroke-width="2.5" stroke-linecap="round"/>
+    <circle id="curve-editor-live-dot" cx="20" cy="220" r="6" fill="#3fb97a" stroke="#08121c" stroke-width="2" style="display:none;"/>
     <g id="curve-editor-handles"></g>
   </svg>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
@@ -851,15 +860,20 @@
   <p>Generate a compact <code>VKB1:…</code> code to share your active profile in one paste, or import someone else's code below.</p>
   <div style="display:grid;gap:12px;">
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
         <span style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Export Active Profile</span>
-        <div style="display:flex;gap:6px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button id="btn-share-gen" type="button" class="small">Regenerate</button>
+          <button id="btn-share-copy-md" type="button" class="small">Copy Markdown / Reddit</button>
           <button id="btn-share-copy" type="button" class="small primary">Copy Code</button>
         </div>
       </div>
-      <textarea id="share-code-out" readonly spellcheck="false" style="width:100%;height:96px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
+      <textarea id="share-code-out" readonly spellcheck="false" style="width:100%;height:90px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
       <div id="share-code-meta" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Ready.</div>
+      <details style="margin-top:6px;">
+        <summary style="font:600 11px var(--mono);color:var(--accent);cursor:pointer;">Preview Reddit / Discord Markdown Summary</summary>
+        <textarea id="share-md-out" readonly spellcheck="false" style="margin-top:6px;width:100%;height:130px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:11px/1.35 var(--mono);resize:vertical;"></textarea>
+      </details>
     </div>
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
       <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Import Share Code</div>
@@ -1133,6 +1147,54 @@
   <div class="dlg-actions">
     <button id="btn-audit-refresh" type="button">Re-Run Audit</button>
     <button id="audit-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="custom-labels-dialog" closedby="any" aria-labelledby="custom-labels-title" style="--dlg-w: 620px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="custom-labels-title">Custom Game Action Labels</h1>
+  <p>Override action names for any custom flight or space sim. Custom labels flow into the diagram dropdowns, <code>Ctrl+K</code> Matrix, Auditor, Kneeboard SVG, and Markdown exports.</p>
+  <div id="custom-labels-rows" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
+  <div class="dlg-actions">
+    <button id="custom-labels-clear" type="button" class="danger-text">Reset to Game Defaults</button>
+    <button id="custom-labels-cancel" type="button">Cancel</button>
+    <button id="custom-labels-save" type="button" class="primary">Apply Labels</button>
+  </div>
+</dialog>
+
+<dialog id="shortcuts-dialog" closedby="any" aria-labelledby="shortcuts-title" style="--dlg-w: 580px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="shortcuts-title">Keyboard Shortcuts &amp; Quick Reference</h1>
+  <p>Press <code>?</code> anywhere outside text inputs to open this cheatsheet.</p>
+  <div style="display:grid;gap:8px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:6px;font-size:12px;">
+      <div style="font:700 10.5px var(--mono);color:var(--accent);text-transform:uppercase;">Configurator UI</div>
+      <div style="display:grid;grid-template-columns:130px 1fr;gap:6px;">
+        <code>Ctrl+S</code><span>Save &amp; Apply active config (hot-reloads bridge + auto-snapshot)</span>
+        <code>Ctrl+K</code><span>Open Global Binding Search &amp; Complete Matrix</span>
+        <code>Ctrl+Z / Ctrl+Y</code><span>Undo / Redo configuration edits</span>
+        <code>?</code><span>Open this Keyboard Shortcuts cheatsheet</span>
+        <code>Esc</code><span>Cancel armed button link or close active dialog</span>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:6px;font-size:12px;">
+      <div style="font:700 10.5px var(--mono);color:var(--accent);text-transform:uppercase;">In-Game Hardware &amp; Bridge</div>
+      <div style="display:grid;grid-template-columns:130px 1fr;gap:6px;">
+        <code>SYS + START (1s)</code><span>Hold STECS B1 + B2 for 1s to Pause / Resume virtual pad</span>
+        <code>SHIFT / TOGGLE</code><span>Access Shift-layer bindings (hold or sticky toggle)</span>
+        <code>TOGGLE_A1_MODE</code><span>Cycle Gladiator A1 ministick: Analog ↔ POV Hat ↔ Mouse</span>
+        <code>Mode Dial B3–B7</code><span>Switch saved profiles or detent presets on the fly</span>
+      </div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:6px;font-size:12px;">
+      <div style="font:700 10.5px var(--mono);color:var(--accent);text-transform:uppercase;">Headless CLI (AppImage or Source)</div>
+      <div style="display:grid;grid-template-columns:165px 1fr;gap:6px;">
+        <code>--status --json</code><span>Print live bridge, game, coverage, and profile JSON</span>
+        <code>--list-profiles</code><span>List all saved profile names</span>
+        <code>--switch-profile X</code><span>Activate saved profile X and trigger bridge hot-reload</span>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-actions">
+    <button id="shortcuts-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
 

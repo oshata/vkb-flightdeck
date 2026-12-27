@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
-KDE Plasma / AppIndicator3 system tray companion for VKB FlightDeck.
-Provides quick access to Open FlightDeck UI, Start/Stop Bridge,
-Pause/Resume Virtual Pad, Load Profile, and Quit FlightDeck.
+Cross-desktop Linux system tray companion for VKB FlightDeck.
+Supports Wayland/GNOME/KDE/XFCE/Sway via AyatanaAppIndicator3, legacy
+AppIndicator3, or Gtk.StatusIcon fallback.
+Provides quick access to Open FlightDeck UI, Telemetry HUD, Start/Stop Bridge,
+Pause/Resume Virtual Pad, Output Mode, Grab, Reactive LEDs, Load Profile, and Quit.
 """
 
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -16,16 +19,32 @@ import urllib.error
 import urllib.request
 import webbrowser
 
+AppIndicator = GLib = Gtk = None  # type: ignore[assignment]
+TRAY_BACKEND = "none"
+HAS_GTK = False
+
 try:
     import gi
 
     gi.require_version("Gtk", "3.0")
-    gi.require_version("AppIndicator3", "0.1")
-    from gi.repository import AppIndicator3, GLib, Gtk  # noqa: E402
+    from gi.repository import GLib, Gtk  # noqa: E402
     HAS_GTK = True
+    for _mod_name in ("AyatanaAppIndicator3", "AppIndicator3"):
+        try:
+            gi.require_version(_mod_name, "0.1")
+            if _mod_name == "AyatanaAppIndicator3":
+                from gi.repository import AyatanaAppIndicator3 as AppIndicator  # noqa: E402
+            else:
+                from gi.repository import AppIndicator3 as AppIndicator  # noqa: E402
+            TRAY_BACKEND = _mod_name
+            break
+        except (ImportError, ValueError):
+            continue
+    if TRAY_BACKEND == "none" and hasattr(Gtk, "StatusIcon"):
+        TRAY_BACKEND = "GtkStatusIcon"
 except (ImportError, ValueError):
-    AppIndicator3 = GLib = Gtk = None  # type: ignore[assignment]
     HAS_GTK = False
+    TRAY_BACKEND = "none"
 
 BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIGURATOR_SCRIPT = os.path.join(BIN_DIR, "vkb-ac8-configurator.py")
@@ -36,6 +55,27 @@ QUICK_SETTING_MODES = [
     ("thrustmaster", "T.Flight Hotas 4 (uhid)"),
     ("hotas", "Combined Virtual HOTAS (32-Btn)"),
 ]
+
+
+def detect_tray_environment() -> dict:
+    """Inspect current Linux desktop/Wayland/tray/notification capabilities."""
+    notify_backend = "none"
+    if shutil.which("notify-send"):
+        notify_backend = "notify-send"
+    elif shutil.which("gdbus"):
+        notify_backend = "gdbus"
+    return {
+        "desktop": os.environ.get("XDG_CURRENT_DESKTOP", "unknown"),
+        "session_type": os.environ.get("XDG_SESSION_TYPE", "unknown"),
+        "tray_backend": TRAY_BACKEND,
+        "has_gtk": HAS_GTK,
+        "notify_backend": notify_backend,
+        "install_hints": {
+            "fedora": "sudo dnf install python3-gobject libayatana-appindicator-gtk3 libnotify",
+            "ubuntu_debian": "sudo apt install python3-gi gir1.2-ayatanaappindicator3-0.1 libnotify-bin",
+            "arch": "sudo pacman -S python-gobject libayatana-appindicator libnotify",
+        },
+    }
 
 
 def status_label_for_state(state: dict) -> str:
@@ -91,13 +131,24 @@ class FlightDeckTray:
         self._last_grab = False
         self._last_reactive_leds = False
 
-        self.ind = AppIndicator3.Indicator.new(
-            "vkb-flightdeck",
-            find_tray_icon(),
-            AppIndicator3.IndicatorCategory.APPLICATION_STATUS,
-        )
-        self.ind.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
-        self.ind.set_title("VKB FlightDeck")
+        self.ind = None
+        self.status_icon = None
+        icon_path = find_tray_icon()
+        if AppIndicator is not None:
+            self.ind = AppIndicator.Indicator.new(
+                "vkb-flightdeck",
+                icon_path,
+                AppIndicator.IndicatorCategory.APPLICATION_STATUS,
+            )
+            self.ind.set_status(AppIndicator.IndicatorStatus.ACTIVE)
+            self.ind.set_title("VKB FlightDeck")
+        elif hasattr(Gtk, "StatusIcon"):
+            if os.path.isfile(icon_path):
+                self.status_icon = Gtk.StatusIcon.new_from_file(icon_path)
+            else:
+                self.status_icon = Gtk.StatusIcon.new_from_icon_name(icon_path)
+            self.status_icon.set_tooltip_text("VKB FlightDeck")
+            self.status_icon.set_visible(True)
 
         self.menu = Gtk.Menu()
 
@@ -152,13 +203,20 @@ class FlightDeckTray:
         self.menu.append(self.item_quit)
 
         self.menu.show_all()
-        self.ind.set_menu(self.menu)
+        if self.ind is not None:
+            self.ind.set_menu(self.menu)
+        elif self.status_icon is not None:
+            self.status_icon.connect("popup-menu", self._on_status_icon_popup)
+            self.status_icon.connect("activate", self.on_open)
 
         if self.spawn:
             self._ensure_backend()
 
         self._refresh_async()
         GLib.timeout_add_seconds(2, self._on_timer)
+
+    def _on_status_icon_popup(self, icon, button, activate_time):
+        self.menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, activate_time)
 
     def _ensure_backend(self):
         try:
@@ -308,16 +366,39 @@ class FlightDeckTray:
         Gtk.main_quit()
 
 
-def main():
-    parser = argparse.ArgumentParser(description="VKB FlightDeck KDE/AppIndicator Tray")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="VKB FlightDeck Cross-Desktop Linux System Tray")
     parser.add_argument("--port", type=int, default=47892, help="Configurator port (default: 47892)")
     parser.add_argument("--no-spawn", action="store_true", help="Do not auto-start configurator backend")
-    args = parser.parse_args()
-    if not HAS_GTK:
-        print("GTK3 / AppIndicator3 is required to run vkb-tray.py", file=sys.stderr)
+    parser.add_argument("--check-env", action="store_true", help="Inspect Linux desktop/tray/notification support and exit")
+    parser.add_argument("--json", action="store_true", help="Emit JSON for --check-env")
+    args = parser.parse_args(argv)
+    if args.check_env:
+        info = detect_tray_environment()
+        if args.json:
+            print(json.dumps(info, indent=2))
+        else:
+            print(f"Desktop:      {info['desktop']} ({info['session_type']})")
+            print(f"Tray Backend: {info['tray_backend']}")
+            print(f"OSD Backend:  {info['notify_backend']}")
+            if info["tray_backend"] == "none":
+                print("Install GTK3 + AyatanaAppIndicator3:")
+                for distro, cmd in info["install_hints"].items():
+                    print(f"  {distro}: {cmd}")
+        return 0
+    if not HAS_GTK or TRAY_BACKEND == "none":
+        info = detect_tray_environment()
+        print(
+            "GTK3 + AyatanaAppIndicator3/AppIndicator3 (or Gtk.StatusIcon) is required to run vkb-tray.py.\n"
+            f"  Fedora:        {info['install_hints']['fedora']}\n"
+            f"  Ubuntu/Debian: {info['install_hints']['ubuntu_debian']}\n"
+            f"  Arch Linux:    {info['install_hints']['arch']}",
+            file=sys.stderr,
+        )
         sys.exit(1)
     FlightDeckTray(port=args.port, spawn=not args.no_spawn)
     Gtk.main()
+    return 0
 
 
 if __name__ == "__main__":
