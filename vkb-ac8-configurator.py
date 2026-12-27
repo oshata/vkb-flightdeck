@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.10"
+APP_VERSION = "0.3.11"
 
 
 def _resolve_icon_path(filename):
@@ -84,6 +84,7 @@ from port.auditor import audit_bindings
 from port.config import Config as HwConfig
 from port.diagnostics_bundle import build_diagnostic_bundle_zip
 from port.led import DEFAULT_REACTIVE_RULES, LED_MODES, normalize_reactive_rules
+from port.migration import export_migration_zip, import_migration_zip
 from port.profile_library import (
     LIBRARY_CATEGORIES,
     build_library_config,
@@ -1514,6 +1515,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/migration/export":
+            fname, zbytes = export_migration_zip(CONFIG_DIR, app_version=APP_VERSION)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(zbytes)))
+            self.end_headers()
+            self.wfile.write(zbytes)
         elif path == "/api/diagnostics":
             self._json(200, run_system_diagnostics(load_config()))
         elif path == "/api/diagnostics/bundle":
@@ -1639,6 +1648,32 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, res)
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/migration/import":
+            import base64
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_bytes = self.rfile.read(length) if length else b""
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            overwrite_profiles = True
+            include_snapshots = True
+            try:
+                if "application/zip" in ctype or raw_bytes.startswith(b"PK\x03\x04"):
+                    zip_bytes = raw_bytes
+                else:
+                    data = json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
+                    zip_bytes = base64.b64decode(str(data.get("zip_b64") or ""), validate=True)
+                    overwrite_profiles = bool(data.get("overwrite_profiles", True))
+                    include_snapshots = bool(data.get("include_snapshots", True))
+                res = import_migration_zip(
+                    zip_bytes,
+                    CONFIG_DIR,
+                    overwrite_profiles=overwrite_profiles,
+                    include_snapshots=include_snapshots,
+                    normalize_fn=normalize_config,
+                )
+                res["config"] = load_config()
+                self._json(200, res)
+            except Exception as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
         elif path == "/api/sim-input":
             global sim_override_until
             length = int(self.headers.get("Content-Length", "0"))
@@ -1654,6 +1689,7 @@ class Handler(BaseHTTPRequestHandler):
                     last_input["shift_held"] = res["shift_held"]
                     last_input["throttle_norm"] = res["throttle_norm"]
                     last_input["active_detents"] = list(res["active_detents"])
+                    last_input["sim_telemetry"] = dict(res.get("sim_telemetry") or {})
                     last_input["xbox"] = dict(res["xbox"])
                     for s in SLOTS:
                         last_input["held"][s] = list(res["held"].get(s, []))
@@ -1667,6 +1703,7 @@ class Handler(BaseHTTPRequestHandler):
                     last_input["shift_held"] = False
                     last_input["throttle_norm"] = 0.0
                     last_input["active_detents"] = []
+                    last_input["sim_telemetry"] = {}
                     last_input["xbox"] = {"lx": 0, "ly": 0, "rx": 0, "ry": 0, "lt": 0, "rt": 0, "buttons": [], "dpad": [0, 0]}
                     for s in SLOTS:
                         last_input["held"][s] = []
@@ -2066,6 +2103,7 @@ def main(argv=None):
                     ("/api/sim-telemetry/dcs-lua", b"LuaExportAfterNextFrame"),
                     ("/api/sim-telemetry/msfs-bridge", b"SimConnect"),
                     ("/api/diagnostics/bundle", b"PK\x03\x04"),
+                    ("/api/migration/export", b"PK\x03\x04"),
                     ("/api/library", b"ac7-8-ace-detents"),
                     ("/api/snapshots", b"snapshots"),
                 ):

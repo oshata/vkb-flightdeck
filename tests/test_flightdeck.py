@@ -3420,6 +3420,127 @@ class HotasBridgeModeTests(unittest.TestCase):
                     srv.server_close()
                     t.join(timeout=2)
 
+    def test_v0311_sim_annunciators_migration_zip_and_browser_smoke_hooks(self):
+        """v0.3.11: /hud annunciator simulator, full machine migration ZIP, and browser smoke hooks."""
+        import base64
+        import io
+        import tempfile
+        import threading
+        import urllib.request
+        import zipfile
+        from unittest import mock
+        from port.migration import export_migration_zip, import_migration_zip
+        from port.simulator import simulate_inputs
+
+        cfg_mod = _load_configurator()
+
+        # 1. Sim telemetry annunciator simulation
+        res = simulate_inputs(cfg_mod.DEFAULT_CONFIG, {
+            "throttle": 0.9,
+            "sim_telemetry": {
+                "sim": "dcs",
+                "aircraft": "F/A-18C",
+                "gear": True,
+                "afterburner": True,
+                "airbrake": True,
+                "master_caution": True,
+            },
+        })
+        st = res["sim_telemetry"]
+        self.assertTrue(st["connected"])
+        self.assertEqual(st["aircraft"], "F/A-18C")
+        self.assertTrue(st["gear"])
+        self.assertTrue(st["afterburner"])
+        self.assertTrue(st["airbrake"])
+        self.assertTrue(st["master_caution"])
+
+        # 2. Full machine migration ZIP round-trip & path-traversal rejection
+        with tempfile.TemporaryDirectory() as src_dir, tempfile.TemporaryDirectory() as dst_dir:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", src_dir), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(src_dir, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(src_dir, "profiles")), \
+                 mock.patch.object(cfg_mod, "PAUSE_PATH", os.path.join(src_dir, "paused")):
+                c_src = cfg_mod.normalize_config(json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG)))
+                c_src["settings"]["game"] = "dcs"
+                c_src["custom_labels"] = {"A": "Vulcan 20mm"}
+                cfg_mod.save_config(c_src)
+                c_src2 = json.loads(json.dumps(c_src))
+                c_src2["settings"]["game"] = "sc"
+                cfg_mod.save_config(c_src2)  # creates a snapshot
+                cfg_mod.save_profile("hornet-mig", c_src)
+
+                fname, zbytes = export_migration_zip(src_dir, app_version="0.3.11")
+                self.assertTrue(fname.endswith(".zip"))
+                self.assertTrue(zbytes.startswith(b"PK\x03\x04"))
+
+            imp = import_migration_zip(zbytes, dst_dir, normalize_fn=cfg_mod.normalize_config)
+            self.assertTrue(imp["ok"])
+            self.assertTrue(imp["restored_active"])
+            self.assertEqual(imp["imported_profiles"], ["hornet-mig"])
+            self.assertGreaterEqual(imp["imported_snapshots"], 1)
+            restored_cfg = json.loads((pathlib.Path(dst_dir) / "bindings.json").read_text(encoding="utf-8"))
+            self.assertEqual(restored_cfg["settings"]["game"], "sc")
+            self.assertEqual(restored_cfg["custom_labels"]["A"], "Vulcan 20mm")
+
+            # Reject path-traversal entry
+            bad_buf = io.BytesIO()
+            with zipfile.ZipFile(bad_buf, "w") as zf:
+                zf.writestr("manifest.json", json.dumps({"format": "vkb-flightdeck-migration"}))
+                zf.writestr("../escape.json", "{}")
+            with self.assertRaises(ValueError):
+                import_migration_zip(bad_buf.getvalue(), dst_dir)
+
+            # 3. HTTP endpoints (/api/sim-input sim_telemetry + /api/migration/export & /import)
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", dst_dir), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(dst_dir, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(dst_dir, "profiles")), \
+                 mock.patch.object(cfg_mod, "PAUSE_PATH", os.path.join(dst_dir, "paused")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    sim_req = urllib.request.Request(
+                        f"{base_url}/api/sim-input",
+                        data=json.dumps({
+                            "active": True,
+                            "state": {"sim_telemetry": {"gear": True, "airbrake": True, "aircraft": "Krait Mk II"}},
+                        }).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(sim_req, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                    with op.open(f"{base_url}/api/last-input", timeout=5) as resp:
+                        li = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(li["sim_telemetry"]["gear"])
+                    self.assertEqual(li["sim_telemetry"]["aircraft"], "Krait Mk II")
+
+                    with op.open(f"{base_url}/api/migration/export", timeout=5) as resp:
+                        exp_bytes = resp.read()
+                    self.assertTrue(exp_bytes.startswith(b"PK\x03\x04"))
+
+                    imp_req = urllib.request.Request(
+                        f"{base_url}/api/migration/import",
+                        data=json.dumps({"zip_b64": base64.b64encode(exp_bytes).decode("ascii")}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(imp_req, timeout=5) as resp:
+                        imp_http = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(imp_http["ok"])
+                    self.assertIn("hornet-mig", imp_http["imported_profiles"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+        # 4. Browser smoke error-trap hook in UI & HUD
+        self.assertIn('id="fd-js-errors"', cfg_mod.HTML_PAGE)
+        self.assertIn("fd-js-errors", (ROOT / "port" / "hud.html").read_text(encoding="utf-8"))
+        self.assertTrue((ROOT / "scripts" / "smoke-browser.py").is_file())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

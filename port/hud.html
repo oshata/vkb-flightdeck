@@ -237,6 +237,16 @@
   </div>
 
   <script>
+    (function () {
+      const m = document.createElement("meta");
+      m.id = "fd-js-errors";
+      m.content = "0";
+      document.head.appendChild(m);
+      const errs = [];
+      const rec = (msg) => { errs.push(String(msg || "error")); m.content = errs.slice(0, 5).join(" | "); };
+      window.addEventListener("error", (e) => rec(e.message || e.error));
+      window.addEventListener("unhandledrejection", (e) => rec(e.reason));
+    })();
     const qs = new URLSearchParams(window.location.search);
     if (qs.get("transparent") === "1") document.body.classList.add("transparent");
     if (qs.get("compact") === "1") document.body.classList.add("compact");

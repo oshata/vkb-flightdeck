@@ -3,7 +3,18 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
-## [0.3.10] - Unreleased (`main`)
+## [0.3.11] - 2026-12-26
+
+### Added
+- **Sim Telemetry Annunciator Simulator for `/hud` & OBS** (`port/simulator.py`, `POST /api/sim-input`, `#tester-dialog`): toggle synthetic `GEAR`, `FLAPS`, `HPTS`, `FA-OFF`, `AB`, `BRK`, `WARN`, and custom aircraft names right inside the Offline Input Simulator to live-preview OBS `/hud` overlays and sim-synced Reactive Cockpit LEDs without launching DCS, Elite, or MSFS.
+- **Full Machine Backup & Migration Archive (`.zip`)** (`port/migration.py`, `GET /api/migration/export`, `POST /api/migration/import`): export and restore your entire FlightDeck configuration (`bindings.json`, custom labels, all saved profiles, and Time Machine snapshots) in one path-traversal-safe ZIP archive with automatic pre-restore snapshotting.
+- **Automated Headless Browser Console & DOM Smoke Check** (`scripts/smoke-browser.py`, `#fd-js-errors`): verifies live DOM hydration and zero uncaught JavaScript errors across `/`, `/?modal=audit`, `/?modal=kneeboard-diagram`, `/?modal=setup`, `/?modal=shortcuts`, and `/hud` in CI.
+
+### Changed
+- Rolls up all `0.3.10` and `0.3.11` additions since `v0.3.9` into the published `v0.3.11` GitHub Release.
+- CI now compile-checks `port/migration.py` and `scripts/smoke-browser.py` and executes the headless browser smoke check on every push.
+
+## [0.3.10] - 2026-12-26 (`main`)
 
 ### Added
 - **Cross-Desktop Linux Tray & Wayland/OSD Hardening** (`vkb-tray.py`, `vkb-ac8-hotas.py`): multi-backend tray detection (`AyatanaAppIndicator3` → `AppIndicator3` → `Gtk.StatusIcon`), `vkb-tray.py --check-env [--json]` environment probe with Fedora/Ubuntu/Arch install hints, and `gdbus` (`org.freedesktop.Notifications`) OSD fallback when `notify-send` is unavailable.

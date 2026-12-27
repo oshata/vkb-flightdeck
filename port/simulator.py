@@ -349,11 +349,36 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
         elif target == "THROTTLE" and rkey in ramp_stepped_ids:
             rt = int(round(nv * 255))
 
+    # Optional synthetic sim telemetry annunciators (for previewing /hud, OBS & sim-synced LEDs unplugged)
+    raw_sim = s.get("sim_telemetry") if isinstance(s.get("sim_telemetry"), dict) else {}
+    sim_tel_flags = {
+        "gear": bool(raw_sim.get("gear", False)),
+        "flaps": bool(raw_sim.get("flaps", False)),
+        "hardpoints": bool(raw_sim.get("hardpoints", False)),
+        "supercruise": bool(raw_sim.get("supercruise", False)),
+        "cargo_scoop": bool(raw_sim.get("cargo_scoop", False)),
+        "fa_off": bool(raw_sim.get("fa_off", False)),
+        "afterburner": bool(raw_sim.get("afterburner", False)),
+        "airbrake": bool(raw_sim.get("airbrake", False)),
+        "master_caution": bool(raw_sim.get("master_caution", False)),
+        "overheating": bool(raw_sim.get("overheating", False)),
+    }
+    sim_aircraft = str(raw_sim.get("aircraft") or "").strip()[:48]
+    sim_name = str(raw_sim.get("sim") or "sim").strip()[:24]
+    sim_connected = bool(raw_sim.get("connected", False) or any(sim_tel_flags.values()) or sim_aircraft)
+    sim_telemetry = {
+        "connected": sim_connected,
+        "sim": sim_name if sim_connected else "",
+        "aircraft": sim_aircraft,
+        **sim_tel_flags,
+    }
+
     reactive_key = compute_reactive_led_entries({
         "paused": False,
         "shift_held": effective_shift,
         "active_detents": detent_names,
         "a1_mode": "analog",
+        "sim_telemetry": sim_telemetry if sim_connected else {},
     })[0]
 
     axes_raw = {
@@ -380,6 +405,7 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
         "active_bands": active_bands,
         "ramp_values": ramp_values,
         "reactive_state": reactive_key,
+        "sim_telemetry": sim_telemetry,
         "xbox": {
             "lx": lx,
             "ly": ly,

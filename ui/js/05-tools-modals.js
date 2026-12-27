@@ -228,6 +228,7 @@ function renderInlineDiff(host, diffObj, emptyMsg = "No differences from current
 // Interactive Offline Input Simulator (in Tester)
 // ---------------------------------------------------------------------------
 const simPressed = new Map();
+const simAnnunciators = new Set();
 let simShiftSticky = false;
 let simHatX = 0;
 let simHatY = 0;
@@ -236,6 +237,9 @@ let simOverrideCfg = null;
 let simOverrideLabel = "";
 
 function _simStateObj(rampDt = 0.0) {
+  const aircraft = (document.getElementById("sim-aircraft")?.value || "").trim();
+  const simTel = { sim: "sim", aircraft };
+  for (const k of simAnnunciators) simTel[k] = true;
   return {
     stick_x: Number(document.getElementById("sim-stick-x").value || 0),
     stick_y: Number(document.getElementById("sim-stick-y").value || 0),
@@ -248,6 +252,7 @@ function _simStateObj(rampDt = 0.0) {
     pressed: [...simPressed.values()],
     ramp_values: simRampValues,
     ramp_step_dt: rampDt,
+    sim_telemetry: simTel,
   };
 }
 
@@ -330,6 +335,24 @@ document.getElementById("btn-sim-step-ramp").addEventListener("click", () => {
   document.getElementById("sim-enable").checked = true;
   sendSimInput(0.15);
 });
+document.querySelectorAll(".sim-ann-chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.ann;
+    if (!key) return;
+    if (simAnnunciators.has(key)) {
+      simAnnunciators.delete(key);
+      btn.classList.remove("primary");
+    } else {
+      simAnnunciators.add(key);
+      btn.classList.add("primary");
+    }
+    document.getElementById("sim-enable").checked = true;
+    sendSimInput();
+  });
+});
+document.getElementById("sim-aircraft")?.addEventListener("input", () => {
+  if (document.getElementById("sim-enable").checked) sendSimInput();
+});
 document.getElementById("btn-sim-load-preset").addEventListener("click", async () => {
   const pid = document.getElementById("sim-preset-sel").value;
   if (!pid) {
@@ -363,8 +386,12 @@ document.getElementById("sim-reset").addEventListener("click", async () => {
   simHatY = 0;
   simRampValues = { "1": 0.5, "2": 0.5 };
   simPressed.clear();
+  simAnnunciators.clear();
   simShiftSticky = false;
   document.querySelectorAll(".sim-btn-chip").forEach(b => b.classList.remove("primary"));
+  document.querySelectorAll(".sim-ann-chip").forEach(b => b.classList.remove("primary"));
+  const acEl = document.getElementById("sim-aircraft");
+  if (acEl) acEl.value = "";
   document.querySelectorAll(".sim-hat-btn").forEach(b => b.classList.toggle("primary", b.dataset.hx === "0" && b.dataset.hy === "0"));
   document.getElementById("sim-shift-sticky").classList.remove("primary");
   _updateSimLabels();
@@ -1513,6 +1540,77 @@ function openSetupModal() {
 }
 
 document.getElementById("btn-setup-updates").addEventListener("click", openSetupModal);
+document.getElementById("btn-menu-migration")?.addEventListener("click", openSetupModal);
+
+async function exportFullMigrationZip() {
+  const st = document.getElementById("mig-status");
+  if (st) st.textContent = "Packaging full configuration backup (.zip)…";
+  try {
+    const res = await fetch("/api/migration/export");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : "vkb-flightdeck-migration.zip";
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    if (st) st.textContent = `Exported ${fname} (${Math.round(blob.size / 1024)} KiB).`;
+    showToast("Exported Full Machine Backup (.zip)!");
+  } catch (e) {
+    if (st) st.textContent = "Backup export failed: " + e.message;
+    showToast("Backup export failed: " + e.message, true);
+  }
+}
+
+document.getElementById("btn-mig-export")?.addEventListener("click", exportFullMigrationZip);
+document.getElementById("btn-mig-import")?.addEventListener("click", () => {
+  document.getElementById("mig-import-file")?.click();
+});
+document.getElementById("mig-import-file")?.addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const st = document.getElementById("mig-status");
+  const ok = await showModal({
+    title: "Restore Full Machine Backup",
+    message: `Restore "${file.name}"? Your current active config will be snapshotted first, and saved profiles/snapshots from the archive will be imported.`,
+    okLabel: "Restore Backup",
+  });
+  if (!ok) return;
+  if (st) st.textContent = "Validating and restoring archive…";
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      bin += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    const zip_b64 = btoa(bin);
+    const res = await fetch("/api/migration/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zip_b64, overwrite_profiles: true, include_snapshots: true }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    if (d.config) {
+      cfg = d.config;
+      setDirty(false);
+    }
+    await refreshProfiles();
+    renderAll();
+    refreshSetupStatus();
+    const summary = `Restored active=${d.restored_active ? "yes" : "no"}, ${(d.imported_profiles || []).length} profile(s), ${d.imported_snapshots || 0} snapshot(s).`;
+    if (st) st.textContent = summary;
+    showToast("Full Machine Backup restored!");
+  } catch (err) {
+    if (st) st.textContent = "Restore failed: " + err.message;
+    showToast("Restore failed: " + err.message, true);
+  }
+});
 document.getElementById("setup-cli-profile")?.addEventListener("change", updateSetupCliCommands);
 document.getElementById("btn-copy-cli-switch")?.addEventListener("click", async () => {
   try {

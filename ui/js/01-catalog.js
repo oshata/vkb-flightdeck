@@ -1,3 +1,15 @@
+(function () {
+  const m = document.getElementById("fd-js-errors");
+  if (!m) return;
+  const errs = [];
+  const rec = (msg) => {
+    errs.push(String(msg || "error"));
+    m.content = errs.slice(0, 5).join(" | ");
+  };
+  window.addEventListener("error", (e) => rec(e.message || e.error));
+  window.addEventListener("unhandledrejection", (e) => rec(e.reason));
+})();
+
 const TM_BTN_NUMS = {
   A: 1, B: 2, X: 3, Y: 4, LB: 5, RB: 6,
   BACK: 7, START: 8, L3: 9, R3: 10, FLARES: 11, HIGH_G: 12,

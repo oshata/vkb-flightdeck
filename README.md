@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-169%20passing-3fb97a?style=flat-square" alt="169 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-170%20passing-3fb97a?style=flat-square" alt="170 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -77,7 +77,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
-- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus system/Steam Input diagnostics and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
+- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus system/Steam Input diagnostics and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
 - **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
 - **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
@@ -99,7 +99,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Undo/Redo, Profile Diff, Axis Bands & Button Ramps:** `Ctrl+Z` / `Ctrl+Y` history, side-by-side profile diff viewer, custom axis-to-button bands, smooth button-held virtual axis ramps, flight curve presets, and asymmetric pitch curves.
 - **Cockpit Audio Themes & Upgraded System Tray:** Choose *Fighter Cockpit*, *Subtle Clicks*, or *Sci-Fi Bridge* (plus custom `.wav` callouts), and switch Output Mode, Grab, Reactive LEDs, Profiles, or open `/hud` directly from the KDE tray.
 - **Sim Binding Exporters, Share Codes & Kneeboard Exports:** Starter exports for **Elite Dangerous** (`.binds`), **Star Citizen** (`.xml`), and **DCS World** (`.diff.lua`), compact `VKB1:…` share codes, and vector **SVG / 2× PNG** kneeboard downloads.
-- **1-Click Linux Desktop Setup & In-App Self-Updater:** In-app GitHub Release checker, dry-run preview & SHA-256 verified atomic AppImage self-updater, zero-`sudo` `.desktop` launcher + XDG system tray autostart installer, headless CLI shortcut generator, and copyable `udev` command.
+- **1-Click Linux Desktop Setup, Full Machine Backup (`.zip`) & In-App Self-Updater:** In-app GitHub Release checker, dry-run preview & SHA-256 verified atomic AppImage self-updater, 1-click full-machine migration backup/restore (`.zip` containing active config, custom labels, profiles, and snapshots), zero-`sudo` `.desktop` launcher + XDG system tray autostart installer, headless CLI shortcut generator, and copyable `udev` command.
 
 ### Built for STECS Mini
 - **Software Throttle Detents:** Capture physical bumps with a live needle gauge, snap zones, and hold/pulse triggers — no flashing.
