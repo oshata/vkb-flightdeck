@@ -451,9 +451,18 @@
   </div>
 </dialog>
 
-<dialog id="kneeboard-dialog" closedby="any" aria-labelledby="kneeboard-title" style="--dlg-w: 820px; max-height: 85vh; overflow-y: auto;">
-  <h1 id="kneeboard-title">Printable Kneeboard Reference Sheet</h1>
+<dialog id="kneeboard-dialog" closedby="any" aria-labelledby="kneeboard-title" style="--dlg-w: 980px; max-height: 90vh; overflow-y: auto;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+    <h1 id="kneeboard-title" style="margin:0;">Printable Kneeboard Reference Sheet</h1>
+    <div style="display:flex;gap:6px;">
+      <button id="btn-kb-mode-table" type="button" class="small primary">Table View</button>
+      <button id="btn-kb-mode-diagram" type="button" class="small">Diagram Overlay</button>
+    </div>
+  </div>
   <div id="kneeboard-body" class="kb-sheet"></div>
+  <div id="kneeboard-diagram-wrap" style="display:none;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#0b0f14;">
+    <img id="kneeboard-diagram-img" alt="VKB Diagram Kneeboard Overlay" style="width:100%;height:auto;display:block;" />
+  </div>
   <div class="dlg-actions">
     <button id="btn-kneeboard-svg" type="button">Download SVG</button>
     <button id="btn-kneeboard-png" type="button">Download PNG</button>
@@ -726,22 +735,53 @@
       <label style="display:flex;align-items:center;gap:6px;font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;cursor:pointer;">
         <input type="checkbox" id="sim-enable" /> Offline Input Simulator (No Hardware Needed)
       </label>
-      <button id="sim-reset" type="button" class="small">Center / Reset</button>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <select id="sim-preset-sel" class="dlg-select" style="width:auto;min-width:165px;margin-bottom:0;padding:3px 6px;font-size:11px;">
+          <option value="">Active Config</option>
+          <option value="ac7-8-ace-detents">AC 7/8 Fighter</option>
+          <option value="dcs-fa18c-modern">DCS Modern Jet</option>
+          <option value="elite-hotas-explorer">Elite HOTAS</option>
+          <option value="sc-hosas-combat">Star Citizen HOSAS</option>
+          <option value="msfs-ga-precision">MSFS GA Precision</option>
+          <option value="il2-warbird-classic">IL-2 Warbird</option>
+        </select>
+        <button id="btn-sim-load-preset" type="button" class="small">Load Preset &amp; Sim</button>
+        <button id="sim-reset" type="button" class="small">Center / Reset</button>
+      </div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;margin-bottom:8px;font:11.5px var(--mono);">
-      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Stick X</span><input id="sim-stick-x" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-x" style="text-align:right;color:var(--muted);">0%</span></label>
-      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Stick Y</span><input id="sim-stick-y" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-y" style="text-align:right;color:var(--muted);">0%</span></label>
-      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Twist</span><input id="sim-twist" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-tw" style="text-align:right;color:var(--muted);">0%</span></label>
-      <label style="display:grid;grid-template-columns:68px 1fr 42px;gap:6px;align-items:center;"><span>Throttle</span><input id="sim-throttle" type="range" min="0" max="1" step="0.01" value="0" /><span id="sim-lbl-thr" style="text-align:right;color:var(--muted);">0%</span></label>
+    <div style="display:grid;grid-template-columns:1fr 112px;gap:12px;align-items:start;margin-bottom:8px;">
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px 14px;font:11.5px var(--mono);">
+        <label style="display:grid;grid-template-columns:64px 1fr 40px;gap:6px;align-items:center;"><span>Stick X</span><input id="sim-stick-x" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-x" style="text-align:right;color:var(--muted);">0%</span></label>
+        <label style="display:grid;grid-template-columns:64px 1fr 40px;gap:6px;align-items:center;"><span>Stick Y</span><input id="sim-stick-y" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-y" style="text-align:right;color:var(--muted);">0%</span></label>
+        <label style="display:grid;grid-template-columns:64px 1fr 40px;gap:6px;align-items:center;"><span>Twist</span><input id="sim-twist" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-tw" style="text-align:right;color:var(--muted);">0%</span></label>
+        <label style="display:grid;grid-template-columns:64px 1fr 40px;gap:6px;align-items:center;"><span>Throttle</span><input id="sim-throttle" type="range" min="0" max="1" step="0.01" value="0" /><span id="sim-lbl-thr" style="text-align:right;color:var(--muted);">0%</span></label>
+        <label style="display:grid;grid-template-columns:64px 1fr 40px;gap:6px;align-items:center;grid-column:1 / -1;"><span>Aux/Rud</span><input id="sim-aux" type="range" min="-1" max="1" step="0.02" value="0" /><span id="sim-lbl-aux" style="text-align:right;color:var(--muted);">0%</span></label>
+      </div>
+      <div style="display:grid;justify-items:center;gap:3px;">
+        <span style="font:700 9.5px var(--mono);color:var(--muted);text-transform:uppercase;">POV / HAT</span>
+        <div id="sim-hat-pad" style="display:grid;grid-template-columns:repeat(3,30px);gap:3px;">
+          <button type="button" class="small sim-hat-btn" data-hx="-1" data-hy="-1" style="padding:3px 0;font-size:10px;">↖</button>
+          <button type="button" class="small sim-hat-btn" data-hx="0" data-hy="-1" style="padding:3px 0;font-size:10px;">↑</button>
+          <button type="button" class="small sim-hat-btn" data-hx="1" data-hy="-1" style="padding:3px 0;font-size:10px;">↗</button>
+          <button type="button" class="small sim-hat-btn" data-hx="-1" data-hy="0" style="padding:3px 0;font-size:10px;">←</button>
+          <button type="button" class="small sim-hat-btn primary" data-hx="0" data-hy="0" style="padding:3px 0;font-size:10px;">•</button>
+          <button type="button" class="small sim-hat-btn" data-hx="1" data-hy="0" style="padding:3px 0;font-size:10px;">→</button>
+          <button type="button" class="small sim-hat-btn" data-hx="-1" data-hy="1" style="padding:3px 0;font-size:10px;">↙</button>
+          <button type="button" class="small sim-hat-btn" data-hx="0" data-hy="1" style="padding:3px 0;font-size:10px;">↓</button>
+          <button type="button" class="small sim-hat-btn" data-hx="1" data-hy="1" style="padding:3px 0;font-size:10px;">↘</button>
+        </div>
+      </div>
     </div>
-    <div id="sim-btns-row" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">
+    <div id="sim-btns-row" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px;">
       <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="1">Stick B1</button>
       <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="2">Stick B2</button>
       <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="3">Stick B3</button>
       <button type="button" class="small sim-btn-chip" data-side="stick" data-btn="4">Stick B4</button>
       <button type="button" class="small sim-btn-chip" data-side="throttle" data-btn="11">Thr B11</button>
+      <button type="button" class="small sim-btn-chip" data-side="throttle" data-btn="12">Thr B12</button>
       <button type="button" class="small sim-btn-chip" data-side="throttle" data-btn="13">Thr B13</button>
       <button id="sim-shift-sticky" type="button" class="small">Shift Sticky</button>
+      <button id="btn-sim-step-ramp" type="button" class="small" title="Advance held RAMP_1_* / RAMP_2_* buttons by 150ms">Step Ramp +150ms</button>
     </div>
     <div id="sim-state-line" style="font:11.5px var(--mono);color:var(--muted);">Enable above to live-drive Tester, Curve Dot, and /hud while unplugged.</div>
   </div>
@@ -1000,6 +1040,7 @@
   </div>
   <textarea id="ext-imp-text" spellcheck="false" placeholder="Choose a file above or paste XML / .binds / .diff.lua contents here…" style="width:100%;height:190px;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font:11.5px/1.4 var(--mono);resize:vertical;"></textarea>
   <div id="ext-imp-preview" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font:12px/1.4 var(--mono);color:var(--muted);">No file parsed yet.</div>
+  <div id="ext-imp-diff" style="margin-top:8px;display:grid;gap:4px;max-height:190px;overflow-y:auto;"></div>
   <div class="dlg-actions">
     <button id="btn-ext-imp-parse" type="button">Preview Import</button>
     <button id="btn-ext-imp-load" type="button" class="primary" disabled>Load into Editor</button>
@@ -1014,7 +1055,11 @@
     <span id="snapshots-status" style="font:600 11.5px var(--mono);color:var(--muted);">Loading snapshots…</span>
     <button id="btn-snap-refresh" type="button" class="small">Refresh</button>
   </div>
-  <div id="snapshots-list" style="display:grid;gap:6px;max-height:380px;overflow-y:auto;"></div>
+  <div id="snapshots-list" style="display:grid;gap:6px;max-height:260px;overflow-y:auto;"></div>
+  <div id="snap-diff-wrap" style="margin-top:10px;display:none;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);">
+    <div id="snap-diff-title" style="font:700 11px var(--mono);color:var(--accent);text-transform:uppercase;margin-bottom:6px;">Snapshot Diff vs Active Config</div>
+    <div id="snap-diff-rows" style="display:grid;gap:4px;max-height:180px;overflow-y:auto;"></div>
+  </div>
   <div class="dlg-actions">
     <button id="snapshots-close" type="button" class="primary">Close</button>
   </div>

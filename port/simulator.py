@@ -1,9 +1,30 @@
-"""Offline virtual input simulator for testing curves, detents, bands, Shift, and /hud unplugged."""
+"""Offline virtual input simulator for testing curves, detents, bands, Shift, ramps, POV, and /hud unplugged."""
 from __future__ import annotations
 
 import math
 
 from port.led import compute_reactive_led_entries
+
+_RAMP_ACTIONS = {
+    "RAMP_1_INC": (1, 1),
+    "RAMP_1_DEC": (1, -1),
+    "RAMP_1_RESET": (1, 0),
+    "RAMP_2_INC": (2, 1),
+    "RAMP_2_DEC": (2, -1),
+    "RAMP_2_RESET": (2, 0),
+}
+
+_POV_LABELS = {
+    (0, 0): "CENTER",
+    (0, -1): "N",
+    (1, -1): "NE",
+    (1, 0): "E",
+    (1, 1): "SE",
+    (0, 1): "S",
+    (-1, 1): "SW",
+    (-1, 0): "W",
+    (-1, -1): "NW",
+}
 
 
 def eval_curve_points(mag: float, points) -> float:
@@ -132,6 +153,14 @@ def _curve_for_role(cfg: dict, role: str, default_dz: float, default_expo: float
     return dz, expo, sat, pts, neg_expo, neg_sat
 
 
+def _ramp_cfg_for(cfg: dict, rid: int) -> dict:
+    ramps = cfg.get("button_ramps") if isinstance(cfg.get("button_ramps"), list) else []
+    for r in ramps:
+        if isinstance(r, dict) and int(r.get("id", 0)) == rid:
+            return r
+    return {"id": rid, "target_axis": "AUX_SLIDER" if rid == 1 else "RY", "rate": 0.45, "default_val": 0.5}
+
+
 def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
     """Evaluate synthetic inputs against cfg and return a telemetry-compatible output dict."""
     c = cfg if isinstance(cfg, dict) else {}
@@ -146,9 +175,11 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
     sx = max(-1.0, min(1.0, float(s.get("stick_x", 0.0) or 0.0)))
     sy = max(-1.0, min(1.0, float(s.get("stick_y", 0.0) or 0.0)))
     tw = max(-1.0, min(1.0, float(s.get("twist", 0.0) or 0.0)))
+    aux_in = max(-1.0, min(1.0, float(s.get("aux_rudder", 0.0) or 0.0)))
     thr_in = max(0.0, min(1.0, float(s.get("throttle", 0.0) or 0.0)))
     hat_x = max(-1, min(1, int(s.get("hat_x", 0) or 0)))
     hat_y = max(-1, min(1, int(s.get("hat_y", 0) or 0)))
+    pov_label = _POV_LABELS.get((hat_x, hat_y), "CENTER")
 
     held_map: dict[str, list[str]] = {"stick": [], "throttle": [], "aux": []}
     raw_pressed = s.get("pressed") or []
@@ -182,7 +213,7 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
             if act and act not in ("NONE", "SHIFT", "SHIFT_TOGGLE") and act not in out_btns:
                 out_btns.append(act)
 
-    # Curves for Stick X / Y / Twist
+    # Curves for Stick X / Y / Twist / Aux Rudder
     lx_dz, lx_ex, lx_sat, lx_pts, lx_ne, lx_ns = _curve_for_role(c, "LX", dz, expo)
     lx = scale_centered_norm(sx, lx_dz, lx_ex, lx_sat, lx_pts, lx_ne, lx_ns)
 
@@ -196,14 +227,25 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
     if settings.get("invert_rudder", False):
         tw_scaled = -tw_scaled if tw_scaled != -32768 else 32767
 
+    ax_dz, ax_ex, ax_sat, ax_pts, ax_ne, ax_ns = _curve_for_role(c, "RUDDER_YAW", dz, expo)
+    aux_scaled = scale_centered_norm(aux_in, ax_dz, ax_ex, ax_sat, ax_pts, ax_ne, ax_ns)
+    if settings.get("invert_rudder", False):
+        aux_scaled = -aux_scaled if aux_scaled != -32768 else 32767
+
+    # Combine twist and aux rudder (prefer whichever has larger deflection)
+    yaw_scaled = aux_scaled if abs(aux_in) > abs(tw) else tw_scaled
+
     rx = 0
     ry = 0
     if mode in ("hotas", "thrustmaster"):
-        rx = tw_scaled
+        rx = yaw_scaled
     else:
-        if tw > twist_th and "LB" not in out_btns:
+        eff_yaw_norm = aux_in if abs(aux_in) > abs(tw) else tw
+        if settings.get("invert_rudder", False):
+            eff_yaw_norm = -eff_yaw_norm
+        if eff_yaw_norm > twist_th and "LB" not in out_btns:
             out_btns.append("LB")
-        elif tw < -twist_th and "RB" not in out_btns:
+        elif eff_yaw_norm < -twist_th and "RB" not in out_btns:
             out_btns.append("RB")
 
     # Throttle + detents
@@ -258,6 +300,8 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
         ("stick", "ABS_RZ"): (tw + 1.0) * 0.5,
         ("throttle", "ABS_X"): thr_raw,
         ("throttle", "ABS_Y"): thr_raw,
+        ("aux", "ABS_Z"): (aux_in + 1.0) * 0.5,
+        ("aux", "ABS_RZ"): (aux_in + 1.0) * 0.5,
     }
     active_bands: list[str] = []
     for (side, ax_name), norm01 in axis_norm_pairs.items():
@@ -267,6 +311,43 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
                 active_bands.append(act)
             if act not in out_btns:
                 out_btns.append(act)
+
+    # Button-to-axis ramp simulation
+    raw_ramps = s.get("ramp_values") if isinstance(s.get("ramp_values"), dict) else {}
+    ramp_dt = max(0.0, min(1.0, float(s.get("ramp_step_dt", 0.0) or 0.0)))
+    ramp_values = {
+        "1": max(0.0, min(1.0, float(raw_ramps.get("1", raw_ramps.get(1, _ramp_cfg_for(c, 1).get("default_val", 0.5)))))),
+        "2": max(0.0, min(1.0, float(raw_ramps.get("2", raw_ramps.get(2, _ramp_cfg_for(c, 2).get("default_val", 0.5)))))),
+    }
+    ramp_stepped_ids: set[str] = set()
+    for act in list(out_btns):
+        if act in _RAMP_ACTIONS:
+            rid, direction = _RAMP_ACTIONS[act]
+            rkey = str(rid)
+            rcfg = _ramp_cfg_for(c, rid)
+            if direction == 0:
+                ramp_values[rkey] = max(0.0, min(1.0, float(rcfg.get("default_val", 0.5))))
+                ramp_stepped_ids.add(rkey)
+            elif ramp_dt > 0.0:
+                rate = max(0.05, min(2.0, float(rcfg.get("rate", 0.45))))
+                ramp_values[rkey] = round(max(0.0, min(1.0, ramp_values[rkey] + direction * rate * ramp_dt)), 4)
+                ramp_stepped_ids.add(rkey)
+
+    for rkey in ("1", "2"):
+        rcfg = _ramp_cfg_for(c, int(rkey))
+        nv = ramp_values[rkey]
+        is_default = abs(nv - float(rcfg.get("default_val", 0.5))) <= 1e-4
+        if rkey not in ramp_stepped_ids and is_default:
+            continue
+        target = str(rcfg.get("target_axis") or "").upper()
+        if target == "AUX_SLIDER" and not abs(aux_in) > 0.01:
+            aux_scaled = int(round((nv * 2.0 - 1.0) * 32767))
+        elif target == "RX":
+            rx = int(round((nv * 2.0 - 1.0) * 32767))
+        elif target == "RY":
+            ry = int(round((nv * 2.0 - 1.0) * 32767))
+        elif target == "THROTTLE" and rkey in ramp_stepped_ids:
+            rt = int(round(nv * 255))
 
     reactive_key = compute_reactive_led_entries({
         "paused": False,
@@ -284,7 +365,9 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
         "throttle": {
             "ABS_X": {"val": int(round(thr_raw * 4095)), "min": 0, "max": 4095},
         },
-        "aux": {},
+        "aux": {
+            "ABS_Z": {"val": int(round((aux_in + 1.0) * 2047.5)), "min": 0, "max": 4095},
+        },
     }
 
     return {
@@ -292,8 +375,10 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
         "output_mode": mode,
         "shift_held": effective_shift,
         "throttle_norm": round(thr_raw, 4),
+        "pov_label": pov_label,
         "active_detents": detent_names,
         "active_bands": active_bands,
+        "ramp_values": ramp_values,
         "reactive_state": reactive_key,
         "xbox": {
             "lx": lx,
@@ -302,7 +387,7 @@ def simulate_inputs(cfg: dict, sim_state: dict) -> dict:
             "ry": ry,
             "lt": lt,
             "rt": rt,
-            "aux": tw_scaled if mode == "hotas" else 0,
+            "aux": aux_scaled if (mode == "hotas" or abs(aux_in) > 0.01) else 0,
             "buttons": out_btns,
             "dpad": [hat_x, hat_y],
         },

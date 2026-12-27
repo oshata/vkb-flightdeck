@@ -42,6 +42,18 @@ class UnifiedFlightDeckTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         tmp_root = pathlib.Path(self._tmp.name)
+        self._orig_cfg = (
+            self.cfg_mod.CONFIG_DIR,
+            self.cfg_mod.CONFIG_PATH,
+            self.cfg_mod.PROFILES_DIR,
+            self.cfg_mod.PAUSE_PATH,
+        )
+        cfg_tmp = tmp_root / "config"
+        cfg_tmp.mkdir(parents=True, exist_ok=True)
+        self.cfg_mod.CONFIG_DIR = str(cfg_tmp)
+        self.cfg_mod.CONFIG_PATH = str(cfg_tmp / "bindings.json")
+        self.cfg_mod.PROFILES_DIR = str(cfg_tmp / "profiles")
+        self.cfg_mod.PAUSE_PATH = str(cfg_tmp / "paused")
         self.hw_state = WebState(
             Config(),
             mode="mock",
@@ -58,6 +70,12 @@ class UnifiedFlightDeckTests(unittest.TestCase):
         self.srv.shutdown()
         self.srv.server_close()
         self._thread.join(timeout=2)
+        (
+            self.cfg_mod.CONFIG_DIR,
+            self.cfg_mod.CONFIG_PATH,
+            self.cfg_mod.PROFILES_DIR,
+            self.cfg_mod.PAUSE_PATH,
+        ) = self._orig_cfg
         self._tmp.cleanup()
 
     def _req(self, path: str, method: str = "GET",
@@ -2911,6 +2929,126 @@ class HotasBridgeModeTests(unittest.TestCase):
                     )
                     with op.open(dreq, timeout=5) as resp:
                         self.assertTrue(json.loads(resp.read().decode("utf-8"))["removed"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+    def test_v037_simulator_polish_kneeboard_diagram_and_diff_previews(self):
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.share import render_kneeboard_diagram_svg
+        from port.sim_export import export_elite_binds
+        from port.simulator import simulate_inputs
+
+        cfg_mod = _load_configurator()
+
+        # 1. Verify UnifiedFlightDeckTests isolates CONFIG_DIR from ~/.config/vkb-ac8-hotas
+        real_home_cfg = os.path.realpath(os.path.expanduser("~/.config/vkb-ac8-hotas"))
+        uf = UnifiedFlightDeckTests("test_flightdeck_root_includes_hardware_bench_tab_and_meta")
+        uf.setUpClass()
+        uf.setUp()
+        try:
+            self.assertNotEqual(os.path.realpath(uf.cfg_mod.CONFIG_DIR), real_home_cfg)
+        finally:
+            uf.tearDown()
+
+        # 2. Simulator polish: aux rudder, 8-way POV, ramp stepping
+        sim_cfg = {
+            "settings": {"output_mode": "hotas", "deadzone": 0.0, "expo": 1.0},
+            "stick": {"buttons": {"1": "RAMP_1_INC", "2": "RAMP_1_RESET"}},
+            "throttle": {"buttons": {}},
+            "button_ramps": [{"id": 1, "target_axis": "RY", "rate": 1.0, "default_val": 0.5}],
+        }
+        r1 = simulate_inputs(sim_cfg, {
+            "aux_rudder": 0.6,
+            "hat_x": 1,
+            "hat_y": -1,
+            "pressed": [{"side": "stick", "btn": "1"}],
+            "ramp_values": {"1": 0.5, "2": 0.5},
+            "ramp_step_dt": 0.2,
+        })
+        self.assertEqual(r1["pov_label"], "NE")
+        self.assertEqual(r1["xbox"]["dpad"], [1, -1])
+        self.assertGreater(r1["xbox"]["rx"], 15000)  # aux rudder drove yaw axis
+        self.assertAlmostEqual(r1["ramp_values"]["1"], 0.7, places=3)
+        self.assertGreater(r1["xbox"]["ry"], 10000)
+
+        r2 = simulate_inputs(sim_cfg, {
+            "pressed": [{"side": "stick", "btn": "2"}],
+            "ramp_values": r1["ramp_values"],
+            "ramp_step_dt": 0.2,
+        })
+        self.assertAlmostEqual(r2["ramp_values"]["1"], 0.5, places=3)
+
+        # 3. Kneeboard diagram SVG overlay (unit + HTTP endpoint)
+        svg = render_kneeboard_diagram_svg(
+            cfg_mod.DEFAULT_CONFIG,
+            game_name="AC8",
+            side="both",
+        )
+        self.assertIn("<svg", svg)
+        self.assertIn("VKB FlightDeck Diagram Kneeboard", svg)
+        self.assertIn("B1", svg)
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/kneeboard-diagram.svg?side=both", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        kb_svg = resp.read().decode("utf-8")
+                    self.assertIn("data:image/png;base64,", kb_svg)
+
+                    with op.open(f"{base_url}/api/kneeboard-diagram.svg?side=stick", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertIn("STICK", resp.read().decode("utf-8"))
+
+                    # 4. Diff previews on library item, external import, and snapshot preview
+                    with op.open(f"{base_url}/api/library/item?id=dcs-fa18c-modern", timeout=5) as resp:
+                        li = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("diff", li)
+                    self.assertIn("change_count", li["diff"])
+
+                    c1 = json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG))
+                    c1["settings"]["game"] = "ac8"
+                    cfg_mod.save_config(c1)
+                    c2 = json.loads(json.dumps(c1))
+                    c2["settings"]["game"] = "elite"
+                    cfg_mod.save_config(c2)
+
+                    with op.open(f"{base_url}/api/snapshots", timeout=5) as resp:
+                        sn_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertGreaterEqual(len(sn_data["snapshots"]), 1)
+                    sid = sn_data["snapshots"][0]["id"]
+                    with op.open(f"{base_url}/api/snapshots/preview?id={sid}", timeout=5) as resp:
+                        sp_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("diff", sp_data)
+                    self.assertGreater(sp_data["diff"]["change_count"], 0)
+
+                    imp_req = urllib.request.Request(
+                        f"{base_url}/api/import/external",
+                        data=json.dumps({
+                            "text": export_elite_binds(c1),
+                            "filename": "Custom.binds",
+                            "format": "auto",
+                            "apply": False,
+                        }).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(imp_req, timeout=5) as resp:
+                        imp_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(imp_data["ok"])
+                    self.assertIn("diff", imp_data)
+                    self.assertIn("changes", imp_data["diff"])
                 finally:
                     srv.shutdown()
                     srv.server_close()

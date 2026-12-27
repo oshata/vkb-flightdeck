@@ -182,21 +182,72 @@ const _testerApplyDzBtn = document.getElementById("btn-tester-apply-dz");
 if (_testerApplyDzBtn) _testerApplyDzBtn.addEventListener("click", applySuggestedDeadzone);
 
 // ---------------------------------------------------------------------------
+// Shared Inline Diff Renderer
+// ---------------------------------------------------------------------------
+function renderInlineDiff(host, diffObj, emptyMsg = "No differences from current saved config.") {
+  if (!host) return;
+  host.textContent = "";
+  const changes = (diffObj && Array.isArray(diffObj.changes)) ? diffObj.changes : [];
+  if (!changes.length) {
+    const ok = document.createElement("div");
+    ok.style.cssText = "font:11.5px var(--mono);color:#3fb97a;padding:4px 0;";
+    ok.textContent = emptyMsg;
+    host.appendChild(ok);
+    return;
+  }
+  const hdr = document.createElement("div");
+  hdr.style.cssText = "font:700 11px var(--mono);color:var(--accent);margin-bottom:2px;";
+  hdr.textContent = `${changes.length} change(s) vs saved config:`;
+  host.appendChild(hdr);
+  const maxShow = 24;
+  for (const ch of changes.slice(0, maxShow)) {
+    const r = document.createElement("div");
+    r.style.cssText = "display:grid;grid-template-columns:155px 1fr 1fr;gap:6px;padding:4px 7px;border:1px solid var(--border);border-radius:5px;background:#0d1117;font:10.5px/1.3 var(--mono);";
+    const k = document.createElement("span");
+    k.style.cssText = "color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    k.textContent = `${ch.section}.${ch.key}`;
+    const fmt = v => (v === undefined || v === null) ? "—" : (typeof v === "object" ? JSON.stringify(v) : String(v));
+    const b = document.createElement("span");
+    b.style.cssText = "color:#f85149;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    b.textContent = fmt(ch.before);
+    const a = document.createElement("span");
+    a.style.cssText = "color:#3fb97a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    a.textContent = fmt(ch.after);
+    r.append(k, b, a);
+    host.appendChild(r);
+  }
+  if (changes.length > maxShow) {
+    const more = document.createElement("div");
+    more.style.cssText = "font:11px var(--mono);color:var(--muted);padding:2px 0;";
+    more.textContent = `…and ${changes.length - maxShow} more difference(s).`;
+    host.appendChild(more);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Interactive Offline Input Simulator (in Tester)
 // ---------------------------------------------------------------------------
 const simPressed = new Map();
 let simShiftSticky = false;
+let simHatX = 0;
+let simHatY = 0;
+let simRampValues = { "1": 0.5, "2": 0.5 };
+let simOverrideCfg = null;
+let simOverrideLabel = "";
 
-function _simStateObj() {
+function _simStateObj(rampDt = 0.0) {
   return {
     stick_x: Number(document.getElementById("sim-stick-x").value || 0),
     stick_y: Number(document.getElementById("sim-stick-y").value || 0),
     twist: Number(document.getElementById("sim-twist").value || 0),
+    aux_rudder: Number(document.getElementById("sim-aux").value || 0),
     throttle: Number(document.getElementById("sim-throttle").value || 0),
-    hat_x: 0,
-    hat_y: 0,
+    hat_x: simHatX,
+    hat_y: simHatY,
     shift_held: simShiftSticky,
     pressed: [...simPressed.values()],
+    ramp_values: simRampValues,
+    ramp_step_dt: rampDt,
   };
 }
 
@@ -205,9 +256,11 @@ function _updateSimLabels() {
   document.getElementById("sim-lbl-y").textContent = Math.round(Number(document.getElementById("sim-stick-y").value) * 100) + "%";
   document.getElementById("sim-lbl-tw").textContent = Math.round(Number(document.getElementById("sim-twist").value) * 100) + "%";
   document.getElementById("sim-lbl-thr").textContent = Math.round(Number(document.getElementById("sim-throttle").value) * 100) + "%";
+  const auxLbl = document.getElementById("sim-lbl-aux");
+  if (auxLbl) auxLbl.textContent = Math.round(Number(document.getElementById("sim-aux").value) * 100) + "%";
 }
 
-async function sendSimInput() {
+async function sendSimInput(rampDt = 0.0) {
   _updateSimLabels();
   const enabled = document.getElementById("sim-enable").checked;
   const line = document.getElementById("sim-state-line");
@@ -219,15 +272,19 @@ async function sendSimInput() {
     const res = await fetch("/api/sim-input", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state: _simStateObj(), config: cfg, active: true }),
+      body: JSON.stringify({ state: _simStateObj(rampDt), config: simOverrideCfg || cfg, active: true }),
     });
     const d = await res.json();
     if (!res.ok) return;
+    if (d.ramp_values) simRampValues = d.ramp_values;
     updateTesterUI(d);
     updateCurveLiveDot(d);
     const dets = (d.active_detents || []).length ? d.active_detents.join(", ") : "none";
     const bands = (d.active_bands || []).length ? d.active_bands.join(", ") : "none";
-    line.textContent = `Detents: ${dets} | Bands: ${bands} | Reactive LED: ${d.reactive_state || "idle"} | Shift: ${d.shift_held ? "ON" : "OFF"}`;
+    const r1 = Math.round(Number(simRampValues["1"] ?? 0.5) * 100);
+    const r2 = Math.round(Number(simRampValues["2"] ?? 0.5) * 100);
+    const srcTag = simOverrideLabel ? ` [${simOverrideLabel}]` : "";
+    line.textContent = `POV: ${d.pov_label || "CENTER"} | Detents: ${dets} | Bands: ${bands} | Ramps: ${r1}%/${r2}% | LED: ${d.reactive_state || "idle"} | Shift: ${d.shift_held ? "ON" : "OFF"}${srcTag}`;
   } catch {}
 }
 
@@ -235,12 +292,22 @@ document.getElementById("sim-enable").addEventListener("change", (e) => {
   if (e.target.checked) sendSimInput();
   else fetch("/api/sim-input/reset", { method: "POST" }).catch(() => {});
 });
-for (const sid of ["sim-stick-x", "sim-stick-y", "sim-twist", "sim-throttle"]) {
-  document.getElementById(sid).addEventListener("input", () => {
+for (const sid of ["sim-stick-x", "sim-stick-y", "sim-twist", "sim-throttle", "sim-aux"]) {
+  const el = document.getElementById(sid);
+  if (!el) continue;
+  el.addEventListener("input", () => {
     _updateSimLabels();
     if (document.getElementById("sim-enable").checked) sendSimInput();
   });
 }
+document.querySelectorAll(".sim-hat-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    simHatX = Number(btn.dataset.hx || 0);
+    simHatY = Number(btn.dataset.hy || 0);
+    document.querySelectorAll(".sim-hat-btn").forEach(b => b.classList.toggle("primary", b === btn));
+    if (document.getElementById("sim-enable").checked) sendSimInput();
+  });
+});
 document.querySelectorAll(".sim-btn-chip").forEach(btn => {
   btn.addEventListener("click", () => {
     const key = `${btn.dataset.side}:${btn.dataset.btn}`;
@@ -259,14 +326,46 @@ document.getElementById("sim-shift-sticky").addEventListener("click", (e) => {
   e.target.classList.toggle("primary", simShiftSticky);
   if (document.getElementById("sim-enable").checked) sendSimInput();
 });
+document.getElementById("btn-sim-step-ramp").addEventListener("click", () => {
+  document.getElementById("sim-enable").checked = true;
+  sendSimInput(0.15);
+});
+document.getElementById("btn-sim-load-preset").addEventListener("click", async () => {
+  const pid = document.getElementById("sim-preset-sel").value;
+  if (!pid) {
+    simOverrideCfg = null;
+    simOverrideLabel = "";
+    document.getElementById("sim-enable").checked = true;
+    sendSimInput();
+    showToast("Simulating your active configuration");
+    return;
+  }
+  try {
+    const res = await fetch("/api/library/item?id=" + encodeURIComponent(pid));
+    const d = await res.json();
+    if (!res.ok || !d.config) throw new Error(d.error || "Preset load failed");
+    simOverrideCfg = d.config;
+    simOverrideLabel = (d.profile && d.profile.id) || pid;
+    document.getElementById("sim-enable").checked = true;
+    sendSimInput();
+    showToast(`Simulating preset "${(d.profile && d.profile.name) || pid}" (config untouched)`);
+  } catch (e) {
+    showToast("Could not load preset: " + e.message, true);
+  }
+});
 document.getElementById("sim-reset").addEventListener("click", async () => {
   document.getElementById("sim-stick-x").value = "0";
   document.getElementById("sim-stick-y").value = "0";
   document.getElementById("sim-twist").value = "0";
+  document.getElementById("sim-aux").value = "0";
   document.getElementById("sim-throttle").value = "0";
+  simHatX = 0;
+  simHatY = 0;
+  simRampValues = { "1": 0.5, "2": 0.5 };
   simPressed.clear();
   simShiftSticky = false;
   document.querySelectorAll(".sim-btn-chip").forEach(b => b.classList.remove("primary"));
+  document.querySelectorAll(".sim-hat-btn").forEach(b => b.classList.toggle("primary", b.dataset.hx === "0" && b.dataset.hy === "0"));
   document.getElementById("sim-shift-sticky").classList.remove("primary");
   _updateSimLabels();
   await fetch("/api/sim-input/reset", { method: "POST" }).catch(() => {});
@@ -424,6 +523,8 @@ function openExternalImportModal() {
   closeToolsPopover();
   extImportParsedCfg = null;
   document.getElementById("btn-ext-imp-load").disabled = true;
+  const dh = document.getElementById("ext-imp-diff");
+  if (dh) dh.textContent = "";
   document.getElementById("external-import-dialog").showModal();
 }
 
@@ -439,8 +540,10 @@ document.getElementById("btn-ext-imp-parse").addEventListener("click", async () 
   const fmt = document.getElementById("ext-imp-format").value;
   const prev = document.getElementById("ext-imp-preview");
   const loadBtn = document.getElementById("btn-ext-imp-load");
+  const diffHost = document.getElementById("ext-imp-diff");
   extImportParsedCfg = null;
   loadBtn.disabled = true;
+  if (diffHost) diffHost.textContent = "";
   try {
     const res = await fetch("/api/import/external", {
       method: "POST",
@@ -453,6 +556,7 @@ document.getElementById("btn-ext-imp-parse").addEventListener("click", async () 
     loadBtn.disabled = false;
     const warnTxt = (d.warnings && d.warnings.length) ? ` | Warnings: ${d.warnings.join("; ")}` : "";
     prev.textContent = `Detected: ${d.format} | Mapped ${d.mapped_buttons} button(s), ${d.mapped_axes} axis/axes${warnTxt}`;
+    renderInlineDiff(diffHost, d.diff, "Imported bindings match your current saved config.");
   } catch (e) {
     prev.textContent = "Parse failed: " + e.message;
   }
@@ -503,6 +607,26 @@ async function refreshSnapshots() {
 
       const acts = document.createElement("div");
       acts.style.cssText = "display:flex;gap:6px;";
+      const btnDiff = document.createElement("button");
+      btnDiff.type = "button";
+      btnDiff.className = "small";
+      btnDiff.textContent = "Preview Diff";
+      btnDiff.addEventListener("click", async () => {
+        const wrap = document.getElementById("snap-diff-wrap");
+        const title = document.getElementById("snap-diff-title");
+        const rows = document.getElementById("snap-diff-rows");
+        wrap.style.display = "block";
+        title.textContent = `Snapshot Diff: ${sn.created_at} (${sn.reason}) vs Active Config`;
+        rows.textContent = "Loading diff…";
+        try {
+          const pr = await fetch("/api/snapshots/preview?id=" + encodeURIComponent(sn.id));
+          const pd = await pr.json();
+          if (!pr.ok) throw new Error(pd.error || `HTTP ${pr.status}`);
+          renderInlineDiff(rows, pd.diff, "This snapshot is identical to your current saved config.");
+        } catch (err) {
+          rows.textContent = "Diff failed: " + err.message;
+        }
+      });
       const btnRest = document.createElement("button");
       btnRest.type = "button";
       btnRest.className = "small primary";
@@ -533,7 +657,7 @@ async function refreshSnapshots() {
         });
         refreshSnapshots();
       });
-      acts.append(btnRest, btnDel);
+      acts.append(btnDiff, btnRest, btnDel);
       row.append(left, acts);
       host.appendChild(row);
     }
@@ -730,9 +854,28 @@ function buildKneeboardDOM(target) {
   target.appendChild(grid);
 }
 
+let kneeboardViewMode = "table";
+
+function setKneeboardViewMode(mode) {
+  kneeboardViewMode = mode === "diagram" ? "diagram" : "table";
+  const isDiag = kneeboardViewMode === "diagram";
+  document.getElementById("btn-kb-mode-table").classList.toggle("primary", !isDiag);
+  document.getElementById("btn-kb-mode-diagram").classList.toggle("primary", isDiag);
+  document.getElementById("kneeboard-body").style.display = isDiag ? "none" : "";
+  const dw = document.getElementById("kneeboard-diagram-wrap");
+  dw.style.display = isDiag ? "block" : "none";
+  if (isDiag) {
+    document.getElementById("kneeboard-diagram-img").src = `/api/kneeboard-diagram.svg?t=${Date.now()}`;
+  }
+}
+
+document.getElementById("btn-kb-mode-table").addEventListener("click", () => setKneeboardViewMode("table"));
+document.getElementById("btn-kb-mode-diagram").addEventListener("click", () => setKneeboardViewMode("diagram"));
+
 document.getElementById("btn-kneeboard").addEventListener("click", () => {
   closeToolsPopover();
   buildKneeboardDOM(document.getElementById("kneeboard-body"));
+  setKneeboardViewMode(kneeboardViewMode);
   document.getElementById("kneeboard-dialog").showModal();
 });
 document.getElementById("kneeboard-close").addEventListener("click", () => {
@@ -758,21 +901,25 @@ document.getElementById("btn-kneeboard-download").addEventListener("click", () =
   URL.revokeObjectURL(a.href);
 });
 document.getElementById("btn-kneeboard-svg").addEventListener("click", async () => {
+  const ep = kneeboardViewMode === "diagram" ? "/api/kneeboard-diagram.svg" : "/api/kneeboard.svg";
+  const suffix = kneeboardViewMode === "diagram" ? "-diagram" : "";
   try {
-    const res = await fetch("/api/kneeboard.svg");
+    const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const svg = await res.text();
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.svg`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `kneeboard${suffix}-${currentGameId()}.svg`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   } catch (e) {
     showToast("SVG export failed: " + e.message, true);
   }
 });
 document.getElementById("btn-kneeboard-png").addEventListener("click", async () => {
+  const ep = kneeboardViewMode === "diagram" ? "/api/kneeboard-diagram.svg" : "/api/kneeboard.svg";
+  const suffix = kneeboardViewMode === "diagram" ? "-diagram" : "";
   try {
-    const res = await fetch("/api/kneeboard.svg");
+    const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const svgText = await res.text();
     const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
@@ -793,7 +940,7 @@ document.getElementById("btn-kneeboard-png").addEventListener("click", async () 
     canvas.toBlob(blob => {
       if (!blob) return;
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = `kneeboard-${currentGameId()}.png`; a.click();
+      a.href = URL.createObjectURL(blob); a.download = `kneeboard${suffix}-${currentGameId()}.png`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     }, "image/png");
   } catch (e) {
@@ -1501,7 +1648,13 @@ function renderLibraryDetail(entry, payload) {
   });
 
   actions.append(btnLoad, btnSave, btnShare);
-  host.append(h2, badges, desc, hlWrap, statsBox, actions);
+  const diffHost = document.createElement("div");
+  diffHost.id = "lib-diff-wrap";
+  diffHost.style.cssText = "display:grid;gap:4px;max-height:150px;overflow-y:auto;";
+  if (payload && payload.diff) {
+    renderInlineDiff(diffHost, payload.diff, "Matches your current saved config.");
+  }
+  host.append(h2, badges, desc, hlWrap, statsBox, diffHost, actions);
 }
 
 async function selectLibraryProfile(id) {

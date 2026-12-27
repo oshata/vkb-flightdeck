@@ -430,6 +430,11 @@ async function load() {
   else if (modalParam === "snapshots") openSnapshotsModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
+    setKneeboardViewMode("table");
+    document.getElementById("kneeboard-dialog").showModal();
+  } else if (modalParam === "kneeboard-diagram") {
+    buildKneeboardDOM(document.getElementById("kneeboard-body"));
+    setKneeboardViewMode("diagram");
     document.getElementById("kneeboard-dialog").showModal();
   }
   resetHistoryBaseline();

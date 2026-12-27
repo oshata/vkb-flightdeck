@@ -3,6 +3,17 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.7] - Unreleased (`main`)
+
+### Added
+- **Interactive Kneeboard Diagram Overlay** (`GET /api/kneeboard-diagram.svg`): renders bound labels (plus Shift badges) directly over the base64-embedded dark VKB stick/throttle diagrams inside a toggleable **Table View / Diagram Overlay** Kneeboard dialog, with standalone SVG & 2× PNG export.
+- **Offline Input Simulator Polish** (`port/simulator.py`): adds **Aux/Rudder** slider, 8-way **POV/HAT** pad, live **Button-Ramp** stepping (`Step Ramp +150ms`), and 1-click **Load Preset & Sim** (simulates curated Community Library profiles without touching your saved config).
+- **Field-Level Diff Previews**: inline color-coded diffs before applying changes across the **Community Profile Library**, **External Importer** (Gremlin/Elite/DCS), and **Config History (Time Machine)** via `GET /api/snapshots/preview`.
+
+### Fixed
+- Isolated `UnifiedFlightDeckTests` (`CONFIG_DIR`, `CONFIG_PATH`, `PROFILES_DIR`, `PAUSE_PATH`) into a temporary directory so running the unit test suite never writes to `~/.config/vkb-ac8-hotas/`.
+- Fixed untouched button-ramp defaults in `simulate_inputs()` overwriting another active ramp targeting the same virtual axis.
+
 ## [0.3.6] - 2026-12-26
 
 ### Added

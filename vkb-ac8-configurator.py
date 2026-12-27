@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.6"
+APP_VERSION = "0.3.7"
 
 
 def _resolve_icon_path(filename):
@@ -89,7 +89,13 @@ from port.profile_library import (
     get_library_profile,
     list_library_profiles,
 )
-from port.share import decode_share_code, diff_configs, encode_share_code, render_kneeboard_svg
+from port.share import (
+    decode_share_code,
+    diff_configs,
+    encode_share_code,
+    render_kneeboard_diagram_svg,
+    render_kneeboard_svg,
+)
 from port.sim_export import export_sim_profile
 from port.sim_import import apply_imported_patch, auto_import_external_profile
 from port.sim_telemetry import generate_dcs_export_lua, generate_msfs_bridge_script
@@ -1285,11 +1291,13 @@ class Handler(BaseHTTPRequestHandler):
             if entry is None:
                 self._json(404, {"error": f"Unknown library profile: {pid!r}"})
                 return
-            merged = normalize_config(build_library_config(pid, load_config()))
+            current_cfg = load_config()
+            merged = normalize_config(build_library_config(pid, current_cfg))
             self._json(200, {
                 "profile": entry,
                 "config": merged,
                 "share_code": encode_share_code(merged),
+                "diff": diff_configs(current_cfg, merged),
             })
         elif path in ("/icon.png", "/favicon.ico"):
             p = _resolve_icon_path("vkb-flightdeck.png")
@@ -1346,12 +1354,47 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/kneeboard-diagram.svg":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            side = (qs.get("side") or ["both"])[0]
+            cfg_now = load_config()
+            svg = render_kneeboard_diagram_svg(
+                cfg_now,
+                boxes_map=load_diagram_boxes(),
+                diagram_paths=DIAGRAM_IMAGES,
+                game_name=str((cfg_now.get("settings") or {}).get("game", "")).upper(),
+                side=side,
+            )
+            body = svg.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="vkb-flightdeck-kneeboard-diagram.svg"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/config":
             self._json(200, load_config())
         elif path == "/api/profiles":
             self._json(200, list_profiles())
         elif path == "/api/snapshots":
             self._json(200, {"snapshots": list_snapshots(_snapshots_dir())})
+        elif path == "/api/snapshots/preview":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            sid = (qs.get("id") or [""])[0].strip()
+            try:
+                snap = load_snapshot(_snapshots_dir(), sid)
+                snap_cfg = normalize_config(snap["config"])
+                current_cfg = load_config()
+                meta = {k: v for k, v in snap.items() if k != "config"}
+                self._json(200, {
+                    "snapshot": meta,
+                    "config": snap_cfg,
+                    "diff": diff_configs(current_cfg, snap_cfg),
+                })
+            except FileNotFoundError as e:
+                self._json(404, {"error": str(e)})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
         elif path == "/api/bundle/export":
             body = json.dumps(export_bundle(), indent=2).encode("utf-8")
             self.send_response(200)
@@ -1521,13 +1564,14 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
             data = json.loads(raw_b) if raw_b.strip() else {}
+            current_cfg = load_config()
             try:
                 parsed = auto_import_external_profile(
                     str(data.get("text") or ""),
                     filename=str(data.get("filename") or ""),
                     fmt=str(data.get("format") or "auto"),
                 )
-                merged = normalize_config(apply_imported_patch(load_config(), parsed["patch"]))
+                merged = normalize_config(apply_imported_patch(current_cfg, parsed["patch"]))
                 if bool(data.get("apply", False)):
                     save_config(merged, reason="external-import")
                 self._json(200, {
@@ -1536,6 +1580,7 @@ class Handler(BaseHTTPRequestHandler):
                     "mapped_buttons": parsed["mapped_buttons"],
                     "mapped_axes": parsed["mapped_axes"],
                     "warnings": parsed["warnings"],
+                    "diff": diff_configs(current_cfg, merged),
                     "config": merged,
                 })
             except ValueError as e:
@@ -1769,6 +1814,7 @@ def main(argv=None):
                     ("/api/diagnostics", b"checks"),
                     ("/api/setup/status", b"udev_command"),
                     ("/api/kneeboard.svg", b"<svg"),
+                    ("/api/kneeboard-diagram.svg", b"<svg"),
                     ("/api/steam/discover", b"installed_sims"),
                     ("/api/sim-telemetry/dcs-lua", b"LuaExportAfterNextFrame"),
                     ("/api/sim-telemetry/msfs-bridge", b"SimConnect"),

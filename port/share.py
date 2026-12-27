@@ -226,3 +226,261 @@ def diff_configs(cfg_a: dict, cfg_b: dict) -> dict:
         "change_count": len(changes),
         "changes": changes,
     }
+
+
+_DEFAULT_STICK_BOXES = [
+    ("A1_A", 10.45, 14.86, 22.30, 2.57, 7.58, 2.75),
+    ("A1_B", 10.45, 17.59, 22.30, 2.57, 7.58, 2.75),
+    ("A1_C", 10.45, 20.33, 22.30, 2.57, 7.58, 2.75),
+    ("A1_D", 10.45, 23.06, 22.30, 2.57, 7.58, 2.75),
+    ("A1_E", 10.45, 25.80, 22.30, 2.57, 7.58, 2.75),
+    ("A2_A", 10.45, 33.57, 22.30, 2.81, 7.58, 2.75),
+    ("RFT_A", 10.45, 41.58, 22.30, 2.57, 7.58, 2.75),
+    ("RFT_B", 10.45, 44.32, 22.30, 2.57, 7.58, 2.75),
+    ("MT_A", 10.38, 52.09, 22.30, 2.57, 7.50, 2.75),
+    ("MT_B", 10.38, 54.82, 22.30, 2.57, 7.50, 2.75),
+    ("C1_A", 10.38, 62.99, 22.30, 2.57, 7.50, 2.75),
+    ("C1_B", 10.38, 65.72, 22.30, 2.57, 7.50, 2.75),
+    ("C1_C", 10.38, 68.46, 22.30, 2.57, 7.50, 2.75),
+    ("C1_D", 10.38, 71.19, 22.30, 2.57, 7.50, 2.75),
+    ("C1_E", 10.38, 73.92, 22.30, 2.57, 7.50, 2.75),
+    ("D1_A", 10.45, 81.25, 22.30, 2.81, 7.58, 2.75),
+    ("SW1_A", 10.45, 88.81, 22.30, 2.57, 7.58, 2.75),
+    ("SW1_B", 10.45, 91.54, 22.30, 2.57, 7.58, 2.75),
+    ("B1_A", 73.03, 20.73, 22.30, 2.81, 70.15, 2.75),
+    ("A4_A", 73.03, 28.22, 22.30, 2.57, 70.15, 2.75),
+    ("A4_B", 73.03, 30.95, 22.30, 2.57, 70.15, 2.75),
+    ("A4_C", 73.03, 33.69, 22.30, 2.57, 70.15, 2.75),
+    ("A4_D", 73.03, 36.42, 22.30, 2.57, 70.15, 2.75),
+    ("A4_E", 73.03, 39.16, 22.30, 2.57, 70.15, 2.75),
+    ("A3_A", 73.03, 46.41, 22.30, 2.57, 70.15, 2.75),
+    ("A3_B", 73.03, 49.15, 22.30, 2.57, 70.15, 2.75),
+    ("A3_C", 73.03, 51.88, 22.30, 2.57, 70.15, 2.75),
+    ("A3_D", 73.03, 54.62, 22.30, 2.57, 70.15, 2.75),
+    ("A3_E", 73.03, 57.35, 22.30, 2.57, 70.15, 2.75),
+    ("BASE_A", 73.03, 64.61, 22.30, 2.57, 70.15, 2.75),
+    ("BASE_B", 73.03, 67.34, 22.30, 2.57, 70.15, 2.75),
+    ("BASE_C", 73.03, 70.08, 22.30, 2.57, 70.15, 2.75),
+    ("EN1_A", 73.03, 78.00, 22.30, 2.57, 70.15, 2.75),
+    ("EN1_B", 73.03, 80.73, 22.30, 2.57, 70.15, 2.75),
+    ("AX_X", 41.96, 83.18, 22.31, 2.57, None, 0),
+    ("AX_Y", 41.96, 85.91, 22.31, 2.57, None, 0),
+    ("AX_TWIST", 41.96, 88.65, 22.31, 2.57, None, 0),
+    ("AX_THROTTLE", 41.96, 91.38, 22.31, 2.57, None, 0),
+    ("A1_X", 73.02, 88.65, 22.31, 2.57, None, 0),
+    ("A1_Y", 73.02, 91.38, 22.31, 2.57, None, 0),
+]
+
+_DEFAULT_STECS_BOXES = [
+    ("AFT_L", 10.45, 14.89, 22.30, 2.57, 7.58, 2.75),
+    ("AFT_R", 10.45, 17.63, 22.30, 2.57, 7.58, 2.75),
+    ("RADIO_1", 10.45, 23.75, 22.30, 2.57, 7.58, 2.75),
+    ("RADIO_2", 10.45, 26.48, 22.30, 2.57, 7.58, 2.75),
+    ("RADIO_3", 10.45, 29.22, 22.30, 2.57, 7.58, 2.75),
+    ("RADIO_4", 10.45, 31.95, 22.30, 2.57, 7.58, 2.75),
+    ("RADIO_5", 10.45, 34.69, 22.30, 2.57, 7.58, 2.75),
+    ("BRK_1", 10.45, 40.89, 22.30, 2.57, 7.58, 2.75),
+    ("BRK_2", 10.45, 43.62, 22.30, 2.57, 7.58, 2.75),
+    ("BRK_3", 10.45, 46.36, 22.30, 2.57, 7.58, 2.75),
+    ("BRK_4", 10.45, 49.09, 22.30, 2.57, 7.58, 2.75),
+    ("BRK_5", 10.45, 51.83, 22.30, 2.57, 7.58, 2.75),
+    ("OP_1", 10.45, 57.93, 22.30, 2.57, 7.58, 2.75),
+    ("OP_2", 10.45, 60.67, 22.30, 2.57, 7.58, 2.75),
+    ("OP_3", 10.45, 63.40, 22.30, 2.57, 7.58, 2.75),
+    ("OP_4", 10.45, 66.13, 22.30, 2.57, 7.58, 2.75),
+    ("OP_5", 10.45, 68.87, 22.30, 2.57, 7.58, 2.75),
+    ("Base_1", 12.03, 74.97, 20.72, 2.57, 9.15, 2.75),
+    ("Base_2", 12.03, 77.71, 20.72, 2.57, 9.15, 2.75),
+    ("Base_3", 12.03, 80.44, 20.72, 2.57, 9.15, 2.75),
+    ("Base_4", 12.03, 83.17, 20.72, 2.57, 9.15, 2.75),
+    ("Base_5", 12.03, 85.91, 20.72, 2.57, 9.15, 2.75),
+    ("Base_6", 12.03, 88.64, 20.72, 2.57, 9.15, 2.75),
+    ("Base_7", 12.03, 91.37, 20.72, 2.57, 9.15, 2.75),
+    ("OTS_1", 41.74, 18.59, 22.30, 2.57, 38.86, 2.75),
+    ("OTS_2", 41.74, 21.32, 22.30, 2.57, 38.86, 2.75),
+    ("OTS_3", 41.74, 24.06, 22.30, 2.57, 38.86, 2.75),
+    ("OTS_4", 41.74, 26.79, 22.30, 2.57, 38.86, 2.75),
+    ("OTS_5", 41.74, 29.52, 22.30, 2.57, 38.86, 2.75),
+    ("SIDE_ENCODE_1", 73.03, 24.98, 22.30, 2.57, 70.15, 2.75),
+    ("SIDE_ENCODE_2", 73.03, 27.71, 22.30, 2.57, 70.15, 2.75),
+    ("RST", 74.31, 34.02, 21.02, 2.57, 71.43, 2.75),
+    ("ENT", 74.31, 36.75, 21.02, 2.57, 71.43, 2.75),
+    ("WEP", 74.31, 39.49, 21.02, 2.57, 71.43, 2.75),
+    ("RING_ENCODE_1", 73.03, 45.67, 22.30, 2.57, 70.15, 2.75),
+    ("RING_ENCODE_2", 73.03, 48.40, 22.30, 2.57, 70.15, 2.75),
+    ("FWD_TRIG_1", 73.03, 54.53, 22.30, 2.57, 70.15, 2.75),
+    ("FWD_TRIG_2", 73.03, 57.26, 22.30, 2.57, 70.15, 2.75),
+    ("MB2_1", 73.03, 63.39, 22.30, 2.57, 70.15, 2.75),
+    ("MB2_2", 73.03, 66.12, 22.30, 2.57, 70.15, 2.75),
+    ("MB2_3", 73.03, 68.86, 22.30, 2.57, 70.15, 2.75),
+    ("MB2_4", 73.03, 71.59, 22.30, 2.57, 70.15, 2.75),
+    ("MB2_5", 73.03, 74.33, 22.30, 2.57, 70.15, 2.75),
+    ("MB1_1", 73.03, 80.44, 22.30, 2.57, 70.15, 2.75),
+    ("MB1_2", 73.03, 83.18, 22.30, 2.57, 70.15, 2.75),
+    ("MB1_3", 73.03, 85.91, 22.30, 2.57, 70.15, 2.75),
+    ("MB1_4", 73.03, 88.65, 22.30, 2.57, 70.15, 2.75),
+    ("MB1_5", 73.03, 91.38, 22.30, 2.57, 70.15, 2.75),
+    ("Ax_MTG_L", 42.53, 74.97, 21.51, 2.57, None, 0),
+    ("Ax_MTG_R", 42.53, 77.71, 21.51, 2.57, None, 0),
+    ("Ax_Thumb", 42.53, 80.44, 21.51, 2.57, None, 0),
+    ("Ax_OTS_x", 42.53, 83.18, 21.51, 2.57, None, 0),
+    ("Ax_OTS_y", 42.53, 85.91, 21.51, 2.57, None, 0),
+    ("Ax_MB1_x", 42.53, 88.65, 21.51, 2.57, None, 0),
+    ("Ax_MB1_y", 42.53, 91.38, 21.51, 2.57, None, 0),
+]
+
+_MODEL_TO_DIAGRAM = {
+    "gladiator_scg_rh": "gladiator",
+    "gladiator_scg_lh": "gladiator-lh",
+    "ota_left_stick": "ota-lh",
+    "gunfighter_mcg": "gunfighter-mcg",
+    "gladiator_f14": "gladiator-f14",
+    "gunfighter_f14": "gunfighter-f14",
+    "gladiator_kg12": "gladiator-kg12",
+    "gunfighter_kg12": "gunfighter-kg12",
+    "stecs_mini": "stecs",
+    "stecs_max": "stecs",
+    "stecs_stg_lh": "stecs-stg-lh",
+    "stecs_stg_lh_max": "stecs-stg-lh",
+    "ota_left": "ota-lh",
+    "gnx_thq": "gnx-thq",
+    "gnx_thq_ww2": "gnx-thq-ww2",
+    "gnx_sem": "gnx-sem",
+}
+
+
+def _slot_binding_label(cfg: dict, side: str, slot_id: str) -> tuple[str, str, str, bool]:
+    """Return (badge, label, shift_label, is_assigned) for a diagram slot."""
+    dev = cfg.get(side) or {}
+    meta = ((cfg.get("pdf_slots") or {}).get(side) or {}).get(slot_id)
+    if not isinstance(meta, dict):
+        return "—", "Unassigned", "", False
+    mtype = meta.get("type")
+    if mtype == "btn":
+        b = str(meta.get("btn") or "")
+        act = str((dev.get("buttons") or {}).get(b) or "")
+        sact = str((dev.get("shift_buttons") or {}).get(b) or "")
+        assigned = bool((act and act != "NONE") or (sact and sact != "NONE"))
+        return f"B{b}", (act if act and act != "NONE" else "—"), (sact if sact and sact != "NONE" else ""), assigned
+    if mtype == "axis":
+        ax = str(meta.get("axis") or "")
+        role = str((dev.get("axes") or {}).get(ax) or "")
+        return "AX", (role if role and role != "NONE" else "—"), "", bool(role and role != "NONE")
+    if mtype == "hat_dir":
+        d = str(meta.get("dir") or "")
+        hat = str(dev.get("hat") or "NONE")
+        return "HAT", (f"DPAD_{d}" if hat == "DPAD" else "—"), "", hat == "DPAD"
+    return "—", "—", "", False
+
+
+def render_kneeboard_diagram_svg(
+    cfg: dict,
+    *,
+    boxes_map: dict | None = None,
+    diagram_paths: dict | None = None,
+    game_name: str = "",
+    side: str = "both",
+) -> str:
+    """Render dark-mode VKB diagram overlay SVG with actual bound labels positioned on each slot."""
+    import pathlib
+
+    settings = cfg.get("settings") or {}
+    title = game_name or str(settings.get("game", "FlightDeck")).upper()
+    mode = str(settings.get("output_mode", "xbox")).upper()
+    stick_model = str(settings.get("stick_model", "gladiator_scg_rh"))
+    thr_model = str(settings.get("throttle_model", "stecs_mini"))
+
+    s_diag = _MODEL_TO_DIAGRAM.get(stick_model, "gladiator")
+    t_diag = _MODEL_TO_DIAGRAM.get(thr_model, "stecs")
+
+    bmap = dict(boxes_map or {})
+    bmap.setdefault("gladiator", _DEFAULT_STICK_BOXES)
+    bmap.setdefault("stecs", _DEFAULT_STECS_BOXES)
+
+    want = str(side or "both").lower()
+    panels: list[tuple[str, str, str]] = []
+    if want in ("both", "throttle"):
+        panels.append(("throttle", t_diag, f"Throttle — {thr_model}"))
+    if want in ("both", "stick"):
+        panels.append(("stick", s_diag, f"Stick — {stick_model}"))
+    if not panels:
+        panels = [("throttle", t_diag, f"Throttle — {thr_model}"), ("stick", s_diag, f"Stick — {stick_model}")]
+
+    panel_w = 900
+    panel_h = round(panel_w * (1275 / 1650))  # 695px, exact PNG aspect ratio
+    margin = 24
+    gap = 20
+    hdr_h = 74
+    total_w = margin * 2 + panel_w * len(panels) + gap * (len(panels) - 1)
+    total_h = hdr_h + 24 + panel_h + 44
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" viewBox="0 0 {total_w} {total_h}">',
+        '<rect width="100%" height="100%" fill="#0b0f14"/>',
+        f'<rect x="{margin}" y="16" width="{total_w - margin * 2}" height="{hdr_h - 10}" rx="10" fill="#161b22" stroke="#2a303c"/>',
+        f'<text x="{margin + 18}" y="46" fill="#eceff4" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">VKB FlightDeck Diagram Kneeboard — {_esc(title)}</text>',
+        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Blue = Assigned  |  Amber = Shift Layer  |  Generated from active config</text>',
+    ]
+
+    dpaths = diagram_paths or {}
+    for idx, (slot_side, diag_key, ptitle) in enumerate(panels):
+        px = margin + idx * (panel_w + gap)
+        py = hdr_h + 18
+        parts.append(f'<rect x="{px}" y="{py}" width="{panel_w}" height="{panel_h}" rx="10" fill="#11161f" stroke="#2a303c"/>')
+
+        img_path = dpaths.get(f"{diag_key}-dark.png") or dpaths.get(f"{diag_key}.png")
+        if img_path and pathlib.Path(img_path).is_file():
+            try:
+                raw_b64 = base64.b64encode(pathlib.Path(img_path).read_bytes()).decode("ascii")
+                parts.append(
+                    f'<image href="data:image/png;base64,{raw_b64}" x="{px}" y="{py}" width="{panel_w}" height="{panel_h}" preserveAspectRatio="xMidYMid meet"/>'
+                )
+            except OSError:
+                pass
+        else:
+            parts.append(
+                f'<text x="{px + panel_w // 2}" y="{py + panel_h // 2}" text-anchor="middle" fill="#3b4658" font-family="ui-monospace, Menlo, monospace" font-size="16">{_esc(ptitle)}</text>'
+            )
+
+        boxes = bmap.get(diag_key) or (bmap["gladiator"] if slot_side == "stick" else bmap["stecs"])
+        for entry in boxes:
+            slot_id, xp, yp, wp, hp, bxp, bwp = entry
+            rx = px + (float(xp) / 100.0) * panel_w
+            ry = py + (float(yp) / 100.0) * panel_h
+            rw = (float(wp) / 100.0) * panel_w
+            rh = max(16.0, (float(hp) / 100.0) * panel_h)
+            badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id))
+            fill = "#122436" if assigned else "#141820"
+            stroke = "#4d9de0" if assigned else "#2a303c"
+            if s_lbl and lbl == "—":
+                stroke = "#e3b341"
+            txt_col = "#eceff4" if assigned else "#6e7681"
+            disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
+            if len(disp) > 25:
+                disp = disp[:24] + "…"
+
+            parts.append(
+                f'<rect x="{rx:.1f}" y="{ry:.1f}" width="{rw:.1f}" height="{rh:.1f}" rx="3" fill="{fill}" fill-opacity="0.93" stroke="{stroke}" stroke-width="1"/>'
+            )
+            parts.append(
+                f'<text x="{rx + 5:.1f}" y="{ry + rh * 0.70:.1f}" fill="{txt_col}" font-family="ui-monospace, Menlo, monospace" font-size="10.2" font-weight="600">{_esc(disp)}</text>'
+            )
+            if bxp is not None and bwp:
+                bx = px + (float(bxp) / 100.0) * panel_w
+                bw = max(22.0, (float(bwp) / 100.0) * panel_w)
+                parts.append(
+                    f'<rect x="{bx:.1f}" y="{ry:.1f}" width="{bw:.1f}" height="{rh:.1f}" rx="3" fill="#0f1520" stroke="#394152" stroke-width="0.9"/>'
+                )
+                parts.append(
+                    f'<text x="{bx + bw / 2.0:.1f}" y="{ry + rh * 0.70:.1f}" text-anchor="middle" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="9.5" font-weight="700">{_esc(badge)}</text>'
+                )
+
+        parts.append(
+            f'<text x="{px + 10}" y="{py + panel_h + 18}" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">{_esc(ptitle.upper())}</text>'
+        )
+
+    parts.append(
+        f'<text x="{margin}" y="{total_h - 10}" fill="#6e7681" font-family="ui-monospace, Menlo, monospace" font-size="11">VKB FlightDeck — https://oshata.github.io/vkb-flightdeck/</text>'
+    )
+    parts.append("</svg>")
+    return "\n".join(parts)
