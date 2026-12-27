@@ -856,21 +856,35 @@ function buildKneeboardDOM(target) {
 
 let kneeboardViewMode = "table";
 
+function kneeboardDiagramQuery() {
+  const side = document.getElementById("kb-diag-side")?.value || "both";
+  const layer = document.getElementById("kb-diag-layer")?.value || "both";
+  return { side, layer, qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}` };
+}
+
+function refreshKneeboardDiagramPreview() {
+  if (kneeboardViewMode !== "diagram") return;
+  const { qs } = kneeboardDiagramQuery();
+  document.getElementById("kneeboard-diagram-img").src = `/api/kneeboard-diagram.svg?${qs}&t=${Date.now()}`;
+}
+
 function setKneeboardViewMode(mode) {
   kneeboardViewMode = mode === "diagram" ? "diagram" : "table";
   const isDiag = kneeboardViewMode === "diagram";
   document.getElementById("btn-kb-mode-table").classList.toggle("primary", !isDiag);
   document.getElementById("btn-kb-mode-diagram").classList.toggle("primary", isDiag);
+  const ctrl = document.getElementById("kb-diag-controls");
+  if (ctrl) ctrl.style.display = isDiag ? "flex" : "none";
   document.getElementById("kneeboard-body").style.display = isDiag ? "none" : "";
   const dw = document.getElementById("kneeboard-diagram-wrap");
   dw.style.display = isDiag ? "block" : "none";
-  if (isDiag) {
-    document.getElementById("kneeboard-diagram-img").src = `/api/kneeboard-diagram.svg?t=${Date.now()}`;
-  }
+  if (isDiag) refreshKneeboardDiagramPreview();
 }
 
 document.getElementById("btn-kb-mode-table").addEventListener("click", () => setKneeboardViewMode("table"));
 document.getElementById("btn-kb-mode-diagram").addEventListener("click", () => setKneeboardViewMode("diagram"));
+document.getElementById("kb-diag-side")?.addEventListener("change", refreshKneeboardDiagramPreview);
+document.getElementById("kb-diag-layer")?.addEventListener("change", refreshKneeboardDiagramPreview);
 
 document.getElementById("btn-kneeboard").addEventListener("click", () => {
   closeToolsPopover();
@@ -901,8 +915,9 @@ document.getElementById("btn-kneeboard-download").addEventListener("click", () =
   URL.revokeObjectURL(a.href);
 });
 document.getElementById("btn-kneeboard-svg").addEventListener("click", async () => {
-  const ep = kneeboardViewMode === "diagram" ? "/api/kneeboard-diagram.svg" : "/api/kneeboard.svg";
-  const suffix = kneeboardViewMode === "diagram" ? "-diagram" : "";
+  const dq = kneeboardDiagramQuery();
+  const ep = kneeboardViewMode === "diagram" ? `/api/kneeboard-diagram.svg?${dq.qs}` : "/api/kneeboard.svg";
+  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}` : "";
   try {
     const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -916,8 +931,9 @@ document.getElementById("btn-kneeboard-svg").addEventListener("click", async () 
   }
 });
 document.getElementById("btn-kneeboard-png").addEventListener("click", async () => {
-  const ep = kneeboardViewMode === "diagram" ? "/api/kneeboard-diagram.svg" : "/api/kneeboard.svg";
-  const suffix = kneeboardViewMode === "diagram" ? "-diagram" : "";
+  const dq = kneeboardDiagramQuery();
+  const ep = kneeboardViewMode === "diagram" ? `/api/kneeboard-diagram.svg?${dq.qs}` : "/api/kneeboard.svg";
+  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}` : "";
   try {
     const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1738,5 +1754,237 @@ document.getElementById("btn-del-profile").addEventListener("click", async () =>
   if (!name) return;
   await fetch("/api/profiles/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
   await refreshProfiles(); showToast(`Deleted "${name}"`);
+});
+
+// ---------------------------------------------------------------------------
+// Binding Coverage & Dead-Button Auditor
+// ---------------------------------------------------------------------------
+let lastAuditReport = null;
+
+function _applyAuditSuggestionToCfg(sug) {
+  if (!sug || !sug.side || !sug.action) return false;
+  cfg[sug.side] ||= { buttons: {}, shift_buttons: {}, axes: {}, hat: "NONE" };
+  if (sug.kind === "btn" && sug.btn) {
+    cfg[sug.side].buttons ||= {};
+    cfg[sug.side].buttons[String(sug.btn)] = sug.action;
+    return true;
+  }
+  if (sug.kind === "axis" && sug.axis) {
+    cfg[sug.side].axes ||= {};
+    cfg[sug.side].axes[String(sug.axis)] = sug.action;
+    return true;
+  }
+  if (sug.kind === "hat") {
+    cfg[sug.side].hat = sug.action;
+    return true;
+  }
+  return false;
+}
+
+function renderAuditReport(rep) {
+  lastAuditReport = rep;
+  const pill = document.getElementById("audit-summary-pill");
+  const ess = rep.essential || { covered: [], missing: [], covered_count: 0, total_count: 0, coverage_pct: 100 };
+  pill.textContent = `${rep.overall_coverage_pct}% Buttons · ${ess.covered_count}/${ess.total_count} Essential`;
+  pill.className = "pill " + ((ess.missing || []).length ? "warn" : "on");
+
+  const barsHost = document.getElementById("audit-coverage-bars");
+  barsHost.textContent = "";
+  for (const [side, title] of [["stick", "Stick Coverage"], ["throttle", "Throttle Coverage"]]) {
+    const s = (rep.sides || {})[side] || { bound_buttons: 0, total_buttons: 0, coverage_pct: 0, bound_axes: 0, total_axes: 0 };
+    const card = document.createElement("div");
+    card.style.cssText = "padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);display:grid;gap:6px;";
+    const top = document.createElement("div");
+    top.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;font-size:12px;";
+    const st = document.createElement("strong");
+    st.textContent = title;
+    const pct = document.createElement("span");
+    pct.style.cssText = "font:700 12px var(--mono);color:var(--accent);";
+    pct.textContent = `${s.coverage_pct}%`;
+    top.append(st, pct);
+
+    const track = document.createElement("div");
+    track.style.cssText = "height:8px;background:#0d1117;border:1px solid var(--border);border-radius:999px;overflow:hidden;";
+    const fill = document.createElement("div");
+    fill.style.cssText = `height:100%;width:${Math.max(0, Math.min(100, s.coverage_pct))}%;background:var(--accent);`;
+    track.appendChild(fill);
+
+    const sub = document.createElement("div");
+    sub.style.cssText = "font:11px var(--mono);color:var(--muted);";
+    sub.textContent = `${s.bound_buttons}/${s.total_buttons} buttons bound · ${s.bound_axes}/${s.total_axes} axes bound`;
+    card.append(top, track, sub);
+    barsHost.appendChild(card);
+  }
+
+  const essTitle = document.getElementById("audit-essential-title");
+  const gameName = (GAMES[rep.game] && GAMES[rep.game].name) || String(rep.game || "").toUpperCase();
+  essTitle.textContent = `Essential Actions for ${gameName} (${ess.covered_count}/${ess.total_count})`;
+  const assignAllBtn = document.getElementById("btn-audit-assign-all");
+  const actionableMissing = (ess.missing || []).filter(m => m.suggestion);
+  assignAllBtn.style.display = actionableMissing.length ? "" : "none";
+
+  const essHost = document.getElementById("audit-essential-list");
+  essHost.textContent = "";
+  if (!(ess.missing || []).length) {
+    const ok = document.createElement("div");
+    ok.style.cssText = "font:600 12px var(--mono);color:#3fb97a;";
+    ok.textContent = `All ${ess.total_count} essential controls are bound for ${gameName}.`;
+    essHost.appendChild(ok);
+  } else {
+    for (const m of ess.missing) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const left = document.createElement("div");
+      left.style.cssText = "font-size:12px;";
+      const tag = document.createElement("span");
+      tag.style.cssText = "font:700 10.5px var(--mono);color:#e3b341;margin-right:8px;";
+      tag.textContent = "MISSING";
+      const lbl = document.createElement("strong");
+      lbl.textContent = m.label;
+      const hint = document.createElement("span");
+      hint.style.cssText = "color:var(--muted);font:11px var(--mono);margin-left:6px;";
+      hint.textContent = `(${(m.keys || []).join(" / ")})`;
+      left.append(tag, lbl, hint);
+      row.appendChild(left);
+
+      if (m.suggestion) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "small primary";
+        btn.textContent = `Auto-Assign: ${m.suggestion.side} ${m.suggestion.btn ? "B" + m.suggestion.btn : m.suggestion.slot}`;
+        btn.title = m.suggestion.summary || "";
+        btn.addEventListener("click", () => {
+          if (_applyAuditSuggestionToCfg(m.suggestion)) {
+            setDirty(true);
+            renderAll();
+            showToast(m.suggestion.summary || "Auto-assigned control");
+            refreshAuditModal();
+          }
+        });
+        row.appendChild(btn);
+      }
+      essHost.appendChild(row);
+    }
+  }
+
+  const coveredRow = document.createElement("div");
+  coveredRow.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;";
+  for (const c of ess.covered || []) {
+    const ch = document.createElement("span");
+    ch.className = "pill on";
+    ch.style.fontSize = "10.5px";
+    ch.textContent = `✓ ${c.label}`;
+    coveredRow.appendChild(ch);
+  }
+  if ((ess.covered || []).length) essHost.appendChild(coveredRow);
+
+  const unbHost = document.getElementById("audit-unbound-list");
+  unbHost.textContent = "";
+  for (const [side, label] of [["stick", "Stick"], ["throttle", "Throttle"]]) {
+    const slots = ((rep.sides || {})[side] || {}).unbound_slots || [];
+    const sec = document.createElement("div");
+    const hdr = document.createElement("div");
+    hdr.style.cssText = "font:700 11px var(--mono);color:var(--muted);margin-bottom:4px;text-transform:uppercase;";
+    hdr.textContent = `${label} — ${slots.length} unbound button(s)`;
+    sec.appendChild(hdr);
+    const chips = document.createElement("div");
+    chips.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;";
+    if (!slots.length) {
+      const done = document.createElement("span");
+      done.style.cssText = "font:11.5px var(--mono);color:#3fb97a;";
+      done.textContent = "100% bound!";
+      chips.appendChild(done);
+    } else {
+      for (const sl of slots) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "small";
+        b.style.cssText = "font:600 11px var(--mono);padding:3px 7px;";
+        b.textContent = `B${sl.btn} (${sl.slot})`;
+        b.title = `Jump to ${label} ${sl.slot}`;
+        b.addEventListener("click", () => {
+          document.getElementById("audit-dialog").close();
+          jumpToBinding(side, "normal", sl.slot);
+        });
+        chips.appendChild(b);
+      }
+    }
+    sec.appendChild(chips);
+    unbHost.appendChild(sec);
+  }
+
+  const warnHost = document.getElementById("audit-warnings-list");
+  warnHost.textContent = "";
+  const w = rep.warnings || {};
+  const lines = [];
+  if ((w.unused_macros || []).length) {
+    lines.push(["WARN", `Unused macro(s): ${w.unused_macros.join(", ")} — defined in Tempo & Macros but not bound to any button, detent, or band.`]);
+  }
+  if (w.empty_detents) {
+    lines.push(["WARN", "Throttle Detents are enabled, but 0 detent zones are defined."]);
+  }
+  for (const ov of w.overlaps || []) {
+    lines.push(["INFO", `${ov.side.toUpperCase()} duplicate binding: ${ov.action} is assigned to ${ov.buttons.join(", ")} on the same controller.`]);
+  }
+  if (!lines.length) {
+    const ok = document.createElement("div");
+    ok.style.cssText = "font:600 12px var(--mono);color:#3fb97a;";
+    ok.textContent = "No unused macros, empty detent sets, or same-controller duplicates found.";
+    warnHost.appendChild(ok);
+  } else {
+    for (const [sev, msg] of lines) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:grid;grid-template-columns:46px 1fr;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const b = document.createElement("span");
+      b.style.cssText = `font:700 10.5px var(--mono);color:${sev === "WARN" ? "#e3b341" : "var(--accent)"};`;
+      b.textContent = sev;
+      const t = document.createElement("span");
+      t.textContent = msg;
+      row.append(b, t);
+      warnHost.appendChild(row);
+    }
+  }
+}
+
+async function refreshAuditModal() {
+  const pill = document.getElementById("audit-summary-pill");
+  if (pill) pill.textContent = "Auditing…";
+  try {
+    const res = await fetch("/api/audit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config: cfg }),
+    });
+    const rep = await res.json();
+    if (!res.ok) throw new Error(rep.error || `HTTP ${res.status}`);
+    renderAuditReport(rep);
+  } catch (e) {
+    if (pill) pill.textContent = "Audit error: " + e.message;
+  }
+}
+
+function openAuditModal() {
+  closeToolsPopover();
+  document.getElementById("audit-dialog").showModal();
+  refreshAuditModal();
+}
+
+document.getElementById("btn-audit").addEventListener("click", openAuditModal);
+document.getElementById("btn-audit-refresh").addEventListener("click", refreshAuditModal);
+document.getElementById("btn-audit-assign-all").addEventListener("click", () => {
+  const missing = (lastAuditReport && lastAuditReport.essential && lastAuditReport.essential.missing) || [];
+  let count = 0;
+  for (const m of missing) {
+    if (m.suggestion && _applyAuditSuggestionToCfg(m.suggestion)) count += 1;
+  }
+  if (count > 0) {
+    setDirty(true);
+    renderAll();
+    showToast(`Auto-assigned ${count} missing essential action(s) — click Save & Apply to persist.`);
+    refreshAuditModal();
+  }
+});
+document.getElementById("audit-close").addEventListener("click", () => {
+  document.getElementById("audit-dialog").close();
 });
 

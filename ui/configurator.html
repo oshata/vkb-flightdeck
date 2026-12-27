@@ -61,6 +61,7 @@
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
         <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
         <button id="btn-binding-matrix" type="button" class="menu-item" role="menuitem">Binding Search &amp; Matrix (Ctrl+K)…</button>
+        <button id="btn-audit" type="button" class="menu-item" role="menuitem">Binding Coverage Auditor…</button>
         <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
         <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
         <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
@@ -454,7 +455,19 @@
 <dialog id="kneeboard-dialog" closedby="any" aria-labelledby="kneeboard-title" style="--dlg-w: 980px; max-height: 90vh; overflow-y: auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
     <h1 id="kneeboard-title" style="margin:0;">Printable Kneeboard Reference Sheet</h1>
-    <div style="display:flex;gap:6px;">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <div id="kb-diag-controls" style="display:none;gap:6px;align-items:center;">
+        <select id="kb-diag-side" class="bar-sel" aria-label="Diagram controller view" style="height:28px;font-size:11.5px;">
+          <option value="both">Side-by-Side</option>
+          <option value="stick">Stick Only</option>
+          <option value="throttle">Throttle Only</option>
+        </select>
+        <select id="kb-diag-layer" class="bar-sel" aria-label="Diagram binding layer" style="height:28px;font-size:11.5px;">
+          <option value="both">Normal + Shift</option>
+          <option value="normal">Normal Layer Only</option>
+          <option value="shift">Shift Layer Only</option>
+        </select>
+      </div>
       <button id="btn-kb-mode-table" type="button" class="small primary">Table View</button>
       <button id="btn-kb-mode-diagram" type="button" class="small">Diagram Overlay</button>
     </div>
@@ -1062,6 +1075,34 @@
   </div>
   <div class="dlg-actions">
     <button id="snapshots-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="audit-dialog" closedby="any" aria-labelledby="audit-title" style="--dlg-w: 800px; max-height: 88vh; overflow-y: auto;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+    <h1 id="audit-title" style="margin:0;">Binding Coverage &amp; Dead-Button Auditor</h1>
+    <span id="audit-summary-pill" class="pill on">Auditing…</span>
+  </div>
+  <p style="margin-top:0;">Inspect physical button coverage on your selected VKB stick &amp; throttle, auto-assign missing essential sim actions onto free buttons, and catch unused macros or duplicate bindings.</p>
+  <div id="audit-coverage-bars" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"></div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:10px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <strong id="audit-essential-title" style="font-size:12.5px;">Essential Actions Checklist</strong>
+      <button id="btn-audit-assign-all" type="button" class="small primary" style="display:none;">Auto-Assign All Missing</button>
+    </div>
+    <div id="audit-essential-list" style="display:grid;gap:6px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:10px;">
+    <strong style="font-size:12.5px;display:block;margin-bottom:6px;">Unbound Physical Controls (click to jump)</strong>
+    <div id="audit-unbound-list" style="display:grid;gap:8px;"></div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:8px;">
+    <strong style="font-size:12.5px;display:block;margin-bottom:6px;">Housekeeping &amp; Overlaps</strong>
+    <div id="audit-warnings-list" style="display:grid;gap:5px;font-size:12px;"></div>
+  </div>
+  <div class="dlg-actions">
+    <button id="btn-audit-refresh" type="button">Re-Run Audit</button>
+    <button id="audit-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
 

@@ -51,7 +51,7 @@ jobs:
           PY
 
       - name: Compile-check Python modules
-        run: python3 -m py_compile vkb-tray.py port/led.py port/sim_export.py port/sim_import.py port/sim_telemetry.py port/simulator.py port/snapshots.py port/diagnostics_bundle.py port/profile_library.py port/share.py port/steam_discovery.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
+        run: python3 -m py_compile vkb-tray.py port/auditor.py port/led.py port/sim_export.py port/sim_import.py port/sim_telemetry.py port/simulator.py port/snapshots.py port/diagnostics_bundle.py port/profile_library.py port/share.py port/steam_discovery.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py
 
       - name: Run unit test suite
         run: python3 -m unittest discover -s tests -v
@@ -77,6 +77,7 @@ jobs:
       - name: Smoke test AppImage CLI & UI
         run: |
           ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --cli --help
+          ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --status --json
           ./dist/VKB-FlightDeck-x86_64.AppImage --appimage-extract-and-run --smoke-ui
           (cd dist && sha256sum VKB-FlightDeck-x86_64.AppImage > VKB-FlightDeck-x86_64.AppImage.sha256)
 

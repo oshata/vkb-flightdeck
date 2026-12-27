@@ -428,6 +428,7 @@ async function load() {
   else if (modalParam === "matrix") openBindingMatrixModal();
   else if (modalParam === "external-import") openExternalImportModal();
   else if (modalParam === "snapshots") openSnapshotsModal();
+  else if (modalParam === "audit") openAuditModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     setKneeboardViewMode("table");

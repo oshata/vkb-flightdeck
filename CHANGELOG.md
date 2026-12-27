@@ -3,6 +3,13 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.8] - Unreleased (`main`)
+
+### Added
+- **Kneeboard Diagram Mode Switcher** (`port/share.py`, `GET /api/kneeboard-diagram.svg?side=...&layer=...`): switch Diagram Overlay previews and SVG/PNG exports between **Side-by-Side**, **Stick Only**, and **Throttle Only** plus **Normal + Shift**, **Normal Layer Only**, and **Shift Layer Only** (amber-highlighted shift labels).
+- **Binding Coverage & Dead-Button Auditor** (`port/auditor.py`, `GET/POST /api/audit`, `#audit-dialog`): shows Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** and **Auto-Assign All** suggestions onto free physical buttons, clickable unbound control chips (jump straight to diagram slot), and housekeeping warnings (unused macros, empty detent sets, same-controller duplicate bindings).
+- **Standalone Headless CLI Status & Profile Switcher** (`--status`, `--list-profiles`, `--switch-profile NAME`, `--json` on `vkb-ac8-configurator.py` and the AppImage): script-friendly Stream Deck / KDE shortcut / Steam launch integration without opening a browser or HTTP server.
+
 ## [0.3.7] - Unreleased (`main`)
 
 ### Added

@@ -3054,6 +3054,147 @@ class HotasBridgeModeTests(unittest.TestCase):
                     srv.server_close()
                     t.join(timeout=2)
 
+    def test_v038_kneeboard_layers_auditor_and_headless_cli(self):
+        """v0.3.8: Kneeboard diagram side/layer switcher, Binding Coverage Auditor, and Headless CLI."""
+        import contextlib
+        import io
+        import tempfile
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.auditor import apply_audit_suggestion, audit_bindings
+        from port.share import render_kneeboard_diagram_svg
+
+        cfg_mod = _load_configurator()
+
+        # 1. Kneeboard diagram SVG layer & side filtering
+        cfg_layer = cfg_mod.normalize_config(json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG)))
+        cfg_layer["stick"]["buttons"]["1"] = "A"
+        cfg_layer["stick"].setdefault("shift_buttons", {})["1"] = "KB_F12"
+        svg_norm = render_kneeboard_diagram_svg(cfg_layer, game_name="AC8", side="stick", layer="normal")
+        self.assertIn("Layer: Normal Layer", svg_norm)
+        self.assertNotIn("KB_F12", svg_norm)
+        self.assertNotIn("THROTTLE —", svg_norm)
+
+        svg_shift = render_kneeboard_diagram_svg(cfg_layer, game_name="AC8", side="stick", layer="shift")
+        self.assertIn("Layer: Shift Layer", svg_shift)
+        self.assertIn("S:KB_F12", svg_shift)
+        self.assertIn("#e3b341", svg_shift)
+
+        svg_thr = render_kneeboard_diagram_svg(cfg_layer, game_name="AC8", side="throttle", layer="both")
+        self.assertIn("THROTTLE —", svg_thr)
+        self.assertNotIn("STICK —", svg_thr)
+
+        # 2. Binding Coverage & Dead-Button Auditor
+        sparse_cfg = json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG))
+        sparse_cfg["settings"]["game"] = "ac8"
+        sparse_cfg["stick"]["buttons"] = {"1": "A", "3": "A"}  # duplicate A on stick; missing B/X/Y/HIGH_G/FLARES
+        sparse_cfg["stick"]["shift_buttons"] = {}
+        sparse_cfg["stick"]["hat"] = "NONE"
+        sparse_cfg["throttle"]["buttons"] = {}
+        sparse_cfg["throttle"]["shift_buttons"] = {}
+        sparse_cfg["throttle"]["hat"] = "NONE"
+        sparse_cfg["macros"] = {"UnusedMacro": {"steps": [{"kind": "tap", "action": "KB_G"}]}}
+        sparse_cfg["throttle_detents"] = {"enabled": True, "zones": []}
+
+        rep = audit_bindings(sparse_cfg)
+        self.assertEqual(rep["game"], "ac8")
+        self.assertGreater(rep["sides"]["stick"]["unbound_count"], 0)
+        self.assertGreater(rep["sides"]["throttle"]["unbound_count"], 0)
+        missing_labels = [m["label"] for m in rep["essential"]["missing"]]
+        self.assertIn("Missile", missing_labels)
+        self.assertIn("Flares", missing_labels)
+        self.assertIn("D-Pad", missing_labels)
+        self.assertIn("UnusedMacro", rep["warnings"]["unused_macros"])
+        self.assertTrue(rep["warnings"]["empty_detents"])
+        self.assertTrue(any(o["side"] == "stick" and o["action"] == "A" for o in rep["warnings"]["overlaps"]))
+
+        # Apply all auto-assign suggestions and verify missing count drops to 0
+        fixed = sparse_cfg
+        for m in rep["essential"]["missing"]:
+            if m.get("suggestion"):
+                fixed = apply_audit_suggestion(fixed, m["suggestion"])
+        rep_after = audit_bindings(fixed)
+        self.assertEqual(len(rep_after["essential"]["missing"]), 0)
+        self.assertEqual(rep_after["essential"]["coverage_pct"], 100.0)
+
+        # 3. HTTP routes (/api/audit GET/POST, /api/kneeboard-diagram.svg?side=&layer=) + Headless CLI
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")), \
+                 mock.patch.object(cfg_mod, "PAUSE_PATH", os.path.join(td, "paused")):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                port = srv.server_address[1]
+                base_url = f"http://127.0.0.1:{port}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/audit", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        aud_get = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("overall_coverage_pct", aud_get)
+
+                    post_req = urllib.request.Request(
+                        f"{base_url}/api/audit",
+                        data=json.dumps({"config": sparse_cfg}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(post_req, timeout=5) as resp:
+                        aud_post = json.loads(resp.read().decode("utf-8"))
+                    self.assertGreater(len(aud_post["essential"]["missing"]), 0)
+
+                    with op.open(f"{base_url}/api/kneeboard-diagram.svg?side=stick&layer=shift", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        body_shift = resp.read().decode("utf-8")
+                    self.assertIn("Layer: Shift Layer", body_shift)
+
+                    # Save two profiles and exercise headless CLI flags
+                    p_dcs = json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG))
+                    p_dcs["settings"]["game"] = "dcs"
+                    p_dcs["settings"]["output_mode"] = "thrustmaster"
+                    cfg_mod.save_profile("dcs-hornet", p_dcs)
+                    cfg_mod.save_profile("ac8-default", cfg_mod.DEFAULT_CONFIG)
+
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = cfg_mod.main(["--list-profiles", "--json"])
+                    self.assertEqual(rc, 0)
+                    lp = json.loads(buf.getvalue())
+                    self.assertEqual(lp["profiles"], ["ac8-default", "dcs-hornet"])
+
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = cfg_mod.main(["--switch-profile", "dcs-hornet", "--json"])
+                    self.assertEqual(rc, 0)
+                    sw = json.loads(buf.getvalue())
+                    self.assertTrue(sw["ok"])
+                    self.assertEqual(sw["game"], "dcs")
+                    self.assertEqual(cfg_mod.load_config()["settings"]["game"], "dcs")
+
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = cfg_mod.main(["--status", "--port", str(port), "--json"])
+                    self.assertEqual(rc, 0)
+                    st = json.loads(buf.getvalue())
+                    self.assertTrue(st["server_running"])
+                    self.assertEqual(st["game"], "dcs")
+                    self.assertEqual(st["output_mode"], "thrustmaster")
+                    self.assertEqual(st["profile_count"], 2)
+
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        rc = cfg_mod.main(["--switch-profile", "does-not-exist", "--json"])
+                    self.assertEqual(rc, 2)
+                    err_obj = json.loads(buf.getvalue())
+                    self.assertFalse(err_obj["ok"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

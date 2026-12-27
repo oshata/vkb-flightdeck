@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.7"
+APP_VERSION = "0.3.8"
 
 
 def _resolve_icon_path(filename):
@@ -80,6 +80,7 @@ def _data_dir():
         )
     return BIN_DIR
 
+from port.auditor import audit_bindings
 from port.config import Config as HwConfig
 from port.diagnostics_bundle import build_diagnostic_bundle_zip
 from port.led import DEFAULT_REACTIVE_RULES, LED_MODES, normalize_reactive_rules
@@ -1357,6 +1358,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/kneeboard-diagram.svg":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             side = (qs.get("side") or ["both"])[0]
+            layer = (qs.get("layer") or ["both"])[0]
             cfg_now = load_config()
             svg = render_kneeboard_diagram_svg(
                 cfg_now,
@@ -1364,6 +1366,7 @@ class Handler(BaseHTTPRequestHandler):
                 diagram_paths=DIAGRAM_IMAGES,
                 game_name=str((cfg_now.get("settings") or {}).get("game", "")).upper(),
                 side=side,
+                layer=layer,
             )
             body = svg.encode("utf-8")
             self.send_response(200)
@@ -1372,6 +1375,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/audit":
+            self._json(200, audit_bindings(load_config()))
         elif path == "/api/config":
             self._json(200, load_config())
         elif path == "/api/profiles":
@@ -1725,6 +1730,12 @@ class Handler(BaseHTTPRequestHandler):
                             pass
                         break
             self._json(200, {"ok": True, "path": wav_p, "theme": theme, "kind": kind})
+        elif path == "/api/audit":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            cfg_use = normalize_config(data.get("config")) if isinstance(data.get("config"), dict) else load_config()
+            self._json(200, audit_bindings(cfg_use))
         elif path == "/api/quit":
             srv = self.server
             self._json(200, {"quitting": True})
@@ -1778,6 +1789,64 @@ def _running_instance_meta(host, port):
     return None
 
 
+def cli_get_status(host="127.0.0.1", port=47892):
+    """Collect headless status summary (combining local config/bridge state + live server if running)."""
+    cfg = load_config()
+    settings = cfg.get("settings") or {}
+    profiles = list_profiles()
+    live_meta = _running_instance_meta(host, port) if port else None
+    bridge_running = is_bridge_running()
+    paused = os.path.exists(PAUSE_PATH)
+    devices = {}
+    if live_meta is not None:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(f"http://{host}:{port}/api/last-input", timeout=0.5) as resp:
+                if resp.status == 200:
+                    li = json.loads(resp.read().decode("utf-8"))
+                    bridge_running = bool(li.get("bridge_running", bridge_running))
+                    paused = bool(li.get("paused", paused))
+                    devices = li.get("devices") or {}
+        except Exception:
+            pass
+    audit = audit_bindings(cfg)
+    return {
+        "version": APP_VERSION,
+        "build_id": APP_BUILD_ID,
+        "server_running": live_meta is not None,
+        "server_url": f"http://{host}:{port}/" if live_meta is not None else "",
+        "bridge_running": bridge_running,
+        "paused": paused,
+        "game": str(settings.get("game") or "ac8"),
+        "output_mode": str(settings.get("output_mode") or "xbox"),
+        "stick_model": str(settings.get("stick_model") or "gladiator_scg_rh"),
+        "throttle_model": str(settings.get("throttle_model") or "stecs_mini"),
+        "profiles": profiles,
+        "profile_count": len(profiles),
+        "devices": devices,
+        "coverage_pct": audit["overall_coverage_pct"],
+        "essential_missing": len(audit["essential"]["missing"]),
+    }
+
+
+def cli_switch_profile(name):
+    """Load saved profile `name` and apply it as the active config (triggers bridge hot-reload)."""
+    safe = safe_profile_name(name)
+    avail = list_profiles()
+    if safe not in avail:
+        raise FileNotFoundError(f"Profile {name!r} not found. Available: {', '.join(avail) if avail else '(none)'}")
+    cfg = load_profile(safe)
+    save_config(cfg, reason=f"cli-switch:{safe}")
+    settings = cfg.get("settings") or {}
+    return {
+        "ok": True,
+        "profile": safe,
+        "game": str(settings.get("game") or "ac8"),
+        "output_mode": str(settings.get("output_mode") or "xbox"),
+        "config_path": CONFIG_PATH,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="VKB FlightDeck unified configurator & hardware protocol bench."
@@ -1789,7 +1858,60 @@ def main(argv=None):
                     help="initial mode for the Hardware Bench tab (default mock)")
     ap.add_argument("--smoke-ui", action="store_true",
                     help="run headless HTTP smoke test against an ephemeral mock server and exit")
+    ap.add_argument("--status", action="store_true",
+                    help="print current FlightDeck status (bridge, game, mode, profiles) and exit")
+    ap.add_argument("--list-profiles", action="store_true",
+                    help="list saved FlightDeck profile names and exit")
+    ap.add_argument("--switch-profile", metavar="NAME",
+                    help="headlessly activate a saved profile (triggers live bridge hot-reload) and exit")
+    ap.add_argument("--json", action="store_true",
+                    help="emit machine-readable JSON for --status, --list-profiles, or --switch-profile")
     args = ap.parse_args(argv)
+
+    if args.list_profiles:
+        names = list_profiles()
+        if args.json:
+            print(json.dumps({"profiles": names, "count": len(names)}, indent=2))
+        else:
+            if not names:
+                print("(no saved profiles)")
+            else:
+                for n in names:
+                    print(n)
+        return 0
+
+    if args.switch_profile is not None:
+        try:
+            res = cli_switch_profile(args.switch_profile)
+        except (FileNotFoundError, ValueError) as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
+            else:
+                print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(f"Switched active profile to '{res['profile']}' (game={res['game']}, mode={res['output_mode']})")
+        return 0
+
+    if args.status:
+        st = cli_get_status(args.host, args.port)
+        if args.json:
+            print(json.dumps(st, indent=2))
+        else:
+            srv_lbl = f"Running ({st['server_url']})" if st["server_running"] else "Stopped"
+            br_lbl = "Running" if st["bridge_running"] else "Stopped"
+            if st["paused"]:
+                br_lbl += " (PAUSED)"
+            print(f"VKB FlightDeck v{st['version']} (build {st['build_id']})")
+            print(f"  Server:   {srv_lbl}")
+            print(f"  Bridge:   {br_lbl}")
+            print(f"  Game:     {st['game']} | Output: {st['output_mode']}")
+            print(f"  Hardware: stick={st['stick_model']}, throttle={st['throttle_model']}")
+            print(f"  Coverage: {st['coverage_pct']}% buttons bound | {st['essential_missing']} essential action(s) missing")
+            print(f"  Profiles: {st['profile_count']} saved")
+        return 0
 
     if args.smoke_ui:
         import tempfile
@@ -1815,6 +1937,8 @@ def main(argv=None):
                     ("/api/setup/status", b"udev_command"),
                     ("/api/kneeboard.svg", b"<svg"),
                     ("/api/kneeboard-diagram.svg", b"<svg"),
+                    ("/api/kneeboard-diagram.svg?side=stick&layer=shift", b"Shift Layer"),
+                    ("/api/audit", b"overall_coverage_pct"),
                     ("/api/steam/discover", b"installed_sims"),
                     ("/api/sim-telemetry/dcs-lua", b"LuaExportAfterNextFrame"),
                     ("/api/sim-telemetry/msfs-bridge", b"SimConnect"),

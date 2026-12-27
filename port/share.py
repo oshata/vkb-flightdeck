@@ -349,8 +349,16 @@ _MODEL_TO_DIAGRAM = {
 }
 
 
-def _slot_binding_label(cfg: dict, side: str, slot_id: str) -> tuple[str, str, str, bool]:
+def _slot_binding_label(
+    cfg: dict,
+    side: str,
+    slot_id: str,
+    layer: str = "both",
+) -> tuple[str, str, str, bool]:
     """Return (badge, label, shift_label, is_assigned) for a diagram slot."""
+    lay = str(layer or "both").lower()
+    if lay not in ("both", "normal", "shift"):
+        lay = "both"
     dev = cfg.get(side) or {}
     meta = ((cfg.get("pdf_slots") or {}).get(side) or {}).get(slot_id)
     if not isinstance(meta, dict):
@@ -360,13 +368,22 @@ def _slot_binding_label(cfg: dict, side: str, slot_id: str) -> tuple[str, str, s
         b = str(meta.get("btn") or "")
         act = str((dev.get("buttons") or {}).get(b) or "")
         sact = str((dev.get("shift_buttons") or {}).get(b) or "")
-        assigned = bool((act and act != "NONE") or (sact and sact != "NONE"))
-        return f"B{b}", (act if act and act != "NONE" else "—"), (sact if sact and sact != "NONE" else ""), assigned
+        has_norm = bool(act and act != "NONE")
+        has_shift = bool(sact and sact != "NONE")
+        if lay == "normal":
+            return f"B{b}", (act if has_norm else "—"), "", has_norm
+        if lay == "shift":
+            return f"B{b}", "—", (sact if has_shift else ""), has_shift
+        return f"B{b}", (act if has_norm else "—"), (sact if has_shift else ""), (has_norm or has_shift)
     if mtype == "axis":
+        if lay == "shift":
+            return "AX", "—", "", False
         ax = str(meta.get("axis") or "")
         role = str((dev.get("axes") or {}).get(ax) or "")
         return "AX", (role if role and role != "NONE" else "—"), "", bool(role and role != "NONE")
     if mtype == "hat_dir":
+        if lay == "shift":
+            return "HAT", "—", "", False
         d = str(meta.get("dir") or "")
         hat = str(dev.get("hat") or "NONE")
         return "HAT", (f"DPAD_{d}" if hat == "DPAD" else "—"), "", hat == "DPAD"
@@ -380,6 +397,7 @@ def render_kneeboard_diagram_svg(
     diagram_paths: dict | None = None,
     game_name: str = "",
     side: str = "both",
+    layer: str = "both",
 ) -> str:
     """Render dark-mode VKB diagram overlay SVG with actual bound labels positioned on each slot."""
     import pathlib
@@ -389,6 +407,11 @@ def render_kneeboard_diagram_svg(
     mode = str(settings.get("output_mode", "xbox")).upper()
     stick_model = str(settings.get("stick_model", "gladiator_scg_rh"))
     thr_model = str(settings.get("throttle_model", "stecs_mini"))
+
+    lay = str(layer or "both").lower()
+    if lay not in ("both", "normal", "shift"):
+        lay = "both"
+    lay_label = {"both": "Normal + Shift", "normal": "Normal Layer", "shift": "Shift Layer"}[lay]
 
     s_diag = _MODEL_TO_DIAGRAM.get(stick_model, "gladiator")
     t_diag = _MODEL_TO_DIAGRAM.get(thr_model, "stecs")
@@ -419,7 +442,7 @@ def render_kneeboard_diagram_svg(
         '<rect width="100%" height="100%" fill="#0b0f14"/>',
         f'<rect x="{margin}" y="16" width="{total_w - margin * 2}" height="{hdr_h - 10}" rx="10" fill="#161b22" stroke="#2a303c"/>',
         f'<text x="{margin + 18}" y="46" fill="#eceff4" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">VKB FlightDeck Diagram Kneeboard — {_esc(title)}</text>',
-        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Blue = Assigned  |  Amber = Shift Layer  |  Generated from active config</text>',
+        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Layer: {_esc(lay_label)}  |  Blue = Normal  |  Amber = Shift</text>',
     ]
 
     dpaths = diagram_paths or {}
@@ -449,13 +472,20 @@ def render_kneeboard_diagram_svg(
             ry = py + (float(yp) / 100.0) * panel_h
             rw = (float(wp) / 100.0) * panel_w
             rh = max(16.0, (float(hp) / 100.0) * panel_h)
-            badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id))
-            fill = "#122436" if assigned else "#141820"
-            stroke = "#4d9de0" if assigned else "#2a303c"
-            if s_lbl and lbl == "—":
-                stroke = "#e3b341"
-            txt_col = "#eceff4" if assigned else "#6e7681"
-            disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
+            badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id), layer=lay)
+            if lay == "shift":
+                fill = "#2b2110" if assigned else "#141820"
+                stroke = "#e3b341" if assigned else "#2a303c"
+                txt_col = "#f5d77f" if assigned else "#6e7681"
+                disp = f"S:{s_lbl}" if s_lbl else "—"
+            else:
+                fill = "#122436" if assigned else "#141820"
+                stroke = "#4d9de0" if assigned else "#2a303c"
+                if s_lbl and lbl == "—":
+                    fill = "#2b2110"
+                    stroke = "#e3b341"
+                txt_col = "#eceff4" if assigned else "#6e7681"
+                disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
             if len(disp) > 25:
                 disp = disp[:24] + "…"
 
