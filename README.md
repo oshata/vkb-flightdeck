@@ -5,8 +5,8 @@
   <p>
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Bazzite%20%7C%20SteamOS-232833?style=flat-square" alt="Linux / Bazzite / SteamOS" />
-    <img src="https://img.shields.io/badge/tests-167%20passing-3fb97a?style=flat-square" alt="167 offline tests passing" />
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
+    <img src="https://img.shields.io/badge/tests-168%20passing-3fb97a?style=flat-square" alt="168 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -28,7 +28,7 @@
    "/path/to/VKB-FlightDeck-x86_64.AppImage" --steam-launch %command%
    ```
 
-> **Note:** Requires `python3-evdev` (pre-installed on Bazzite).
+> **Note:** Works across Linux distros (Fedora, Arch, Ubuntu/Debian, SteamOS, Bazzite, etc.). Requires `python3-evdev` (install via your distro package manager — e.g. `dnf`/`apt`/`pacman` — or `pip`).
 
 <details>
 <summary><strong>More setup options (run from source, build AppImage, tray icon, udev rules)</strong></summary>
@@ -68,13 +68,13 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
 - **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus system/Steam Input diagnostics and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
-- **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
+- **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
 - **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
 - **Automatic Config Snapshot History ("Time Machine") & Diff Previews:** Auto-keeps up to 30 timestamped snapshots before every save, import, library load, or reset, with field-level diff previews before applying snapshots, library profiles, or external imports.
-- **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded dark VKB diagrams with **Side-by-Side / Stick Only / Throttle Only** and **Normal / Shift / Both Layers** switchers (SVG & 2× PNG export).
-- **Binding Coverage & Dead-Button Auditor:** Visual Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and unused-macro / empty-detent / duplicate checks.
-- **Headless CLI Status & Profile Switcher:** Run `--status`, `--list-profiles`, and `--switch-profile <name>` (with optional `--json`) from the AppImage or source for Stream Deck buttons, KDE shortcuts, and shell scripts without opening a browser.
+- **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded dark VKB diagrams with **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, and **Game Labels / Raw Codes** switchers (SVG & 2× PNG export).
+- **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
+- **Headless CLI Status & Profile Switcher:** Run `--status`, `--list-profiles`, and `--switch-profile <name>` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs & Per-Profile Palette `[Experimental]`:** Opt-in RAM-only LED state driver (`0xA5 0x0A`, zero flash writes) with a custom RGB/blink-mode palette editor for Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial 1–5.
 - **Second-Monitor / OBS Telemetry HUD (`/hud`):** Standalone overlay (`?transparent=1`, `?compact=1`) showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
@@ -87,7 +87,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Undo/Redo, Profile Diff, Axis Bands & Button Ramps:** `Ctrl+Z` / `Ctrl+Y` history, side-by-side profile diff viewer, custom axis-to-button bands, smooth button-held virtual axis ramps, flight curve presets, and asymmetric pitch curves.
 - **Cockpit Audio Themes & Upgraded System Tray:** Choose *Fighter Cockpit*, *Subtle Clicks*, or *Sci-Fi Bridge* (plus custom `.wav` callouts), and switch Output Mode, Grab, Reactive LEDs, Profiles, or open `/hud` directly from the KDE tray.
 - **Sim Binding Exporters, Share Codes & Kneeboard Exports:** Starter exports for **Elite Dangerous** (`.binds`), **Star Citizen** (`.xml`), and **DCS World** (`.diff.lua`), compact `VKB1:…` share codes, and vector **SVG / 2× PNG** kneeboard downloads.
-- **1-Click Bazzite / SteamOS Setup & Updater:** In-app GitHub Release checker, zero-`sudo` desktop launcher + KDE tray autostart installer, and copyable `udev` command.
+- **1-Click Linux Desktop Setup & In-App Self-Updater:** In-app GitHub Release checker, dry-run preview & SHA-256 verified atomic AppImage self-updater, zero-`sudo` `.desktop` launcher + XDG system tray autostart installer, headless CLI shortcut generator, and copyable `udev` command.
 
 ### Built for STECS Mini
 - **Software Throttle Detents:** Capture physical bumps with a live needle gauge, snap zones, and hold/pulse triggers — no flashing.
@@ -110,7 +110,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 | ![STECS Mode Dial Switcher](docs/screenshots/mode-dial.png) | ![STECS Roller and Encoders](docs/screenshots/roller-encoders.png) |
 | **Virtual Tester & Diagnostics** | **Sim Binding File Exporter** |
 | ![Live Virtual Controller Tester](docs/screenshots/virtual-tester.png) | ![Sim Binding Exporter](docs/screenshots/sim-export.png) |
-| **Bazzite / SteamOS Setup & Updates** | **Community Profile Share Code** |
+| **Linux Desktop Setup & Updates** | **Community Profile Share Code** |
 | ![Setup and Updates](docs/screenshots/setup-updates.png) | ![Profile Share Code](docs/screenshots/share-code.png) |
 | **Telemetry HUD (`/hud`)** | **Reactive LED Palette `[Experimental]`** |
 | ![OBS Telemetry HUD](docs/screenshots/telemetry-hud.png) | ![Reactive LED Palette Editor](docs/screenshots/led-palette.png) |

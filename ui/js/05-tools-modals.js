@@ -454,6 +454,15 @@ function jumpToBinding(side, layer, slotId) {
   }
 }
 
+function formatMatrixAction(rawAction) {
+  const friendlyOn = document.getElementById("matrix-friendly-labels")?.checked !== false;
+  if (!friendlyOn) return rawAction;
+  const labels = (GAMES[currentGameId()] && GAMES[currentGameId()].labels) || {};
+  const act = String(rawAction || "");
+  if (labels[act]) return `${labels[act]} (${act})`;
+  return act;
+}
+
 function renderBindingMatrix() {
   const q = (document.getElementById("matrix-search").value || "").trim().toLowerCase();
   const srcF = document.getElementById("matrix-source").value;
@@ -463,7 +472,8 @@ function renderBindingMatrix() {
     if (srcF !== "all" && r.source !== srcF) return false;
     if (layF !== "all" && r.layer !== layF) return false;
     if (!q) return true;
-    return `${r.source} ${r.layer} ${r.input} ${r.action} ${r.slot}`.toLowerCase().includes(q);
+    const dispAct = formatMatrixAction(r.action);
+    return `${r.source} ${r.layer} ${r.input} ${r.action} ${dispAct} ${r.slot}`.toLowerCase().includes(q);
   });
   document.getElementById("matrix-summary").textContent = `Showing ${filtered.length} of ${all.length} bindings`;
   const tbody = document.getElementById("matrix-rows");
@@ -475,7 +485,7 @@ function renderBindingMatrix() {
       [r.source.toUpperCase(), "padding:6px 9px;font:700 10.5px var(--mono);color:var(--accent);"],
       [r.layer, "padding:6px 9px;font:11px var(--mono);color:var(--muted);"],
       [r.slot ? `${r.input} (${r.slot})` : r.input, "padding:6px 9px;font:600 11.5px var(--mono);"],
-      [r.action, "padding:6px 9px;"],
+      [formatMatrixAction(r.action), "padding:6px 9px;"],
     ]) {
       const td = document.createElement("td");
       td.style.cssText = style;
@@ -509,6 +519,7 @@ document.getElementById("btn-bar-matrix").addEventListener("click", openBindingM
 document.getElementById("matrix-search").addEventListener("input", renderBindingMatrix);
 document.getElementById("matrix-source").addEventListener("change", renderBindingMatrix);
 document.getElementById("matrix-layer").addEventListener("change", renderBindingMatrix);
+document.getElementById("matrix-friendly-labels")?.addEventListener("change", renderBindingMatrix);
 document.getElementById("binding-matrix-close").addEventListener("click", () => {
   document.getElementById("binding-matrix-dialog").close();
 });
@@ -859,7 +870,13 @@ let kneeboardViewMode = "table";
 function kneeboardDiagramQuery() {
   const side = document.getElementById("kb-diag-side")?.value || "both";
   const layer = document.getElementById("kb-diag-layer")?.value || "both";
-  return { side, layer, qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}` };
+  const labels = document.getElementById("kb-diag-labels")?.value || "friendly";
+  return {
+    side,
+    layer,
+    labels,
+    qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}&labels=${encodeURIComponent(labels)}`,
+  };
 }
 
 function refreshKneeboardDiagramPreview() {
@@ -885,6 +902,7 @@ document.getElementById("btn-kb-mode-table").addEventListener("click", () => set
 document.getElementById("btn-kb-mode-diagram").addEventListener("click", () => setKneeboardViewMode("diagram"));
 document.getElementById("kb-diag-side")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-layer")?.addEventListener("change", refreshKneeboardDiagramPreview);
+document.getElementById("kb-diag-labels")?.addEventListener("change", refreshKneeboardDiagramPreview);
 
 document.getElementById("btn-kneeboard").addEventListener("click", () => {
   closeToolsPopover();
@@ -1380,19 +1398,43 @@ document.getElementById("audio-cues-save").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 1-Click Bazzite / SteamOS Setup & Self-Updater
+// 1-Click Linux Desktop Setup, Headless CLI Helper & Self-Updater
 // ---------------------------------------------------------------------------
+let setupCliPrefix = "VKB-FlightDeck-x86_64.AppImage";
+
+function updateSetupCliCommands() {
+  const prof = document.getElementById("setup-cli-profile")?.value || "my-profile";
+  const swEl = document.getElementById("setup-cli-switch-cmd");
+  const stEl = document.getElementById("setup-cli-status-cmd");
+  if (swEl) swEl.value = `${setupCliPrefix} --switch-profile "${prof}"`;
+  if (stEl) stEl.value = `${setupCliPrefix} --status --json`;
+}
+
 async function refreshSetupStatus() {
   const list = document.getElementById("setup-status-list");
   list.textContent = "Checking local setup…";
   try {
-    const res = await fetch("/api/setup/status");
+    const [res, profNames] = await Promise.all([fetch("/api/setup/status"), refreshProfiles()]);
     const d = await res.json();
     document.getElementById("setup-version-badge").textContent = `v${d.version} (build ${d.build_id})`;
     document.getElementById("setup-udev-cmd").value = d.udev_command || "";
+    setupCliPrefix = d.cli_prefix || 'python3 "vkb-ac8-configurator.py"';
+    const cliSel = document.getElementById("setup-cli-profile");
+    if (cliSel) {
+      const prev = cliSel.value;
+      cliSel.textContent = "";
+      const listNames = (profNames && profNames.length) ? profNames : ["my-profile"];
+      for (const n of listNames) {
+        const o = document.createElement("option");
+        o.value = n; o.textContent = n;
+        cliSel.appendChild(o);
+      }
+      if (listNames.includes(prev)) cliSel.value = prev;
+    }
+    updateSetupCliCommands();
     const rows = [
-      ["Desktop Launcher", d.desktop_installed, d.desktop_path],
-      ["KDE Tray Autostart", d.tray_autostart_installed, d.autostart_path],
+      ["Desktop Launcher (.desktop)", d.desktop_installed, d.desktop_path],
+      ["System Tray Autostart (XDG)", d.tray_autostart_installed, d.autostart_path],
       ["App Icon (256×256)", d.icon_installed, "hicolor/256x256/apps"],
       ["/dev/uinput Writable", d.uinput_ok, "Xbox / Keyboard / Mouse"],
       ["/dev/uhid Writable", d.uhid_ok, "T.Flight Hotas 4"],
@@ -1428,6 +1470,23 @@ function openSetupModal() {
 }
 
 document.getElementById("btn-setup-updates").addEventListener("click", openSetupModal);
+document.getElementById("setup-cli-profile")?.addEventListener("change", updateSetupCliCommands);
+document.getElementById("btn-copy-cli-switch")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("setup-cli-switch-cmd").value || "");
+    showToast("Copied --switch-profile command!");
+  } catch {
+    showToast("Copy failed — select command manually.", true);
+  }
+});
+document.getElementById("btn-copy-cli-status")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("setup-cli-status-cmd").value || "");
+    showToast("Copied --status --json command!");
+  } catch {
+    showToast("Copy failed — select command manually.", true);
+  }
+});
 document.getElementById("btn-check-updates").addEventListener("click", async () => {
   const out = document.getElementById("update-status-out");
   out.textContent = "Checking GitHub Releases…";
@@ -1445,6 +1504,46 @@ document.getElementById("btn-check-updates").addEventListener("click", async () 
     }
   } catch (e) {
     out.textContent = "Update check failed: " + e.message;
+  }
+});
+document.getElementById("btn-update-dryrun")?.addEventListener("click", async () => {
+  const out = document.getElementById("update-status-out");
+  out.textContent = "Previewing AppImage self-update (dry run)…";
+  try {
+    const res = await fetch("/api/update-apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dry_run: true }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    out.textContent = `[DRY RUN] Latest: ${d.latest_tag} (${d.update_available ? "UPDATE AVAILABLE" : "up to date"}) → ${d.dest_path} (SHA-256 verified from ${d.sha_url})`;
+  } catch (e) {
+    out.textContent = "Preview failed: " + e.message;
+  }
+});
+document.getElementById("btn-update-apply")?.addEventListener("click", async () => {
+  const out = document.getElementById("update-status-out");
+  const ok = await showModal({
+    title: "Download & Update AppImage",
+    message: "Download the latest VKB-FlightDeck-x86_64.AppImage from GitHub Releases, verify its SHA-256 checksum, and atomically replace your AppImage?",
+    okLabel: "Download & Verify",
+  });
+  if (!ok) return;
+  out.textContent = "Downloading & verifying SHA-256 checksum…";
+  try {
+    const res = await fetch("/api/update-apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dry_run: false }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    out.textContent = `Updated ${d.dest_path} (SHA-256 ${String(d.sha256 || "").slice(0, 16)}…, ${Math.round((d.bytes || 0) / 1024)} KiB). Relaunch FlightDeck to run the new build.`;
+    showToast("AppImage updated & SHA-256 verified!");
+  } catch (e) {
+    out.textContent = "Self-update failed: " + e.message;
+    showToast("Self-update failed: " + e.message, true);
   }
 });
 document.getElementById("btn-install-desktop").addEventListener("click", async () => {
@@ -1918,13 +2017,19 @@ function renderAuditReport(rep) {
   const w = rep.warnings || {};
   const lines = [];
   if ((w.unused_macros || []).length) {
-    lines.push(["WARN", `Unused macro(s): ${w.unused_macros.join(", ")} — defined in Tempo & Macros but not bound to any button, detent, or band.`]);
+    lines.push({ sev: "WARN", msg: `Unused macro(s): ${w.unused_macros.join(", ")} — defined in Tempo & Macros but not bound to any button, detent, or band.` });
   }
   if (w.empty_detents) {
-    lines.push(["WARN", "Throttle Detents are enabled, but 0 detent zones are defined."]);
+    lines.push({ sev: "WARN", msg: "Throttle Detents are enabled, but 0 detent zones are defined." });
   }
   for (const ov of w.overlaps || []) {
-    lines.push(["INFO", `${ov.side.toUpperCase()} duplicate binding: ${ov.action} is assigned to ${ov.buttons.join(", ")} on the same controller.`]);
+    const gLabels = (GAMES[rep.game] && GAMES[rep.game].labels) || {};
+    const actLbl = gLabels[ov.action] ? `${gLabels[ov.action]} (${ov.action})` : ov.action;
+    lines.push({
+      sev: "INFO",
+      msg: `${ov.side.toUpperCase()} duplicate: ${actLbl} is on ${(ov.buttons || []).join(", ")}.`,
+      overlap: ov,
+    });
   }
   if (!lines.length) {
     const ok = document.createElement("div");
@@ -1932,15 +2037,41 @@ function renderAuditReport(rep) {
     ok.textContent = "No unused macros, empty detent sets, or same-controller duplicates found.";
     warnHost.appendChild(ok);
   } else {
-    for (const [sev, msg] of lines) {
+    for (const item of lines) {
       const row = document.createElement("div");
-      row.style.cssText = "display:grid;grid-template-columns:46px 1fr;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);";
+      const left = document.createElement("div");
+      left.style.cssText = "display:flex;align-items:baseline;gap:8px;flex:1;min-width:220px;";
       const b = document.createElement("span");
-      b.style.cssText = `font:700 10.5px var(--mono);color:${sev === "WARN" ? "#e3b341" : "var(--accent)"};`;
-      b.textContent = sev;
+      b.style.cssText = `font:700 10.5px var(--mono);color:${item.sev === "WARN" ? "#e3b341" : "var(--accent)"};`;
+      b.textContent = item.sev;
       const t = document.createElement("span");
-      t.textContent = msg;
-      row.append(b, t);
+      t.textContent = item.msg;
+      left.append(b, t);
+      row.appendChild(left);
+      if (item.overlap && Array.isArray(item.overlap.buttons) && item.overlap.buttons.length >= 2) {
+        const ov = item.overlap;
+        const btns = ov.buttons.map(x => String(x).replace(/^B/i, ""));
+        const actWrap = document.createElement("div");
+        actWrap.style.cssText = "display:flex;gap:5px;flex-wrap:wrap;";
+        const keepBtn = document.createElement("button");
+        keepBtn.type = "button";
+        keepBtn.className = "small";
+        keepBtn.textContent = `Keep B${btns[0]} · Clear Dupes`;
+        keepBtn.addEventListener("click", () => {
+          const map = cfg[ov.side] && cfg[ov.side].buttons;
+          if (!map) return;
+          for (let i = 1; i < btns.length; i++) {
+            delete map[btns[i]];
+          }
+          setDirty(true);
+          renderAll();
+          showToast(`Kept ${ov.side} B${btns[0]} and cleared ${btns.length - 1} duplicate(s)`);
+          refreshAuditModal();
+        });
+        actWrap.appendChild(keepBtn);
+        row.appendChild(actWrap);
+      }
       warnHost.appendChild(row);
     }
   }
@@ -1970,6 +2101,7 @@ function openAuditModal() {
 }
 
 document.getElementById("btn-audit").addEventListener("click", openAuditModal);
+document.getElementById("btn-audit-pill")?.addEventListener("click", openAuditModal);
 document.getElementById("btn-audit-refresh").addEventListener("click", refreshAuditModal);
 document.getElementById("btn-audit-assign-all").addEventListener("click", () => {
   const missing = (lastAuditReport && lastAuditReport.essential && lastAuditReport.essential.missing) || [];

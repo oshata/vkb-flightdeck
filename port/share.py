@@ -349,16 +349,153 @@ _MODEL_TO_DIAGRAM = {
 }
 
 
+GAME_ACTION_LABELS: dict[str, dict[str, str]] = {
+    "ac8": {
+        "A": "Machine Gun", "B": "Missile / Sp.Wpn", "X": "Switch Sp.Wpn", "Y": "Switch Target",
+        "LB": "Yaw Left", "RB": "Yaw Right", "HIGH_G": "High-G Turn", "FLARES": "Flares",
+        "LT": "Airbrake", "RT": "Accelerate", "R3": "Change View", "L3": "L-Stick Click",
+        "BACK": "Map / Radar", "START": "Pause Menu",
+    },
+    "acz": {
+        "A": "Machine Gun", "B": "Missile / Sp.Wpn", "X": "Switch Sp.Wpn", "Y": "Switch Target",
+        "LB": "Yaw Left", "RB": "Yaw Right", "HIGH_G": "Autopilot", "FLARES": "Unused",
+        "LT": "Airbrake", "RT": "Afterburner", "R3": "Change View", "L3": "L-Stick Click",
+        "BACK": "Radar Zoom", "START": "Pause Menu",
+    },
+    "pw": {
+        "A": "Primary Gun", "B": "Fire Weapon", "X": "Cycle Weapon", "Y": "Target Nearest",
+        "LB": "Yaw Left", "RB": "Yaw Right", "HIGH_G": "AOA Limiter", "FLARES": "Countermeasures",
+        "LT": "Decelerate", "RT": "Afterburner", "R3": "Change Camera", "L3": "Cockpit Look",
+        "BACK": "Tactical Map", "START": "Pause Menu",
+    },
+    "sws": {
+        "A": "Primary Lasers", "B": "Left Aux", "X": "Right Aux", "Y": "Cycle Targets",
+        "LB": "Shunt Left", "RB": "Shunt Right", "HIGH_G": "Drift / Boost", "FLARES": "Countermeasures",
+        "LT": "Throttle Down", "RT": "Throttle Up", "R3": "Target Ahead", "L3": "Free Look",
+        "BACK": "Ping / Comms", "START": "Pause Menu",
+    },
+    "dcs": {
+        "A": "Cannon / Trig 1", "B": "Weapon Release", "X": "Master Mode", "Y": "Target Lock",
+        "LB": "Wheel Brake/NWS", "RB": "Speedbrake", "HIGH_G": "Paddle / G-Lim", "FLARES": "CMDS Program",
+        "LT": "Brake Down", "RT": "Throttle Up", "R3": "Center VR/TIR", "L3": "Zoom View",
+        "BACK": "Kneeboard/Map", "START": "Pause/Brief",
+    },
+    "elite": {
+        "A": "Primary Fire", "B": "Secondary Fire", "X": "Cycle Fire Grp", "Y": "Target Ahead",
+        "LB": "Thrust Dn/Rev", "RB": "Boost", "HIGH_G": "Flight Assist", "FLARES": "Chaff/Heatsink",
+        "LT": "Reverse Thr", "RT": "Forward Thr", "R3": "Free Look", "L3": "Scoop / Gear",
+        "BACK": "System Map", "START": "Game Menu",
+    },
+    "msfs": {
+        "A": "Brakes (Hold)", "B": "Landing Gear", "X": "Flaps Extend", "Y": "Flaps Retract",
+        "LB": "Speedbrakes", "RB": "Autopilot", "HIGH_G": "TO/GA Override", "FLARES": "Parking Brake",
+        "LT": "Left Brake", "RT": "Right Brake", "R3": "Toggle View", "L3": "Smart Cam",
+        "BACK": "EFB / VFR Map", "START": "Pause Menu",
+    },
+    "wt": {
+        "A": "Small Guns", "B": "Cannons/Msl", "X": "Bombs / Sec", "Y": "Lock Target",
+        "LB": "Airbrake", "RB": "WEP / Flaps", "HIGH_G": "Gear / Flaps", "FLARES": "Flares & Chaff",
+        "LT": "Throttle Dn", "RT": "Throttle Up", "R3": "Toggle View", "L3": "Zoom / Track",
+        "BACK": "Tactical Map", "START": "Scoreboard",
+    },
+    "il2": {
+        "A": "Machine Guns", "B": "Cannons", "X": "Bombs / Rkts", "Y": "Canopy / Bail",
+        "LB": "Wheel Brakes", "RB": "Boost / WEP", "HIGH_G": "Landing Gear", "FLARES": "Signal Flare",
+        "LT": "Left Brake", "RT": "Right Brake", "R3": "Center View", "L3": "Gunsight Zoom",
+        "BACK": "Map Overlay", "START": "Mission Menu",
+    },
+    "sc": {
+        "A": "Fire Group 1", "B": "Fire Group 2", "X": "Missile Lock", "Y": "Target Reticle",
+        "LB": "Spacebrake", "RB": "Boost / AB", "HIGH_G": "Decoupled", "FLARES": "Decoy / Noise",
+        "LT": "Strafe Back", "RT": "Strafe Fwd", "R3": "Quantum Drive", "L3": "ESP / Gimbal",
+        "BACK": "Starmap", "START": "Game Menu",
+    },
+    "elite_hosas": {
+        "A": "Primary Fire", "B": "Secondary Fire", "X": "Cycle Fire Grp", "Y": "Target Ahead",
+        "LB": "Vert Dn / Rev", "RB": "Boost", "HIGH_G": "FA-Off Toggle", "FLARES": "Chaff/Heatsink",
+        "LT": "Strafe Back", "RT": "Strafe Fwd", "R3": "Supercruise", "L3": "Cargo / Gear",
+        "BACK": "Galaxy Map", "START": "Pause Menu",
+    },
+    "generic": {
+        "A": "Fire Primary", "B": "Fire Secondary", "X": "Action 3", "Y": "Action 4",
+        "LB": "Btn 5 / Left", "RB": "Btn 6 / Right", "HIGH_G": "Boost / Spec", "FLARES": "Countermeasures",
+        "LT": "Brake (LT)", "RT": "Thrust (RT)", "R3": "View / Reset", "L3": "Look / Mod",
+        "BACK": "Map / Back", "START": "Pause Menu",
+    },
+}
+
+_COMMON_ACTION_LABELS: dict[str, str] = {
+    "SHIFT": "★ Shift (Hold)",
+    "SHIFT_TOGGLE": "★ Shift (Toggle)",
+    "TOGGLE_A1_MODE": "★ A1 Mode Cycle",
+    "LX": "Roll (X)",
+    "LY": "Pitch (Y)",
+    "RX": "Camera X",
+    "RY": "Camera Y",
+    "TWIST_YAW": "Yaw (Twist)",
+    "RUDDER_YAW": "Yaw (Rudder)",
+    "THROTTLE": "Throttle",
+    "THROTTLE_L": "Throttle Left",
+    "THROTTLE_R": "Throttle Right",
+    "AUX_SLIDER": "Aux Slider",
+    "STRAFE_X": "Strafe L/R",
+    "STRAFE_Y": "Strafe Up/Dn",
+    "STRAFE_Z": "Strafe Fwd/Bk",
+    "MOUSE_X": "Mouse X",
+    "MOUSE_Y": "Mouse Y",
+    "MOUSE_LEFT": "Mouse Left",
+    "MOUSE_RIGHT": "Mouse Right",
+    "MOUSE_MIDDLE": "Mouse Mid",
+    "WHEEL_UP": "Wheel Up",
+    "WHEEL_DOWN": "Wheel Down",
+    "TRIM_PITCH_UP": "Trim Pitch +",
+    "TRIM_PITCH_DOWN": "Trim Pitch -",
+    "TRIM_ROLL_LEFT": "Trim Roll L",
+    "TRIM_ROLL_RIGHT": "Trim Roll R",
+    "TRIM_YAW_LEFT": "Trim Yaw L",
+    "TRIM_YAW_RIGHT": "Trim Yaw R",
+    "TRIM_RESET": "Trim Reset",
+    "RAMP_1_INC": "Ramp 1 +",
+    "RAMP_1_DEC": "Ramp 1 -",
+    "RAMP_1_RESET": "Ramp 1 Reset",
+    "RAMP_2_INC": "Ramp 2 +",
+    "RAMP_2_DEC": "Ramp 2 -",
+    "RAMP_2_RESET": "Ramp 2 Reset",
+}
+
+
+def friendly_action_label(action: str, game: str = "ac8") -> str:
+    """Resolve a raw FlightDeck action code into a short game-friendly label."""
+    act = str(action or "").strip()
+    if not act or act == "NONE":
+        return "—"
+    if act.startswith("MACRO:"):
+        return f"⚡{act[6:]}"
+    gmap = GAME_ACTION_LABELS.get(str(game or "ac8"), GAME_ACTION_LABELS["generic"])
+    if act in gmap:
+        return gmap[act]
+    if act in _COMMON_ACTION_LABELS:
+        return _COMMON_ACTION_LABELS[act]
+    if act.startswith("KB_"):
+        return f"Key:{act[3:]}"
+    return act
+
+
 def _slot_binding_label(
     cfg: dict,
     side: str,
     slot_id: str,
     layer: str = "both",
+    labels: str = "friendly",
 ) -> tuple[str, str, str, bool]:
     """Return (badge, label, shift_label, is_assigned) for a diagram slot."""
     lay = str(layer or "both").lower()
     if lay not in ("both", "normal", "shift"):
         lay = "both"
+    use_friendly = str(labels or "friendly").lower() != "raw"
+    game_id = str((cfg.get("settings") or {}).get("game") or "ac8")
+    fmt = (lambda a: friendly_action_label(a, game_id)) if use_friendly else (lambda a: a)
+
     dev = cfg.get(side) or {}
     meta = ((cfg.get("pdf_slots") or {}).get(side) or {}).get(slot_id)
     if not isinstance(meta, dict):
@@ -370,17 +507,20 @@ def _slot_binding_label(
         sact = str((dev.get("shift_buttons") or {}).get(b) or "")
         has_norm = bool(act and act != "NONE")
         has_shift = bool(sact and sact != "NONE")
+        n_disp = fmt(act) if has_norm else "—"
+        s_disp = fmt(sact) if has_shift else ""
         if lay == "normal":
-            return f"B{b}", (act if has_norm else "—"), "", has_norm
+            return f"B{b}", n_disp, "", has_norm
         if lay == "shift":
-            return f"B{b}", "—", (sact if has_shift else ""), has_shift
-        return f"B{b}", (act if has_norm else "—"), (sact if has_shift else ""), (has_norm or has_shift)
+            return f"B{b}", "—", s_disp, has_shift
+        return f"B{b}", n_disp, s_disp, (has_norm or has_shift)
     if mtype == "axis":
         if lay == "shift":
             return "AX", "—", "", False
         ax = str(meta.get("axis") or "")
         role = str((dev.get("axes") or {}).get(ax) or "")
-        return "AX", (role if role and role != "NONE" else "—"), "", bool(role and role != "NONE")
+        has_role = bool(role and role != "NONE")
+        return "AX", (fmt(role) if has_role else "—"), "", has_role
     if mtype == "hat_dir":
         if lay == "shift":
             return "HAT", "—", "", False
@@ -398,6 +538,7 @@ def render_kneeboard_diagram_svg(
     game_name: str = "",
     side: str = "both",
     layer: str = "both",
+    labels: str = "friendly",
 ) -> str:
     """Render dark-mode VKB diagram overlay SVG with actual bound labels positioned on each slot."""
     import pathlib
@@ -412,6 +553,8 @@ def render_kneeboard_diagram_svg(
     if lay not in ("both", "normal", "shift"):
         lay = "both"
     lay_label = {"both": "Normal + Shift", "normal": "Normal Layer", "shift": "Shift Layer"}[lay]
+    lbl_mode = "raw" if str(labels or "friendly").lower() == "raw" else "friendly"
+    lbl_tag = "Raw Codes" if lbl_mode == "raw" else "Game Labels"
 
     s_diag = _MODEL_TO_DIAGRAM.get(stick_model, "gladiator")
     t_diag = _MODEL_TO_DIAGRAM.get(thr_model, "stecs")
@@ -442,7 +585,7 @@ def render_kneeboard_diagram_svg(
         '<rect width="100%" height="100%" fill="#0b0f14"/>',
         f'<rect x="{margin}" y="16" width="{total_w - margin * 2}" height="{hdr_h - 10}" rx="10" fill="#161b22" stroke="#2a303c"/>',
         f'<text x="{margin + 18}" y="46" fill="#eceff4" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">VKB FlightDeck Diagram Kneeboard — {_esc(title)}</text>',
-        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Layer: {_esc(lay_label)}  |  Blue = Normal  |  Amber = Shift</text>',
+        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Layer: {_esc(lay_label)}  |  Labels: {_esc(lbl_tag)}  |  Blue = Normal  |  Amber = Shift</text>',
     ]
 
     dpaths = diagram_paths or {}
@@ -472,7 +615,7 @@ def render_kneeboard_diagram_svg(
             ry = py + (float(yp) / 100.0) * panel_h
             rw = (float(wp) / 100.0) * panel_w
             rh = max(16.0, (float(hp) / 100.0) * panel_h)
-            badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id), layer=lay)
+            badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id), layer=lay, labels=lbl_mode)
             if lay == "shift":
                 fill = "#2b2110" if assigned else "#141820"
                 stroke = "#e3b341" if assigned else "#2a303c"

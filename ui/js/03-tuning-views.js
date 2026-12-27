@@ -303,11 +303,69 @@ function updateCalUI() {
   }
 }
 
+function updateAuditPill() {
+  const pill = document.getElementById("btn-audit-pill");
+  if (!pill || !cfg) return;
+  const game = GAMES[currentGameId()] || GAMES.ac8;
+  const active = new Set();
+  const auxOn = cfg.settings && cfg.settings.aux_model && cfg.settings.aux_model !== "none";
+  const sides = auxOn ? ["stick", "throttle", "aux"] : ["stick", "throttle"];
+  for (const s of sides) {
+    const dev = cfg[s] || {};
+    for (const v of Object.values(dev.buttons || {})) if (v && v !== "NONE") active.add(v);
+    for (const v of Object.values(dev.shift_buttons || {})) if (v && v !== "NONE") active.add(v);
+    for (const v of Object.values(dev.axes || {})) if (v && v !== "NONE") active.add(v);
+    if (dev.hat && dev.hat !== "NONE") active.add(dev.hat);
+    for (const r of Object.values((cfg.tempo && cfg.tempo[s]) || {})) {
+      if (r && r.short && r.short !== "NONE") active.add(r.short);
+      if (r && r.long && r.long !== "NONE") active.add(r.long);
+    }
+  }
+  for (const z of ((cfg.throttle_detents || {}).zones || [])) {
+    if (z && z.action && z.action !== "NONE") active.add(z.action);
+  }
+  for (const b of (cfg.axis_bands || [])) {
+    if (b && b.enabled !== false && b.action && b.action !== "NONE") active.add(b.action);
+  }
+  const checklist = game.checklist || [];
+  let missing = 0;
+  for (const [, keys] of checklist) {
+    if (!keys.some(k => active.has(k))) missing += 1;
+  }
+  let boundBtns = 0, totalBtns = 0;
+  for (const s of ["stick", "throttle"]) {
+    const dev = cfg[s] || {};
+    const btns = new Set();
+    for (const meta of Object.values((cfg.pdf_slots && cfg.pdf_slots[s]) || {})) {
+      if (meta && meta.type === "btn" && meta.btn) btns.add(String(meta.btn));
+    }
+    for (const b of Object.keys(dev.buttons || {})) btns.add(String(b));
+    for (const b of Object.keys(dev.shift_buttons || {})) btns.add(String(b));
+    totalBtns += btns.size;
+    for (const b of btns) {
+      const n = (dev.buttons || {})[b];
+      const sh = (dev.shift_buttons || {})[b];
+      const tr = ((cfg.tempo && cfg.tempo[s]) || {})[b];
+      if ((n && n !== "NONE") || (sh && sh !== "NONE") || (tr && (tr.short || tr.long))) boundBtns += 1;
+    }
+  }
+  const pct = totalBtns ? Math.round((boundBtns / totalBtns) * 100) : 0;
+  const covered = checklist.length - missing;
+  if (missing > 0) {
+    pill.textContent = `⚠ ${pct}% · ${missing} missing`;
+    pill.className = "pill warn";
+  } else {
+    pill.textContent = `✓ ${pct}% · ${covered}/${checklist.length}`;
+    pill.className = "pill on";
+  }
+}
+
 function renderAll() {
   if (!cfg.aux) cfg.aux = { buttons: {}, shift_buttons: {}, axes: {}, hat: "DPAD" };
   renderSettings();
   renderChecklist();
   renderConflicts();
+  updateAuditPill();
   renderDetectBanner();
   updateCalUI();
 

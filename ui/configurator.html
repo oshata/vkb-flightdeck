@@ -97,6 +97,7 @@
       <button id="btn-bar-matrix" type="button" class="small" title="Search all bindings across Stick, Throttle, Aux, Shift, Tempo, Detents, and Macros (Ctrl+K)">🔍 Bindings</button>
       <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
       <span id="live-pill" class="pill">Press any button or move an axis…</span>
+      <button id="btn-audit-pill" type="button" class="pill on" style="cursor:pointer;" title="Open Binding Coverage &amp; Dead-Button Auditor">✓ Audit</button>
       <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -466,6 +467,10 @@
           <option value="both">Normal + Shift</option>
           <option value="normal">Normal Layer Only</option>
           <option value="shift">Shift Layer Only</option>
+        </select>
+        <select id="kb-diag-labels" class="bar-sel" aria-label="Diagram label style" style="height:28px;font-size:11.5px;">
+          <option value="friendly">Game Labels</option>
+          <option value="raw">Raw Codes</option>
         </select>
       </div>
       <button id="btn-kb-mode-table" type="button" class="small primary">Table View</button>
@@ -870,20 +875,24 @@
   </div>
 </dialog>
 
-<dialog id="setup-dialog" closedby="any" aria-labelledby="setup-title" style="--dlg-w: 640px; max-height: 88vh; overflow-y: auto;">
-  <h1 id="setup-title">Bazzite / SteamOS Setup &amp; Updates</h1>
-  <p>Check for new GitHub Releases, install the desktop launcher + KDE tray autostart without <code>sudo</code>, and copy the optional <code>udev</code> rule command for non-root <code>hidraw</code> access.</p>
+<dialog id="setup-dialog" closedby="any" aria-labelledby="setup-title" style="--dlg-w: 680px; max-height: 88vh; overflow-y: auto;">
+  <h1 id="setup-title">Linux Desktop Setup &amp; Updates</h1>
+  <p>Check or apply GitHub Releases, install the desktop launcher + XDG system tray autostart without <code>sudo</code>, copy headless CLI shortcuts for Stream Deck / desktop hotkeys, and set up optional <code>udev</code> rules for non-root <code>hidraw</code> access.</p>
   <div style="display:grid;gap:10px;">
-    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-      <div>
-        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Installed Version</div>
-        <div id="setup-version-badge" style="font:700 13px/1.3 var(--mono);color:var(--text);">v0.3.2</div>
-        <div id="update-status-out" style="font-size:11.5px;color:var(--muted);margin-top:3px;">Click Check for Updates to query GitHub Releases.</div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Installed Version &amp; Self-Updater</div>
+          <div id="setup-version-badge" style="font:700 13px/1.3 var(--mono);color:var(--text);">v0.3.9</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-setup-diag-bundle" type="button" class="small">Bug-Report ZIP</button>
+          <button id="btn-check-updates" type="button" class="small">Check Releases</button>
+          <button id="btn-update-dryrun" type="button" class="small">Preview Update</button>
+          <button id="btn-update-apply" type="button" class="small primary">Update AppImage…</button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button id="btn-setup-diag-bundle" type="button" class="small">Bug-Report ZIP</button>
-        <button id="btn-check-updates" type="button" class="small primary">Check for Updates</button>
-      </div>
+      <div id="update-status-out" style="font-size:11.5px;color:var(--muted);font-family:var(--mono);line-height:1.4;">Click Check Releases or Preview Update to inspect the latest verified AppImage release.</div>
     </div>
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
@@ -891,6 +900,22 @@
         <button id="btn-install-desktop" type="button" class="small primary">Install Launcher &amp; Tray Autostart</button>
       </div>
       <div id="setup-status-list" style="display:grid;gap:5px;font-size:12px;"></div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:7px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Headless CLI / Stream Deck &amp; Desktop Hotkeys</div>
+        <select id="setup-cli-profile" class="bar-sel" aria-label="Target profile for CLI command" style="height:26px;font-size:11.5px;min-width:160px;">
+          <option value="my-profile">my-profile</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+        <input id="setup-cli-switch-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11px;" />
+        <button id="btn-copy-cli-switch" type="button" class="small">Copy Switch</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+        <input id="setup-cli-status-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11px;" />
+        <button id="btn-copy-cli-status" type="button" class="small">Copy Status</button>
+      </div>
     </div>
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
@@ -1019,7 +1044,12 @@
       <option value="axis">Axes</option>
     </select>
   </div>
-  <div id="matrix-summary" style="font:600 11.5px var(--mono);color:var(--muted);margin-bottom:6px;">0 bindings shown</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+    <div id="matrix-summary" style="font:600 11.5px var(--mono);color:var(--muted);">0 bindings shown</div>
+    <label style="display:inline-flex;align-items:center;gap:5px;font:600 11.5px var(--mono);color:var(--muted);cursor:pointer;">
+      <input id="matrix-friendly-labels" type="checkbox" checked /> Show Game Labels
+    </label>
+  </div>
   <div style="max-height:420px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--panel);">
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
       <thead>

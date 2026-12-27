@@ -3076,7 +3076,7 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertNotIn("KB_F12", svg_norm)
         self.assertNotIn("THROTTLE —", svg_norm)
 
-        svg_shift = render_kneeboard_diagram_svg(cfg_layer, game_name="AC8", side="stick", layer="shift")
+        svg_shift = render_kneeboard_diagram_svg(cfg_layer, game_name="AC8", side="stick", layer="shift", labels="raw")
         self.assertIn("Layer: Shift Layer", svg_shift)
         self.assertIn("S:KB_F12", svg_shift)
         self.assertIn("#e3b341", svg_shift)
@@ -3190,6 +3190,117 @@ class HotasBridgeModeTests(unittest.TestCase):
                     self.assertEqual(rc, 2)
                     err_obj = json.loads(buf.getvalue())
                     self.assertFalse(err_obj["ok"])
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+                    t.join(timeout=2)
+
+    def test_v039_friendly_labels_setup_cli_and_self_updater(self):
+        """v0.3.9: Game-friendly kneeboard labels, setup CLI helper, and SHA-256 self-updater."""
+        import hashlib
+        import io
+        import tempfile
+        import threading
+        import urllib.request
+        from unittest import mock
+        from port.share import friendly_action_label, render_kneeboard_diagram_svg
+
+        cfg_mod = _load_configurator()
+
+        # 1. Friendly vs raw action labels on Kneeboard Diagram SVG
+        self.assertEqual(friendly_action_label("A", "ac8"), "Machine Gun")
+        self.assertEqual(friendly_action_label("HIGH_G", "sc"), "Decoupled")
+        self.assertEqual(friendly_action_label("MACRO:Landing", "msfs"), "⚡Landing")
+
+        cfg_f = cfg_mod.normalize_config(json.loads(json.dumps(cfg_mod.DEFAULT_CONFIG)))
+        cfg_f["settings"]["game"] = "ac8"
+        cfg_f["stick"]["buttons"]["1"] = "A"
+        svg_friendly = render_kneeboard_diagram_svg(cfg_f, game_name="AC8", side="stick", layer="normal", labels="friendly")
+        self.assertIn("Labels: Game Labels", svg_friendly)
+        self.assertIn("Machine Gun", svg_friendly)
+
+        svg_raw = render_kneeboard_diagram_svg(cfg_f, game_name="AC8", side="stick", layer="normal", labels="raw")
+        self.assertIn("Labels: Raw Codes", svg_raw)
+        self.assertNotIn("Machine Gun", svg_raw)
+
+        # 2. Setup status includes cli_prefix and general Linux title in HTML
+        st = cfg_mod.get_setup_status()
+        self.assertIn("cli_prefix", st)
+        self.assertTrue(len(st["cli_prefix"]) > 0)
+        self.assertIn("Linux Desktop Setup &amp; Updates", cfg_mod.HTML_PAGE)
+        self.assertIn('id="btn-audit-pill"', cfg_mod.HTML_PAGE)
+        self.assertIn('id="kb-diag-labels"', cfg_mod.HTML_PAGE)
+        self.assertIn('id="matrix-friendly-labels"', cfg_mod.HTML_PAGE)
+
+        # 3. AppImage self-updater dry-run + verified atomic apply + bad-checksum rejection
+        fake_payload = b"ELF-FAKE-APPIMAGE-BYTES-039"
+        good_sha = hashlib.sha256(fake_payload).hexdigest()
+
+        class _FakeResp(io.BytesIO):
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): self.close()
+
+        class _FakeOpener:
+            def __init__(self, sha_hex):
+                self.sha_hex = sha_hex
+            def open(self, req, timeout=5):
+                url = req.full_url if hasattr(req, "full_url") else str(req)
+                if "api.github.com" in url:
+                    return _FakeResp(json.dumps({
+                        "tag_name": "v0.3.99",
+                        "html_url": "https://github.com/oshata/vkb-flightdeck/releases/tag/v0.3.99",
+                        "published_at": "2026-12-26T00:00:00Z",
+                    }).encode("utf-8"))
+                if url.endswith(".sha256"):
+                    return _FakeResp(f"{self.sha_hex}  VKB-FlightDeck-x86_64.AppImage\n".encode("utf-8"))
+                return _FakeResp(fake_payload)
+
+        with tempfile.TemporaryDirectory() as td:
+            dest = os.path.join(td, "VKB-FlightDeck-x86_64.AppImage")
+            dry = cfg_mod.apply_appimage_update(dry_run=True, dest_path=dest, opener=_FakeOpener(good_sha))
+            self.assertTrue(dry["ok"])
+            self.assertTrue(dry["dry_run"])
+            self.assertTrue(dry["update_available"])
+            self.assertEqual(dry["dest_path"], dest)
+            self.assertFalse(os.path.exists(dest))
+
+            applied = cfg_mod.apply_appimage_update(dry_run=False, tag="v0.3.99", dest_path=dest, opener=_FakeOpener(good_sha))
+            self.assertTrue(applied["ok"])
+            self.assertEqual(applied["sha256"], good_sha)
+            self.assertEqual(applied["bytes"], len(fake_payload))
+            self.assertEqual(pathlib.Path(dest).read_bytes(), fake_payload)
+
+            with self.assertRaises(ValueError):
+                cfg_mod.apply_appimage_update(dry_run=False, tag="v0.3.99", dest_path=dest, opener=_FakeOpener("0" * 64))
+
+            # HTTP check for /api/kneeboard-diagram.svg?labels=friendly and POST /api/update-apply dry_run
+            with mock.patch.object(cfg_mod, "CONFIG_DIR", td), \
+                 mock.patch.object(cfg_mod, "CONFIG_PATH", os.path.join(td, "bindings.json")), \
+                 mock.patch.object(cfg_mod, "PROFILES_DIR", os.path.join(td, "profiles")), \
+                 mock.patch.object(cfg_mod, "PAUSE_PATH", os.path.join(td, "paused")), \
+                 mock.patch.object(cfg_mod, "check_github_update", return_value={"ok": True, "latest_tag": "v0.3.9", "update_available": False}):
+                srv = cfg_mod.create_server("127.0.0.1", 0)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    with op.open(f"{base_url}/api/kneeboard-diagram.svg?side=stick&layer=normal&labels=friendly", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        body = resp.read().decode("utf-8")
+                    self.assertIn("Labels: Game Labels", body)
+
+                    upd_req = urllib.request.Request(
+                        f"{base_url}/api/update-apply",
+                        data=json.dumps({"dry_run": True}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with op.open(upd_req, timeout=5) as resp:
+                        upd_out = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(upd_out["ok"])
+                    self.assertTrue(upd_out["dry_run"])
                 finally:
                     srv.shutdown()
                     srv.server_close()

@@ -88,7 +88,7 @@ elif [[ "${1:-}" == "--cli" ]]; then
 fi
 
 if ! python3 -c "import evdev" >/dev/null 2>&1; then
-    MSG="VKB FlightDeck requires python3-evdev (installed by default on Bazzite, or install via pip/distro package)."
+    MSG="VKB FlightDeck requires python3-evdev (install via your distro package manager — e.g. dnf/apt/pacman — or pip)."
     if command -v kdialog >/dev/null 2>&1; then
         kdialog --error "$MSG" --title "VKB FlightDeck"
     elif command -v zenity >/dev/null 2>&1; then

@@ -62,7 +62,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.8"
+APP_VERSION = "0.3.9"
 
 
 def _resolve_icon_path(filename):
@@ -735,6 +735,88 @@ def check_github_update(current_version=APP_VERSION, opener=None):
         }
 
 
+def apply_appimage_update(dry_run=True, tag="latest", dest_path=None, opener=None):
+    """Preview (dry_run=True) or download, SHA-256 verify, and atomically update the AppImage."""
+    import tempfile
+
+    repo = "oshata/vkb-flightdeck"
+    asset = "VKB-FlightDeck-x86_64.AppImage"
+    sha_asset = f"{asset}.sha256"
+    running_appimage = bool(os.environ.get("APPIMAGE"))
+    dest = dest_path or os.environ.get("APPIMAGE") or ""
+    if not dest:
+        cand = os.path.join(BIN_DIR, "dist", asset)
+        dest = cand if os.path.isfile(cand) else os.path.expanduser(f"~/.local/bin/{asset}")
+
+    clean_tag = str(tag or "latest").strip() or "latest"
+    if clean_tag == "latest":
+        base_url = f"https://github.com/{repo}/releases/latest/download"
+    else:
+        base_url = f"https://github.com/{repo}/releases/download/{clean_tag}"
+    app_url = f"{base_url}/{asset}"
+    sha_url = f"{base_url}/{sha_asset}"
+
+    if dry_run:
+        chk = check_github_update(current_version=APP_VERSION, opener=opener)
+        return {
+            "ok": True,
+            "dry_run": True,
+            "running_appimage": running_appimage,
+            "current_version": APP_VERSION,
+            "latest_tag": chk.get("latest_tag") if chk.get("ok") else clean_tag,
+            "update_available": bool(chk.get("update_available", False)),
+            "check_ok": bool(chk.get("ok", False)),
+            "check_error": chk.get("error", ""),
+            "app_url": app_url,
+            "sha_url": sha_url,
+            "dest_path": dest,
+        }
+
+    op = opener or urllib.request.build_opener()
+    ua = f"VKB-FlightDeck/{APP_VERSION}"
+    with tempfile.TemporaryDirectory(prefix="vkb-fd-upd-") as td:
+        sha_req = urllib.request.Request(sha_url, headers={"User-Agent": ua})
+        with op.open(sha_req, timeout=20) as r:
+            sha_text = r.read().decode("utf-8", errors="replace").strip()
+        expected_sha = sha_text.split()[0].lower() if sha_text else ""
+        if len(expected_sha) != 64 or any(c not in "0123456789abcdef" for c in expected_sha):
+            raise ValueError(f"Invalid SHA-256 manifest from {sha_url}")
+
+        tmp_app = os.path.join(td, asset)
+        h = hashlib.sha256()
+        total_bytes = 0
+        app_req = urllib.request.Request(app_url, headers={"User-Agent": ua})
+        with op.open(app_req, timeout=120) as r, open(tmp_app, "wb") as out_f:
+            while True:
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                out_f.write(chunk)
+                h.update(chunk)
+                total_bytes += len(chunk)
+
+        actual_sha = h.hexdigest().lower()
+        if actual_sha != expected_sha:
+            raise ValueError(f"SHA-256 mismatch: expected {expected_sha[:16]}…, got {actual_sha[:16]}…")
+
+        os.chmod(tmp_app, 0o755)
+        dest_dir = os.path.dirname(os.path.abspath(dest))
+        os.makedirs(dest_dir, exist_ok=True)
+        staged = os.path.join(dest_dir, f".{os.path.basename(dest)}.new.{os.getpid()}")
+        shutil.copy2(tmp_app, staged)
+        os.chmod(staged, 0o755)
+        os.replace(staged, dest)
+        return {
+            "ok": True,
+            "dry_run": False,
+            "dest_path": dest,
+            "tag": clean_tag,
+            "sha256": actual_sha,
+            "bytes": total_bytes,
+            "restart_required": True,
+        }
+
+
 def _udev_cmd_string():
     script = os.path.join(BIN_DIR, "scripts", "install-udev-rules.sh")
     if os.path.isfile(script):
@@ -764,10 +846,13 @@ def get_setup_status():
         cand = os.path.join(BIN_DIR, "dist", "VKB-FlightDeck-x86_64.AppImage")
         if os.path.isfile(cand):
             appimage_path = cand
+    cli_prefix = f'"{appimage_path}"' if appimage_path else f'python3 "{os.path.join(BIN_DIR, "vkb-ac8-configurator.py")}"'
     return {
         "version": APP_VERSION,
         "build_id": APP_BUILD_ID,
         "appimage": appimage_path,
+        "running_appimage": bool(os.environ.get("APPIMAGE")),
+        "cli_prefix": cli_prefix,
         "desktop_installed": os.path.isfile(desktop_path),
         "desktop_path": desktop_path,
         "tray_autostart_installed": os.path.isfile(autostart_path),
@@ -1359,6 +1444,7 @@ class Handler(BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             side = (qs.get("side") or ["both"])[0]
             layer = (qs.get("layer") or ["both"])[0]
+            labels = (qs.get("labels") or ["friendly"])[0]
             cfg_now = load_config()
             svg = render_kneeboard_diagram_svg(
                 cfg_now,
@@ -1367,6 +1453,7 @@ class Handler(BaseHTTPRequestHandler):
                 game_name=str((cfg_now.get("settings") or {}).get("game", "")).upper(),
                 side=side,
                 layer=layer,
+                labels=labels,
             )
             body = svg.encode("utf-8")
             self.send_response(200)
@@ -1375,6 +1462,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif path == "/api/update-apply":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            dry_run = bool(data.get("dry_run", True))
+            tag = str(data.get("tag") or "latest").strip() or "latest"
+            try:
+                self._json(200, apply_appimage_update(dry_run=dry_run, tag=tag))
+            except Exception as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
         elif path == "/api/audit":
             self._json(200, audit_bindings(load_config()))
         elif path == "/api/config":
@@ -1730,6 +1827,16 @@ class Handler(BaseHTTPRequestHandler):
                             pass
                         break
             self._json(200, {"ok": True, "path": wav_p, "theme": theme, "kind": kind})
+        elif path == "/api/update-apply":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            dry_run = bool(data.get("dry_run", True))
+            tag = str(data.get("tag") or "latest").strip() or "latest"
+            try:
+                self._json(200, apply_appimage_update(dry_run=dry_run, tag=tag))
+            except Exception as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
         elif path == "/api/audit":
             length = int(self.headers.get("Content-Length", "0"))
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"

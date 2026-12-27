@@ -3,7 +3,19 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
-## [0.3.8] - Unreleased (`main`)
+## [0.3.9] - 2026-12-26
+
+### Added
+- **Game-Friendly Labels on Kneeboard Diagram & `Ctrl+K` Matrix** (`port/share.py`, `GET /api/kneeboard-diagram.svg?labels=friendly|raw`, `#kb-diag-labels`, `#matrix-friendly-labels`): display human-readable sim action names (`Machine Gun`, `FA-Off`, `Decoupled`, `Roll (X)`, `Throttle`) on dark VKB diagram kneeboards and inside the `Ctrl+K` Binding Matrix, with a 1-click toggle back to raw codes.
+- **Toolbar Health Pill & 1-Click Overlap Cleanup** (`#btn-audit-pill`, `#audit-dialog`): live toolbar badge (`✓ 69% · 8/8` or `⚠ N missing`) that opens the Binding Coverage Auditor in one click, plus 1-click **Keep B# · Clear Dupes** buttons for same-controller duplicate bindings.
+- **Headless CLI / Stream Deck & Desktop Shortcut Generator** (`#setup-dialog`): copy-ready `--switch-profile "<name>"` and `--status --json` commands pre-filled with your active AppImage or script path.
+- **In-App AppImage Self-Updater (`POST /api/update-apply`)**: preview (`dry_run`) or download, SHA-256 verify, and atomically update `VKB-FlightDeck-x86_64.AppImage` right inside **Setup & Updates**.
+
+### Changed
+- Generalized UI headings, AppImage runtime prompts, README, and GitHub Pages copy from Bazzite-specific phrasing to general Linux desktop & SteamOS/Proton support (Fedora, Ubuntu, Arch, SteamOS, Bazzite, etc.).
+- Rolls up all `0.3.7`, `0.3.8`, and `0.3.9` additions since `v0.3.6` into the published `v0.3.9` GitHub Release.
+
+## [0.3.8] - 2026-12-26 (`main`)
 
 ### Added
 - **Kneeboard Diagram Mode Switcher** (`port/share.py`, `GET /api/kneeboard-diagram.svg?side=...&layer=...`): switch Diagram Overlay previews and SVG/PNG exports between **Side-by-Side**, **Stick Only**, and **Throttle Only** plus **Normal + Shift**, **Normal Layer Only**, and **Shift Layer Only** (amber-highlighted shift labels).
