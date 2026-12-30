@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.12"
+APP_VERSION = "0.3.13"
 
 
 def _resolve_icon_path(filename):
@@ -1490,6 +1490,7 @@ class Handler(BaseHTTPRequestHandler):
             side = (qs.get("side") or ["both"])[0]
             layer = (qs.get("layer") or ["both"])[0]
             labels = (qs.get("labels") or ["friendly"])[0]
+            theme = (qs.get("theme") or ["dark"])[0]
             swap_q = (qs.get("swap") or [""])[0].lower()
             aux_q = (qs.get("aux") or [""])[0].lower()
             cfg_now = load_config()
@@ -1505,6 +1506,7 @@ class Handler(BaseHTTPRequestHandler):
                 labels=labels,
                 swap_sides=swap_sides,
                 include_aux=include_aux,
+                theme=theme,
             )
             body = svg.encode("utf-8")
             self.send_response(200)
@@ -2139,6 +2141,7 @@ def main(argv=None):
                     ("/api/kneeboard.svg", b"<svg"),
                     ("/api/kneeboard-diagram.svg", b"<svg"),
                     ("/api/kneeboard-diagram.svg?side=stick&layer=shift", b"Shift Layer"),
+                    ("/api/kneeboard-diagram.svg?theme=light", b"Light (Ink-Saver)"),
                     ("/api/audit", b"overall_coverage_pct"),
                     ("/api/steam/discover", b"installed_sims"),
                     ("/api/sim-telemetry/dcs-lua", b"LuaExportAfterNextFrame"),

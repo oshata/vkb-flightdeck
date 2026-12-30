@@ -159,8 +159,8 @@
   </style>
 </head>
 <body>
-  <div class="hud-wrap">
-    <div class="hud-top">
+  <div id="hud-root" class="hud-wrap">
+    <div id="hud-sec-top" class="hud-top">
       <div class="brand">
         <span>VKB FlightDeck Telemetry HUD</span>
         <span id="hud-conn" class="pill warn">POLLING</span>
@@ -198,6 +198,7 @@
       </div>
 
       <div class="card">
+        <div id="hud-sec-trim" style="display:grid;gap:8px;">
         <div class="label">Software Trim</div>
         <div class="trim-row">
           <span>PITCH</span>
@@ -214,11 +215,13 @@
           <div class="trim-track"><div class="trim-center"></div><div id="hud-trim-y" class="trim-dot"></div></div>
           <span id="hud-trim-y-val" style="text-align:right;">+0%</span>
         </div>
+        </div>
 
         <div class="label" style="margin-top:8px;">Active Outputs / Buttons</div>
         <div id="hud-btns" class="btns-box"><span class="hint">idle</span></div>
 
-        <div class="label" style="margin-top:8px;">Cockpit Annunciators <span id="hud-sim-src" class="pill" style="margin-left:6px;padding:1px 7px;font-size:9.5px;">SIM: OFF</span></div>
+        <div id="hud-sec-ann" style="display:grid;gap:8px;margin-top:8px;">
+        <div class="label">Cockpit Annunciators <span id="hud-sim-src" class="pill" style="margin-left:6px;padding:1px 7px;font-size:9.5px;">SIM: OFF</span></div>
         <div id="hud-annunciators" class="pills">
           <span id="ann-gear" class="pill">GEAR</span>
           <span id="ann-flaps" class="pill">FLAPS</span>
@@ -229,6 +232,7 @@
           <span id="ann-ab" class="pill">AB</span>
           <span id="ann-brk" class="pill">BRK</span>
           <span id="ann-warn" class="pill">WARN</span>
+        </div>
         </div>
 
         <div class="hint" style="margin-top:auto;">Tip: append <code>?transparent=1</code> for OBS Browser Source or <code>?compact=1</code> for a strip layout.</div>
@@ -250,6 +254,15 @@
     const qs = new URLSearchParams(window.location.search);
     if (qs.get("transparent") === "1") document.body.classList.add("transparent");
     if (qs.get("compact") === "1") document.body.classList.add("compact");
+    if (qs.get("hide_top") === "1") document.getElementById("hud-sec-top").style.display = "none";
+    if (qs.get("hide_trim") === "1") document.getElementById("hud-sec-trim").style.display = "none";
+    if (qs.get("hide_ann") === "1") document.getElementById("hud-sec-ann").style.display = "none";
+    const sc = parseFloat(qs.get("scale") || "1");
+    if (Number.isFinite(sc) && sc >= 0.5 && sc <= 2.0 && Math.abs(sc - 1.0) > 0.01) {
+      const root = document.getElementById("hud-root");
+      root.style.transformOrigin = "top left";
+      root.style.transform = `scale(${sc})`;
+    }
 
     function setTrimBar(idDot, idVal, norm) {
       const v = Math.max(-0.5, Math.min(0.5, Number(norm || 0)));

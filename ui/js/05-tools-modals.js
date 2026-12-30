@@ -898,22 +898,26 @@ function kneeboardDiagramQuery() {
   const side = document.getElementById("kb-diag-side")?.value || "both";
   const layer = document.getElementById("kb-diag-layer")?.value || "both";
   const labels = document.getElementById("kb-diag-labels")?.value || "friendly";
+  const theme = document.getElementById("kb-diag-theme")?.value || "dark";
   const swap = document.getElementById("kb-diag-swap")?.checked ? "1" : "0";
   const aux = document.getElementById("kb-diag-aux")?.checked ? "1" : "0";
   return {
     side,
     layer,
     labels,
+    theme,
     swap,
     aux,
-    qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}&labels=${encodeURIComponent(labels)}&swap=${swap}&aux=${aux}`,
+    qs: `side=${encodeURIComponent(side)}&layer=${encodeURIComponent(layer)}&labels=${encodeURIComponent(labels)}&theme=${encodeURIComponent(theme)}&swap=${swap}&aux=${aux}`,
   };
 }
 
 function refreshKneeboardDiagramPreview() {
   if (kneeboardViewMode !== "diagram") return;
-  const { qs } = kneeboardDiagramQuery();
-  document.getElementById("kneeboard-diagram-img").src = `/api/kneeboard-diagram.svg?${qs}&t=${Date.now()}`;
+  const dq = kneeboardDiagramQuery();
+  const dw = document.getElementById("kneeboard-diagram-wrap");
+  if (dw) dw.style.background = dq.theme === "light" ? "#ffffff" : "#0b0f14";
+  document.getElementById("kneeboard-diagram-img").src = `/api/kneeboard-diagram.svg?${dq.qs}&t=${Date.now()}`;
 }
 
 function setKneeboardViewMode(mode) {
@@ -934,6 +938,7 @@ document.getElementById("btn-kb-mode-diagram").addEventListener("click", () => s
 document.getElementById("kb-diag-side")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-layer")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-labels")?.addEventListener("change", refreshKneeboardDiagramPreview);
+document.getElementById("kb-diag-theme")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-swap")?.addEventListener("change", refreshKneeboardDiagramPreview);
 document.getElementById("kb-diag-aux")?.addEventListener("change", refreshKneeboardDiagramPreview);
 
@@ -970,7 +975,8 @@ document.getElementById("btn-kneeboard-download").addEventListener("click", () =
 document.getElementById("btn-kneeboard-svg").addEventListener("click", async () => {
   const dq = kneeboardDiagramQuery();
   const ep = kneeboardViewMode === "diagram" ? `/api/kneeboard-diagram.svg?${dq.qs}` : "/api/kneeboard.svg";
-  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}` : "";
+  const themeTag = dq.theme === "light" ? "-light" : "";
+  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}${themeTag}` : "";
   try {
     const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -986,7 +992,8 @@ document.getElementById("btn-kneeboard-svg").addEventListener("click", async () 
 document.getElementById("btn-kneeboard-png").addEventListener("click", async () => {
   const dq = kneeboardDiagramQuery();
   const ep = kneeboardViewMode === "diagram" ? `/api/kneeboard-diagram.svg?${dq.qs}` : "/api/kneeboard.svg";
-  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}` : "";
+  const themeTag = dq.theme === "light" ? "-light" : "";
+  const suffix = kneeboardViewMode === "diagram" ? `-diagram-${dq.side}-${dq.layer}${themeTag}` : "";
   try {
     const res = await fetch(ep);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2336,5 +2343,57 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   if (dlg.open) dlg.close();
   else openShortcutsModal();
+});
+
+// ---------------------------------------------------------------------------
+// OBS / Stream Telemetry HUD URL Builder
+// ---------------------------------------------------------------------------
+function buildObsHudUrl() {
+  const p = new URLSearchParams();
+  if (document.getElementById("obs-opt-transparent")?.checked) p.set("transparent", "1");
+  if (document.getElementById("obs-opt-compact")?.checked) p.set("compact", "1");
+  if (document.getElementById("obs-opt-hide-top")?.checked) p.set("hide_top", "1");
+  if (document.getElementById("obs-opt-hide-trim")?.checked) p.set("hide_trim", "1");
+  if (document.getElementById("obs-opt-hide-ann")?.checked) p.set("hide_ann", "1");
+  const scale = document.getElementById("obs-opt-scale")?.value || "1";
+  if (scale && scale !== "1") p.set("scale", scale);
+  const qs = p.toString();
+  return `${window.location.origin}/hud${qs ? "?" + qs : ""}`;
+}
+
+function refreshObsHudBuilder() {
+  const url = buildObsHudUrl();
+  const inp = document.getElementById("obs-hud-url");
+  if (inp) inp.value = url;
+  const frm = document.getElementById("obs-hud-frame");
+  if (frm) frm.src = url;
+}
+
+function openObsHudModal() {
+  closeToolsPopover();
+  refreshObsHudBuilder();
+  document.getElementById("obs-hud-dialog")?.showModal();
+}
+
+document.getElementById("btn-obs-hud")?.addEventListener("click", openObsHudModal);
+for (const id of ["obs-opt-transparent", "obs-opt-compact", "obs-opt-hide-top", "obs-opt-hide-trim", "obs-opt-hide-ann", "obs-opt-scale"]) {
+  document.getElementById(id)?.addEventListener("change", refreshObsHudBuilder);
+}
+document.getElementById("btn-obs-hud-copy")?.addEventListener("click", async () => {
+  const url = document.getElementById("obs-hud-url")?.value || buildObsHudUrl();
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("Copied OBS Browser Source URL!");
+  } catch {
+    showToast("Copy failed — select URL manually.", true);
+  }
+});
+document.getElementById("btn-obs-hud-open")?.addEventListener("click", () => {
+  window.open(buildObsHudUrl(), "_blank");
+});
+document.getElementById("obs-hud-close")?.addEventListener("click", () => {
+  const frm = document.getElementById("obs-hud-frame");
+  if (frm) frm.src = "about:blank";
+  document.getElementById("obs-hud-dialog")?.close();
 });
 

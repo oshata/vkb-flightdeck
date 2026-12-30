@@ -51,13 +51,20 @@ jobs:
           PY
 
       - name: Compile-check Python modules
-        run: python3 -m py_compile vkb-tray.py port/auditor.py port/migration.py port/led.py port/sim_export.py port/sim_import.py port/sim_telemetry.py port/simulator.py port/snapshots.py port/diagnostics_bundle.py port/profile_library.py port/share.py port/steam_discovery.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py scripts/smoke-browser.py
+        run: python3 -m py_compile vkb-tray.py port/auditor.py port/migration.py port/led.py port/sim_export.py port/sim_import.py port/sim_telemetry.py port/simulator.py port/snapshots.py port/diagnostics_bundle.py port/profile_library.py port/share.py port/steam_discovery.py port/nvram.py port/capture.py port/zconfig.py port/web.py vkb-ac8-hotas.py vkb-ac8-configurator.py scripts/smoke-browser.py scripts/led-watch-test.py
 
       - name: Run unit test suite
         run: python3 -m unittest discover -s tests -v
 
       - name: Run headless browser console & DOM smoke check
         run: python3 scripts/smoke-browser.py
+
+      - name: Run CLI dry-run guardrails
+        run: |
+          bash scripts/install-linux.sh --dry-run
+          bash scripts/update-appimage.sh --dry-run
+          python3 vkb-tray.py --check-env
+          python3 scripts/led-watch-test.py --dry-run
 
   build-appimage:
     needs: test

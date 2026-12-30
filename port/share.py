@@ -552,8 +552,9 @@ def render_kneeboard_diagram_svg(
     labels: str = "friendly",
     swap_sides: bool = False,
     include_aux: bool = False,
+    theme: str = "dark",
 ) -> str:
-    """Render dark-mode VKB diagram overlay SVG with actual bound labels positioned on each slot."""
+    """Render dark-mode or light ink-saver VKB diagram overlay SVG with bound labels on each slot."""
     import pathlib
 
     settings = cfg.get("settings") or {}
@@ -569,6 +570,21 @@ def render_kneeboard_diagram_svg(
     lay_label = {"both": "Normal + Shift", "normal": "Normal Layer", "shift": "Shift Layer"}[lay]
     lbl_mode = "raw" if str(labels or "friendly").lower() == "raw" else "friendly"
     lbl_tag = "Raw Codes" if lbl_mode == "raw" else "Game Labels"
+
+    is_light = str(theme or "dark").lower() in ("light", "print", "ink-saver")
+    theme_tag = "Light (Ink-Saver)" if is_light else "Dark"
+    bg_canvas = "#ffffff" if is_light else "#0b0f14"
+    hdr_fill = "#f8fafc" if is_light else "#161b22"
+    hdr_stroke = "#cbd5e1" if is_light else "#2a303c"
+    hdr_title_col = "#0f172a" if is_light else "#eceff4"
+    hdr_sub_col = "#475569" if is_light else "#9099ab"
+    panel_fill = "#ffffff" if is_light else "#11161f"
+    panel_stroke = "#cbd5e1" if is_light else "#2a303c"
+    badge_fill = "#f1f5f9" if is_light else "#0f1520"
+    badge_stroke = "#94a3b8" if is_light else "#394152"
+    badge_txt = "#334155" if is_light else "#9099ab"
+    footer_col = "#334155" if is_light else "#9099ab"
+    watermark_col = "#64748b" if is_light else "#6e7681"
 
     s_diag = _MODEL_TO_DIAGRAM.get(stick_model, "gladiator")
     t_diag = _MODEL_TO_DIAGRAM.get(thr_model, "stecs")
@@ -608,19 +624,22 @@ def render_kneeboard_diagram_svg(
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" viewBox="0 0 {total_w} {total_h}">',
-        '<rect width="100%" height="100%" fill="#0b0f14"/>',
-        f'<rect x="{margin}" y="16" width="{total_w - margin * 2}" height="{hdr_h - 10}" rx="10" fill="#161b22" stroke="#2a303c"/>',
-        f'<text x="{margin + 18}" y="46" fill="#eceff4" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">VKB FlightDeck Diagram Kneeboard — {_esc(title)}</text>',
-        f'<text x="{margin + 18}" y="69" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Layer: {_esc(lay_label)}  |  Labels: {_esc(lbl_tag)}  |  Blue = Normal  |  Amber = Shift</text>',
+        f'<rect width="100%" height="100%" fill="{bg_canvas}"/>',
+        f'<rect x="{margin}" y="16" width="{total_w - margin * 2}" height="{hdr_h - 10}" rx="10" fill="{hdr_fill}" stroke="{hdr_stroke}"/>',
+        f'<text x="{margin + 18}" y="46" fill="{hdr_title_col}" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700">VKB FlightDeck Diagram Kneeboard — {_esc(title)}</text>',
+        f'<text x="{margin + 18}" y="69" fill="{hdr_sub_col}" font-family="ui-monospace, Menlo, monospace" font-size="13">Output Mode: {_esc(mode)}  |  Layer: {_esc(lay_label)}  |  Labels: {_esc(lbl_tag)}  |  Theme: {_esc(theme_tag)}</text>',
     ]
 
     dpaths = diagram_paths or {}
     for idx, (slot_side, diag_key, ptitle) in enumerate(panels):
         px = margin + idx * (panel_w + gap)
         py = hdr_h + 18
-        parts.append(f'<rect x="{px}" y="{py}" width="{panel_w}" height="{panel_h}" rx="10" fill="#11161f" stroke="#2a303c"/>')
+        parts.append(f'<rect x="{px}" y="{py}" width="{panel_w}" height="{panel_h}" rx="10" fill="{panel_fill}" stroke="{panel_stroke}"/>')
 
-        img_path = dpaths.get(f"{diag_key}-dark.png") or dpaths.get(f"{diag_key}.png")
+        if is_light:
+            img_path = dpaths.get(f"{diag_key}.png") or dpaths.get(f"{diag_key}-dark.png")
+        else:
+            img_path = dpaths.get(f"{diag_key}-dark.png") or dpaths.get(f"{diag_key}.png")
         if img_path and pathlib.Path(img_path).is_file():
             try:
                 raw_b64 = base64.b64encode(pathlib.Path(img_path).read_bytes()).decode("ascii")
@@ -631,7 +650,7 @@ def render_kneeboard_diagram_svg(
                 pass
         else:
             parts.append(
-                f'<text x="{px + panel_w // 2}" y="{py + panel_h // 2}" text-anchor="middle" fill="#3b4658" font-family="ui-monospace, Menlo, monospace" font-size="16">{_esc(ptitle)}</text>'
+                f'<text x="{px + panel_w // 2}" y="{py + panel_h // 2}" text-anchor="middle" fill="{hdr_sub_col}" font-family="ui-monospace, Menlo, monospace" font-size="16">{_esc(ptitle)}</text>'
             )
 
         boxes = bmap.get(diag_key) or (bmap["gladiator"] if slot_side == "stick" else bmap["stecs"])
@@ -642,19 +661,34 @@ def render_kneeboard_diagram_svg(
             rw = (float(wp) / 100.0) * panel_w
             rh = max(16.0, (float(hp) / 100.0) * panel_h)
             badge, lbl, s_lbl, assigned = _slot_binding_label(cfg, slot_side, str(slot_id), layer=lay, labels=lbl_mode)
-            if lay == "shift":
-                fill = "#2b2110" if assigned else "#141820"
-                stroke = "#e3b341" if assigned else "#2a303c"
-                txt_col = "#f5d77f" if assigned else "#6e7681"
-                disp = f"S:{s_lbl}" if s_lbl else "—"
+            if is_light:
+                if lay == "shift":
+                    fill = "#fef3c7" if assigned else "#f8fafc"
+                    stroke = "#d97706" if assigned else "#cbd5e1"
+                    txt_col = "#92400e" if assigned else "#94a3b8"
+                    disp = f"S:{s_lbl}" if s_lbl else "—"
+                else:
+                    fill = "#e0f2fe" if assigned else "#f8fafc"
+                    stroke = "#0284c7" if assigned else "#cbd5e1"
+                    if s_lbl and lbl == "—":
+                        fill = "#fef3c7"
+                        stroke = "#d97706"
+                    txt_col = "#0f172a" if assigned else "#94a3b8"
+                    disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
             else:
-                fill = "#122436" if assigned else "#141820"
-                stroke = "#4d9de0" if assigned else "#2a303c"
-                if s_lbl and lbl == "—":
-                    fill = "#2b2110"
-                    stroke = "#e3b341"
-                txt_col = "#eceff4" if assigned else "#6e7681"
-                disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
+                if lay == "shift":
+                    fill = "#2b2110" if assigned else "#141820"
+                    stroke = "#e3b341" if assigned else "#2a303c"
+                    txt_col = "#f5d77f" if assigned else "#6e7681"
+                    disp = f"S:{s_lbl}" if s_lbl else "—"
+                else:
+                    fill = "#122436" if assigned else "#141820"
+                    stroke = "#4d9de0" if assigned else "#2a303c"
+                    if s_lbl and lbl == "—":
+                        fill = "#2b2110"
+                        stroke = "#e3b341"
+                    txt_col = "#eceff4" if assigned else "#6e7681"
+                    disp = lbl if not s_lbl else f"{lbl} · S:{s_lbl}"
             if len(disp) > 25:
                 disp = disp[:24] + "…"
 
@@ -668,18 +702,18 @@ def render_kneeboard_diagram_svg(
                 bx = px + (float(bxp) / 100.0) * panel_w
                 bw = max(22.0, (float(bwp) / 100.0) * panel_w)
                 parts.append(
-                    f'<rect x="{bx:.1f}" y="{ry:.1f}" width="{bw:.1f}" height="{rh:.1f}" rx="3" fill="#0f1520" stroke="#394152" stroke-width="0.9"/>'
+                    f'<rect x="{bx:.1f}" y="{ry:.1f}" width="{bw:.1f}" height="{rh:.1f}" rx="3" fill="{badge_fill}" stroke="{badge_stroke}" stroke-width="0.9"/>'
                 )
                 parts.append(
-                    f'<text x="{bx + bw / 2.0:.1f}" y="{ry + rh * 0.70:.1f}" text-anchor="middle" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="9.5" font-weight="700">{_esc(badge)}</text>'
+                    f'<text x="{bx + bw / 2.0:.1f}" y="{ry + rh * 0.70:.1f}" text-anchor="middle" fill="{badge_txt}" font-family="ui-monospace, Menlo, monospace" font-size="9.5" font-weight="700">{_esc(badge)}</text>'
                 )
 
         parts.append(
-            f'<text x="{px + 10}" y="{py + panel_h + 18}" fill="#9099ab" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">{_esc(ptitle.upper())}</text>'
+            f'<text x="{px + 10}" y="{py + panel_h + 18}" fill="{footer_col}" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">{_esc(ptitle.upper())}</text>'
         )
 
     parts.append(
-        f'<text x="{margin}" y="{total_h - 10}" fill="#6e7681" font-family="ui-monospace, Menlo, monospace" font-size="11">VKB FlightDeck — https://oshata.github.io/vkb-flightdeck/</text>'
+        f'<text x="{margin}" y="{total_h - 10}" fill="{watermark_col}" font-family="ui-monospace, Menlo, monospace" font-size="11">VKB FlightDeck — https://oshata.github.io/vkb-flightdeck/</text>'
     )
     parts.append("</svg>")
     return "\n".join(parts)

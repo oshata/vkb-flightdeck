@@ -521,25 +521,44 @@ def step_button_ramp(cur: float, direction: int, rate: float, dt: float) -> floa
 
 
 def compute_axis_profiler_stats(samples, lo: int, hi: int) -> dict:
-    """Compute polling rate (Hz), noise span, jitter %, and suggested deadzone from (ts, val) samples."""
+    """Compute polling rate (Hz), raw span, detrended sensor jitter %, and suggested deadzone."""
     if not samples:
         return {"hz": 0.0, "span": 0, "jitter_pct": 0.0, "recommended_deadzone": 0.02, "recent": []}
     pts = list(samples)
+    ts_list = [float(t) for t, _v in pts]
     vals = [float(v) for _t, v in pts]
+    n = len(vals)
     span_range = max(1.0, float(hi - lo))
     vmin, vmax = min(vals), max(vals)
     raw_span = vmax - vmin
-    mean = sum(vals) / len(vals)
-    var = sum((v - mean) ** 2 for v in vals) / len(vals)
-    stddev = math.sqrt(var)
-    jitter_pct = round((stddev / span_range) * 100.0, 3)
-    rec_dz = max(0.01, min(0.15, round((raw_span / span_range) * 1.5, 3)))
+
+    # OLS linear detrending over time so intentional constant-velocity lever travel is not counted as jitter
+    t_mean = sum(ts_list) / n
+    v_mean = sum(vals) / n
+    t_var = sum((t - t_mean) ** 2 for t in ts_list)
+    slope = (sum((ts_list[i] - t_mean) * (vals[i] - v_mean) for i in range(n)) / t_var) if t_var > 1e-9 else 0.0
+    residuals = [vals[i] - (v_mean + slope * (ts_list[i] - t_mean)) for i in range(n)]
+    ols_stddev = math.sqrt(sum(r * r for r in residuals) / n)
+    ols_span = max(residuals) - min(residuals) if residuals else 0.0
+
+    # Second-difference high-pass noise estimator (insensitive to smooth curved acceleration too)
+    if n >= 3:
+        d2 = [(vals[i] - 2.0 * vals[i - 1] + vals[i - 2]) / math.sqrt(6.0) for i in range(2, n)]
+        diff2_rms = math.sqrt(sum(x * x for x in d2) / len(d2))
+        noise_rms = min(ols_stddev, diff2_rms)
+    else:
+        noise_rms = ols_stddev
+
+    eff_noise_span = min(ols_span, 4.0 * noise_rms)
+    jitter_pct = round((noise_rms / span_range) * 100.0, 3)
+    rec_dz = max(0.01, min(0.15, round((eff_noise_span / span_range) * 1.5, 3)))
+
     hz = 0.0
-    if len(pts) >= 2:
-        dt = float(pts[-1][0]) - float(pts[0][0])
+    if n >= 2:
+        dt = ts_list[-1] - ts_list[0]
         if dt > 1e-4:
-            hz = round(min(2000.0, (len(pts) - 1) / dt), 1)
-    recent = [round((float(v) - float(lo)) / span_range, 4) for _t, v in pts[-32:]]
+            hz = round(min(2000.0, (n - 1) / dt), 1)
+    recent = [round((v - float(lo)) / span_range, 4) for v in vals[-32:]]
     return {
         "hz": hz,
         "span": int(round(raw_span)),

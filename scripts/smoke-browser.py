@@ -91,6 +91,7 @@ def main() -> int:
             ("/?modal=kneeboard-diagram", [r'<dialog[^>]*id="kneeboard-dialog"[^>]*open', r'id="kneeboard-diagram-img"']),
             ("/?modal=setup", [r'<dialog[^>]*id="setup-dialog"[^>]*open', r'id="setup-cli-switch-cmd"']),
             ("/?modal=shortcuts", [r'<dialog[^>]*id="shortcuts-dialog"[^>]*open']),
+            ("/?modal=obs-hud", [r'<dialog[^>]*id="obs-hud-dialog"[^>]*open', r'id="obs-hud-url"']),
             ("/hud", [r'id="ann-gear"', r'id="ann-brk"', r'id="hud-stick-dot"']),
         ]
         try:

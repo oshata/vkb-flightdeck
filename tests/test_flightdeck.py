@@ -3621,6 +3621,85 @@ class HotasBridgeModeTests(unittest.TestCase):
         # 3. ?view= query param support in HTML_PAGE
         self.assertIn('new URLSearchParams(window.location.search).get("view")', cfg_mod.HTML_PAGE)
 
+    def test_v0313_motion_aware_jitter_light_kneeboard_obs_hud_and_led_script(self):
+        """v0.3.13: Motion-aware jitter profiler, Virtual HOTAS pill, light ink-saver kneeboard, OBS HUD builder, LED watch script."""
+        import subprocess
+        import sys
+        import threading
+        import urllib.request
+        from port.share import render_kneeboard_diagram_svg
+
+        cfg_mod = _load_configurator()
+
+        # 1. Motion-aware Hall-sensor jitter profiler: smooth linear lever movement should NOT trigger high jitter/deadzone
+        smooth_ramp = [(i * 0.004, 0.809 - i * 0.0011) for i in range(120)]
+        ramp_stats = self.hotas_mod.compute_axis_profiler_stats(smooth_ramp, 0.0, 1.0)
+        self.assertLess(ramp_stats["jitter_pct"], 0.25)
+        self.assertLessEqual(ramp_stats["recommended_deadzone"], 0.02)
+
+        # Stationary alternating high-frequency sensor noise MUST still be detected
+        noisy_flat = [(i * 0.004, 0.50 + (0.04 if i % 2 == 0 else -0.04)) for i in range(80)]
+        noisy_stats = self.hotas_mod.compute_axis_profiler_stats(noisy_flat, 0.0, 1.0)
+        self.assertGreater(noisy_stats["jitter_pct"], 3.0)
+        self.assertGreater(noisy_stats["recommended_deadzone"], 0.05)
+
+        # 2. Top-bar Virtual HOTAS pill label + Light Kneeboard UI + OBS HUD Builder + hud.html query flags
+        self.assertIn('"Virtual HOTAS"', cfg_mod.HTML_PAGE)
+        self.assertIn('id="kb-diag-theme"', cfg_mod.HTML_PAGE)
+        self.assertIn('id="obs-hud-dialog"', cfg_mod.HTML_PAGE)
+        self.assertIn('modalParam === "obs-hud"', cfg_mod.HTML_PAGE)
+        hud_html = (ROOT / "port" / "hud.html").read_text(encoding="utf-8")
+        for flag in ("hide_top", "hide_trim", "hide_ann", "scale"):
+            self.assertIn(flag, hud_html)
+
+        # 3. Light (Ink-Saver) Kneeboard Diagram SVG rendering + HTTP ?theme=light route
+        import copy
+        svg_light = render_kneeboard_diagram_svg(copy.deepcopy(cfg_mod.DEFAULT_CONFIG), theme="light")
+        self.assertIn("Light (Ink-Saver)", svg_light)
+        self.assertIn('fill="#ffffff"', svg_light)
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0313-") as td:
+            old_dir, old_cfg, old_prof, old_pause = (
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH
+            )
+            cfg_mod.CONFIG_DIR = td
+            cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+            cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+            cfg_mod.PAUSE_PATH = os.path.join(td, "paused")
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                url = f"http://127.0.0.1:{srv.server_address[1]}/api/kneeboard-diagram.svg?theme=light"
+                body = opener.open(url, timeout=5).read().decode("utf-8")
+                self.assertIn("Light (Ink-Saver)", body)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
+                    old_dir, old_cfg, old_prof, old_pause
+                )
+
+        # 4. RAM-only LED watch test script dry-run
+        led_script = ROOT / "scripts" / "led-watch-test.py"
+        self.assertTrue(led_script.is_file())
+        proc = subprocess.run(
+            [sys.executable, str(led_script), "--dry-run"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[dry-run] RAM-only 0xA5 0x0A LED sweep", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -3,7 +3,22 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
-## [0.3.12] - Unreleased (`main`)
+## [0.3.13] - 2026-12-30
+
+### Added
+- **Ink-Saver (Light / Print) Kneeboard Diagram Theme** (`port/share.py`, `GET /api/kneeboard-diagram.svg?theme=dark|light`, `#kb-diag-theme`): switch Diagram Overlay previews and SVG/PNG exports between **Dark (Screen)** and **Light (Print Ink-Saver)** using light VKB diagrams and a printer-friendly white/slate palette.
+- **OBS / Stream Telemetry HUD URL Builder** (`port/hud.html`, `#obs-hud-dialog`, `/?modal=obs-hud`): added `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, and `?scale=` query options to `/hud`, plus an interactive **OBS / HUD Overlay Builder…** dialog with checkboxes, scale selector, 1-click Copy URL, and live preview `<iframe>`.
+- **Interactive RAM-Only Visual RGB LED Sweep Script** (`scripts/led-watch-test.py`): safe, zero-flash-write `0xA5 0x0A` sweep (`RED → GREEN → BLUE → AMBER BLINK → IDLE DIM BLUE`) across all connected VKB controllers (`--dry-run` verified in CI).
+- **CI Dry-Run Guardrails** (`.github/workflows/ci-release.yml`): added automated dry-run verification of `install-linux.sh --dry-run`, `update-appimage.sh --dry-run`, `vkb-tray.py --check-env`, and `scripts/led-watch-test.py --dry-run`.
+
+### Fixed
+- **Motion-Aware Hall-Sensor Jitter Profiler** (`vkb-ac8-hotas.py` `compute_axis_profiler_stats`): detrends intentional smooth lever movement via OLS linear regression + 2nd-difference high-pass RMS so moving the STECS throttle smoothly no longer falsely triggers high jitter % or inflated deadzone suggestions, while still catching stationary sensor noise.
+- **Top-Bar `#bridge-pill` Mode Label in `hotas` Mode** (`ui/js/03-tuning-views.js`): displays `Bridge: Virtual HOTAS (Grabbed)` instead of `Bridge: Xbox+KB (Grabbed)` when running Combined Virtual HOTAS mode.
+
+### Changed
+- Rolls up all `0.3.12` real-hardware shakeout fixes and `0.3.13` additions since `v0.3.11` into the published `v0.3.13` GitHub Release.
+
+## [0.3.12] - 2026-12-30 (`main`)
 
 ### Fixed
 - **Combined Virtual HOTAS Self-Capture (`0x231D:0xF001`)** (`vkb-ac8-configurator.py`, `vkb-ac8-hotas.py`): excluded FlightDeck's own `VKB FlightDeck Combined HOTAS` virtual `uinput` device (`PID 0xF001`) from `classify_vkb_device()`, `detect_vkb_model()`, `find_vkb_devices()`, `input_listener()`, `_list_vkb_sysfs_events()`, and `/api/diagnostics` so the bridge never opens or `EVIOCGRAB`s its own virtual output device into the `aux` slot. Also tightened Omni Throttle (`ota`) model matching so the substring `"ota"` inside `"hotas"` no longer mis-detects as `ota_left`.

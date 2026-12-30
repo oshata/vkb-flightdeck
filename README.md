@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-171%20passing-3fb97a?style=flat-square" alt="171 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-172%20passing-3fb97a?style=flat-square" alt="172 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -82,14 +82,14 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
 - **Automatic Config Snapshot History ("Time Machine") & Diff Previews:** Auto-keeps up to 30 timestamped snapshots before every save, import, library load, or reset, with field-level diff previews before applying snapshots, library profiles, or external imports.
-- **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded dark VKB diagrams with **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, **Game Labels / Raw Codes**, **Swap L/R**, and **+ Aux** panel switchers (SVG & 2× PNG export).
+- **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded VKB diagrams with **Dark (Screen) / Light (Print Ink-Saver)** theme, **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, **Game Labels / Raw Codes**, **Swap L/R**, and **+ Aux** panel switchers (SVG & 2× PNG export).
 - **Custom Game Labels, Markdown/Reddit Export & `?` Cheatsheet:** Override action names for any custom sim (`Custom Labels…`), copy formatted Reddit/Discord Markdown tables alongside `VKB1:…` share codes, press `?` for a quick shortcuts reference, and watch a live input dot inside the Multi-Point Custom Curve Editor.
 - **Cross-Desktop Linux Tray & Packaging Recipes:** `vkb-tray.py` auto-selects `AyatanaAppIndicator3`, `AppIndicator3`, or `Gtk.StatusIcon` (with `--check-env`), OSD notifications fall back to `gdbus` when `notify-send` is missing, plus `scripts/install-linux.sh` and reference recipes in [`packaging/`](packaging/README.md).
 - **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
 - **Headless CLI Status & Profile Switcher:** Run `--status`, `--list-profiles`, and `--switch-profile <name>` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs & Per-Profile Palette `[Experimental]`:** Opt-in RAM-only LED state driver (`0xA5 0x0A`, zero flash writes) with a custom RGB/blink-mode palette editor for Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial 1–5.
-- **Second-Monitor / OBS Telemetry HUD (`/hud`):** Standalone overlay (`?transparent=1`, `?compact=1`) showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
+- **Second-Monitor / OBS Telemetry HUD (`/hud`) & URL Builder:** Standalone overlay (`?transparent=1`, `?compact=1`, `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, `?scale=`) plus an interactive **OBS / HUD Overlay Builder** modal with live preview showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
 - **True Sim Telemetry Sync (Elite + Star Citizen + DCS + X-Plane + MSFS):** Reads Elite Dangerous `Status.json`, Star Citizen `Game.log`, X-Plane binary `DATA` UDP, DCS World `Export.lua` UDP, and an optional MSFS SimConnect UDP bridge script (`/api/sim-telemetry/msfs-bridge`) to drive `/hud` annunciators and sim-synced Reactive Cockpit LEDs.
 - **Community Profile Library & In-App Browser:** Searchable browser with 8 curated starter profiles across Arcade, Combat Sim, Space Sim, and Civilian setups — preserves your personal `pdf_slots`, calibration, watchers, and Mode Dial mappings.
 - **Axis Jitter & Polling-Rate (Hz) Profiler:** Real-time polling rate, peak jitter %, suggested deadzone, and live sparkline inside Axis Monitor & Tester.
@@ -136,6 +136,8 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 | ![Kneeboard Diagram Overlay](docs/screenshots/kneeboard-diagram.png) | ![Binding Coverage and Dead-Button Auditor](docs/screenshots/binding-auditor.png) |
 | **Custom Game Action Labels** | **Keyboard Shortcuts Cheatsheet (`?`)** |
 | ![Custom Game Action Labels](docs/screenshots/custom-labels.png) | ![Keyboard Shortcuts Cheatsheet](docs/screenshots/shortcuts-cheatsheet.png) |
+| **OBS / Stream HUD Overlay Builder** | |
+| ![OBS Telemetry HUD Builder](docs/screenshots/obs-hud-builder.png) | |
 
 <p align="center">
   <img src="docs/screenshots/hardware-bench.png" width="90%" alt="Hardware Bench [Experimental]" /><br />

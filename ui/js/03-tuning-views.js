@@ -437,7 +437,7 @@ function updatePauseBtn(paused) {
 function updateBridgeUI(running, paused, grabbed, mode) {
   const p = document.getElementById("bridge-pill");
   const btn = document.getElementById("btn-bridge");
-  const m = mode === "thrustmaster" ? "TM HOTAS" : "Xbox+KB";
+  const m = mode === "hotas" ? "Virtual HOTAS" : (mode === "thrustmaster" ? "TM HOTAS" : "Xbox+KB");
   if (!running) {
     p.textContent = "Bridge: Stopped"; p.className = "pill bad"; btn.textContent = "Start Bridge";
   } else if (paused) {
@@ -493,6 +493,7 @@ async function load() {
   else if (modalParam === "audit") openAuditModal();
   else if (modalParam === "shortcuts") openShortcutsModal();
   else if (modalParam === "custom-labels") openCustomLabelsModal();
+  else if (modalParam === "obs-hud") openObsHudModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     setKneeboardViewMode("table");
