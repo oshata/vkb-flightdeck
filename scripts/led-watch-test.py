@@ -44,6 +44,8 @@ def _parse_ids(raw: str) -> list[int]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="RAM-only visual RGB LED sweep for VKB controllers (zero flash writes).")
     ap.add_argument("--dry-run", action="store_true", help="Print planned sequence without opening HID devices")
+    ap.add_argument("--restore", action="store_true", help="Immediately restore LEDs to steady non-blinking dim blue and exit")
+    ap.add_argument("--off", action="store_true", help="Immediately turn the target LED IDs off (led_mode=0) and exit")
     ap.add_argument("--hold", type=float, default=2.5, help="Seconds to hold each color step (default: 2.5)")
     ap.add_argument("--ids", default="0,1,10,11", help="Comma-separated LED IDs to test (default: 0,1,10,11)")
     args = ap.parse_args(argv)
@@ -52,6 +54,12 @@ def main(argv=None) -> int:
     hold_s = max(0.2, min(10.0, float(args.hold)))
 
     if args.dry_run:
+        if args.restore:
+            print(f"[dry-run] RAM-only 0xA5 0x0A LED restore (steady dim blue) on IDs={led_ids}")
+            return 0
+        if args.off:
+            print(f"[dry-run] RAM-only 0xA5 0x0A LED off on IDs={led_ids}")
+            return 0
         print(f"[dry-run] RAM-only 0xA5 0x0A LED sweep on IDs={led_ids}, hold={hold_s:.1f}s/step (zero flash writes)")
         for idx, (label, rgb, mode) in enumerate(STEPS, 1):
             print(f"  [{idx}/{len(STEPS)}] {label} rgb={rgb} mode={mode}")
@@ -83,6 +91,21 @@ def main(argv=None) -> int:
     print(f"Running RAM-only 0xA5 0x0A LED watch test on {len(opened)} controller(s): {[n for n, _, _ in opened]}")
     print(f"LED IDs: {led_ids} | Hold: {hold_s:.1f}s/step | Zero flash writes")
     try:
+        if args.off:
+            entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in led_ids]
+            print("[off] LEDS OFF rgb=(0,0,0) mode=off", flush=True)
+            for _name, lnk, cfg in opened:
+                send_led_test(lnk, cfg, entries)
+            print("LED_OFF_DONE")
+            return 0
+        if args.restore:
+            entries = [pack_led_entry(lid, 0, 1, 4, color_mode=0, led_mode=LED_MODES["constant"]) for lid in led_ids]
+            print("[restore] STEADY IDLE DIM BLUE rgb=(0,1,4) mode=constant", flush=True)
+            for _name, lnk, cfg in opened:
+                send_led_test(lnk, cfg, entries)
+            print("LED_RESTORE_DONE")
+            return 0
+
         for idx, (label, (r, g, b), mode) in enumerate(STEPS, 1):
             lm = LED_MODES[mode]
             entries = [pack_led_entry(lid, r, g, b, color_mode=0, led_mode=lm) for lid in led_ids]

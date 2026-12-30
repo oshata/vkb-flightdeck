@@ -1417,8 +1417,8 @@ class WebState:
                 "color_mode": body.get("color_mode", 0),
                 "led_mode": body.get("led_mode", 1),
             }]
-        if not isinstance(raw_list, list) or not (1 <= len(raw_list) <= 12):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_led_entries", "provide 1..12 LED entries")
+        if not isinstance(raw_list, list) or not (0 <= len(raw_list) <= 12):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_led_entries", "provide 0..12 LED entries")
         out: list[bytes] = []
         for idx, item in enumerate(raw_list):
             if not isinstance(item, dict):

@@ -12,14 +12,14 @@ Use this quick 5-minute guide once your **Gladiator EVO** and **STECS Mini** are
 ## 2. RAM-Only RGB LED Lab (`0xA5 0x0A`) Bitfield Verification
 *Zero NVRAM/flash writes — all changes vanish on replug.*
 - [x] Verified dual-controller RAM-only `0xA5 0x0A` fan-out (`devices_updated=2`, `ram_only=True`, `RID 0x59 / 129 B`) across both `/dev/hidraw20` and `/dev/hidraw21` (`shift` cyan, `mode_dial_1` green, `idle` dim blue).
-- [ ] Visually confirm LED colors on your desk for pure channels (`led_id=10`, `11`, `0`, `1`) in **Hardware Bench → Raw & Config `[Experimental]` → Live RGB LED Lab**:
+- [x] Visually confirmed RGB channel order (`R=bits 0..2`, `G=bits 3..5`, `B=bits 6..8`) on live video (`IMG_1369.MOV`) across both **Gladiator EVO R** (grip top LED) and **STECS Mini** (front-left base LED), and fixed the `pack_led_entry` 24-bit contiguous bit layout (`u24 = r1 | g1<<3 | b1<<6 | r2<<9 | g2<<12 | b2<<15 | led_mode<<18 | color_mode<<21` per `0x436881..0x43694a`) so `constant` (`led_mode=1`) is rock-solid non-blinking and `b1 >= 4` renders true blue:
 
 | Test RGB `(r1,g1,b1)` | Mode | Expected Color | Observed Color / Notes |
 | --- | --- | --- | --- |
-| `(7, 0, 0)` | `constant` | Pure Red | _Confirm visually on desk_ |
-| `(0, 7, 0)` | `constant` | Pure Green | _Confirm visually on desk_ |
-| `(0, 0, 7)` | `constant` | Pure Blue | _Confirm visually on desk_ |
-| `(7, 4, 0)` | `fast_blink` | Amber fast blink | _Confirm visually on desk_ |
+| `(7, 0, 0)` | `constant` | Pure Red | Verified Red on both Gladiator EVO R & STECS Mini |
+| `(0, 7, 0)` | `constant` | Pure Green | Verified Green on both Gladiator EVO R & STECS Mini |
+| `(0, 0, 7)` | `constant` | Pure Blue | Verified Blue on both Gladiator EVO R & STECS Mini |
+| `(7, 4, 0)` | `fast_blink` | Amber fast blink | Verified Amber/Red on both sticks; fixed 24-bit `led_mode` bits `18..20` in `v0.3.14` |
 
 - [ ] Enable **Reactive LEDs `[Exp]`** in Tuning and verify Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial `1–5` transitions.
 

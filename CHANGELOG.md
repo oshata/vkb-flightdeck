@@ -3,6 +3,15 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.14] - 2026-12-30 (`main`)
+
+### Fixed
+- **Exact 24-Bit VKB RAM-Only LED Bit Packing** (`port/led.py`, `scripts/led-watch-test.py`): fixed `pack_led_entry()` to match VKBDevCfg-C's exact 24-bit contiguous little-endian wire layout disassembled from `0x436881..0x43694a` (`u24 = r1 | g1<<3 | b1<<6 | r2<<9 | g2<<12 | b2<<15 | led_mode<<18 | color_mode<<21`). Previously `b1`'s MSB spilled into `entry[3]` bit 0 and `led_mode` was shifted `<< 4` instead of `<< 2`, causing `constant` (`led_mode=1`) to land as `ultra_fast` blinking (`4`) and turning `rgb=(0, 1, 4)` flashing green on real Gladiator EVO R + STECS Mini hardware.
+- **Reactive LED Auto-Restore on Disable** (`port/led.py`): disabling Reactive Cockpit LEDs now automatically sends a steady `constant` idle packet so controllers are never left mid-blink.
+
+### Added
+- **`unpack_led_entry()` & `--restore` / `--off` CLI Flags** (`port/led.py`, `scripts/led-watch-test.py`, `port/web.py`): added inverse 4-byte LED entry decoder, immediate `--restore` (steady dim blue) and `--off` flags to `scripts/led-watch-test.py`, and allowed `0..12` entries in `port/web.py`.
+
 ## [0.3.13] - 2026-12-30
 
 ### Added

@@ -66,4 +66,9 @@ RAM-only (zero flash writes). Disassembled directly from `VKBDevCfg-C.exe` v0.93
   - `buf[3..4]` = `crc16_fast(buf[5 : 5 + count * 3 + 3])` (little-endian; exact length formula `lea (%ebx,%ebx,2),%ecx; add $3,%cx` @ `0x423a42`)
   - `buf[5..6]` = 2-byte nonce (`rand() % 0xFF`)
   - `buf[7]` = `count` (number of packed LED entries, `0..12`)
-  - `buf[8..]` = `count` × 4-byte entries `[led_id & 0x7F, byte1, byte2, byte3]` (up to 12 entries from `0x4d78 + i*6` Classic / `0x4f58 + i*6` NG when `(entry[3] & 0x10) != 0`).
+  - `buf[8..]` = `count` × 4-byte entries `[led_id & 0x7F, u24[7:0], u24[15:8], u24[23:16]]` (up to 12 entries from `0x4d78 + i*6` Classic / `0x4f58 + i*6` NG when `(entry[3] & 0x10) != 0`).
+  - **24-bit LED Entry Bitfield** (disassembled from `0x436881..0x43694a` & `LedNTestChange` @ `0x4298bc`, confirmed visually on real Gladiator EVO R + STECS Mini hardware):
+    - `u24` bits `0..2`: `r1` (`0..7`), bits `3..5`: `g1` (`0..7`), bits `6..8`: `b1` (`0..7`, MSB in `entry[2]` bit 0)
+    - `u24` bits `9..11`: `r2` (`0..7`), bits `12..14`: `g2` (`0..7`), bits `15..17`: `b2` (`0..7`)
+    - `u24` bits `18..20`: `led_mode` (`0=off, 1=constant, 2=slow_blink, 3=fast_blink, 4=ultra_fast`)
+    - `u24` bits `21..23`: `color_mode` (`0=color1, 1=color2, 2=color1/2, 3=color1+2, 4=color1-2`)

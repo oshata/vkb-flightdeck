@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-172%20passing-3fb97a?style=flat-square" alt="172 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-173%20passing-3fb97a?style=flat-square" alt="173 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;

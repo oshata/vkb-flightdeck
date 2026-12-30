@@ -22,8 +22,10 @@ LED_MODES = {
 COLOR_MODES = {
     "color1": 0,
     "color2": 1,
-    "color1_plus_2": 2,
-    "color1_alt_2": 3,
+    "color1_div_2": 2,
+    "color1_alt_2": 2,
+    "color1_plus_2": 3,
+    "color1_minus_2": 4,
 }
 
 
@@ -39,18 +41,54 @@ def pack_led_entry(
     color_mode: int = 0,
     led_mode: int = 1,
 ) -> bytes:
-    """Pack a single 4-byte LED slot: [led_id & 0x7F, color1_byte, color2_byte, mode_byte]."""
+    """Pack a single 4-byte LED slot matching VKBDevCfg-C (0x436881..0x43694a).
+
+    Wire layout: [led_id & 0x7F, u24[7:0], u24[15:8], u24[23:16]] where u24 packs
+    eight contiguous 3-bit fields:
+      bits  0..2 : r1 (0..7)
+      bits  3..5 : g1 (0..7)
+      bits  6..8 : b1 (0..7)
+      bits  9..11: r2 (0..7)
+      bits 12..14: g2 (0..7)
+      bits 15..17: b2 (0..7)
+      bits 18..20: led_mode (0=off, 1=constant, 2=slow_blink, 3=fast_blink, 4=ultra_fast)
+      bits 21..23: color_mode (0=color1, 1=color2, 2=color1/2, 3=color1+2, 4=color1-2)
+    """
     lid = max(0, min(127, int(led_id))) & 0x7F
     cr1, cg1, cb1 = (max(0, min(7, int(c))) for c in (r1, g1, b1))
     cr2, cg2, cb2 = (max(0, min(7, int(c))) for c in (r2, g2, b2))
-    cm = max(0, min(3, int(color_mode))) & 0x03
+    cm = max(0, min(7, int(color_mode))) & 0x07
     lm = max(0, min(7, int(led_mode))) & 0x07
 
-    # 3-bit RGB packed cleanly across 9 bits (r:0..2, g:3..5, b:6..7) plus mode/color flags
-    byte1 = (cr1 & 0x07) | ((cg1 & 0x07) << 3) | ((cb1 & 0x03) << 6)
-    byte2 = (cr2 & 0x07) | ((cg2 & 0x07) << 3) | ((cb2 & 0x03) << 6)
-    byte3 = ((cb1 >> 2) & 0x01) | (((cb2 >> 2) & 0x01) << 1) | (cm << 2) | (lm << 4)
-    return bytes([lid, byte1, byte2, byte3])
+    u24 = (
+        (cr1 & 0x07)
+        | ((cg1 & 0x07) << 3)
+        | ((cb1 & 0x07) << 6)
+        | ((cr2 & 0x07) << 9)
+        | ((cg2 & 0x07) << 12)
+        | ((cb2 & 0x07) << 15)
+        | ((lm & 0x07) << 18)
+        | ((cm & 0x07) << 21)
+    )
+    return bytes([lid, u24 & 0xFF, (u24 >> 8) & 0xFF, (u24 >> 16) & 0xFF])
+
+
+def unpack_led_entry(entry: bytes) -> dict[str, int]:
+    """Unpack a 4-byte VKB ProfileIDChange LED entry back into named fields."""
+    if len(entry) != 4:
+        raise ValueError(f"LED entry must be exactly 4 bytes (got {len(entry)})")
+    u24 = entry[1] | (entry[2] << 8) | (entry[3] << 16)
+    return {
+        "led_id": entry[0] & 0x7F,
+        "r1": u24 & 0x07,
+        "g1": (u24 >> 3) & 0x07,
+        "b1": (u24 >> 6) & 0x07,
+        "r2": (u24 >> 9) & 0x07,
+        "g2": (u24 >> 12) & 0x07,
+        "b2": (u24 >> 15) & 0x07,
+        "led_mode": (u24 >> 18) & 0x07,
+        "color_mode": (u24 >> 21) & 0x07,
+    }
 
 
 def build_led_test_report(
@@ -293,6 +331,22 @@ class ReactiveLedController:
         import time
 
         if not enabled:
+            if self._last_entries is not None:
+                links = self._ensure_links()
+                if links:
+                    from .config import Config
+
+                    idle_rgb = DEFAULT_REACTIVE_RULES["idle"]["rgb"]
+                    restore_entries = [
+                        pack_led_entry(led_id, *idle_rgb, color_mode=0, led_mode=LED_MODES["constant"])
+                    ]
+                    for lnk, rid, rsize in list(links):
+                        try:
+                            send_led_test(lnk, Config(report_id=rid, report_size=rsize), restore_entries)
+                        except Exception:
+                            pass
+                self._last_entries = None
+                self.last_state = ""
             return None
         t = time.monotonic() if now is None else float(now)
         merged = normalize_reactive_rules(rules) if rules else None

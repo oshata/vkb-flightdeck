@@ -3700,6 +3700,57 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("[dry-run] RAM-only 0xA5 0x0A LED sweep", proc.stdout)
 
+    def test_v0314_exact_vkb_24bit_led_packing_and_restore(self):
+        """v0.3.14: Exact 24-bit contiguous VKB LED bitfield (0x436881..0x43694a), unpack round-trip, and disable restore."""
+        import subprocess
+        import sys
+        from port.led import LED_MODES, ReactiveLedController, pack_led_entry, unpack_led_entry
+
+        # 1. Exact bit-packing check for IDLE DIM BLUE (0, 1, 4) constant (led_mode=1, color_mode=0):
+        # u24 = (0) | (1 << 3) | (4 << 6) | (1 << 18) = 0x040108 -> [10, 0x08, 0x01, 0x04]
+        ent = pack_led_entry(10, 0, 1, 4, color_mode=0, led_mode=LED_MODES["constant"])
+        self.assertEqual(ent, bytes([10, 0x08, 0x01, 0x04]))
+        self.assertEqual(
+            unpack_led_entry(ent),
+            {"led_id": 10, "r1": 0, "g1": 1, "b1": 4, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+        )
+
+        # 2. Full 8-field 3-bit round-trip (0..7) matching 0x436881..0x43694a
+        ent2 = pack_led_entry(11, 7, 5, 6, 3, 2, 7, color_mode=3, led_mode=4)
+        self.assertEqual(
+            unpack_led_entry(ent2),
+            {"led_id": 11, "r1": 7, "g1": 5, "b1": 6, "r2": 3, "g2": 2, "b2": 7, "led_mode": 4, "color_mode": 3},
+        )
+
+        # 3. ReactiveLedController restores steady constant idle LED when disabled after blinking
+        class _FakeLink:
+            def __init__(self):
+                self.sent = []
+            def send_feature(self, buf):
+                self.sent.append(bytes(buf))
+                return 1
+            def close(self):
+                pass
+
+        lnk = _FakeLink()
+        ctrl = ReactiveLedController(link=lnk, min_interval=0.0)
+        res = ctrl.update({"paused": True}, enabled=True, led_id=10, now=1.0)
+        self.assertIsNotNone(res)
+        self.assertEqual(unpack_led_entry(lnk.sent[-1][8:12])["led_mode"], LED_MODES["fast_blink"])
+        # Disabling should send one steady constant restore packet
+        self.assertIsNone(ctrl.update({"paused": True}, enabled=False, led_id=10, now=2.0))
+        self.assertEqual(len(lnk.sent), 2)
+        restored = unpack_led_entry(lnk.sent[-1][8:12])
+        self.assertEqual(restored["led_mode"], LED_MODES["constant"])
+        self.assertEqual((restored["r1"], restored["g1"], restored["b1"]), (0, 1, 4))
+
+        # 4. led-watch-test.py --dry-run --restore and --off
+        led_script = ROOT / "scripts" / "led-watch-test.py"
+        for flag, expected in (("--restore", "LED restore"), ("--off", "LED off")):
+            proc = subprocess.run([sys.executable, str(led_script), "--dry-run", flag], capture_output=True, text=True, timeout=10)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn(expected, proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
