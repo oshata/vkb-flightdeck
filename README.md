@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-177%20passing-3fb97a?style=flat-square" alt="177 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-178%20passing-3fb97a?style=flat-square" alt="178 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -62,10 +62,11 @@ sudo bash scripts/install-udev-rules.sh
 # Standalone offline protocol bench / CLI
 python3 -m port --mock ui
 
-# Headless CLI status & profile switching (works via AppImage too — great for Stream Deck / KDE shortcuts)
+# Headless CLI status, profile switching, LEDs & read-only NVRAM backup (works via AppImage too)
 python3 vkb-ac8-configurator.py --status --json
 python3 vkb-ac8-configurator.py --list-profiles
 python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
+python3 vkb-ac8-configurator.py --backup-nvram-zip ~/vkb-nvram-backup.zip --json
 ```
 
 </details>
@@ -77,7 +78,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
-- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a hands-free **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) with confirmation chimes & green completion flash, system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
+- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a hands-free **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) with confirmation chimes & green completion flash, system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`, including read-only controller firmware & NVRAM health).
 - **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
 - **Axis EMA Smoothing, 1-Click Suggested Deadzone & 2-Second Auto-Calibrator:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, **Apply Suggested DZ**, and a 1-click **Auto-Tune DZ (2s)** hands-off rest-noise & center-drift calibrator.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
@@ -86,7 +87,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Custom Game Labels, Markdown/Reddit Export & `?` Cheatsheet:** Override action names for any custom sim (`Custom Labels…`), copy formatted Reddit/Discord Markdown tables alongside `VKB1:…` share codes, press `?` for a quick shortcuts reference, and watch a live input dot inside the Multi-Point Custom Curve Editor.
 - **Cross-Desktop Linux Tray & Packaging Recipes:** `vkb-tray.py` auto-selects `AyatanaAppIndicator3`, `AppIndicator3`, or `Gtk.StatusIcon` (with `--check-env`), OSD notifications fall back to `gdbus` when `notify-send` is missing, plus `scripts/install-linux.sh` and reference recipes in [`packaging/`](packaging/README.md).
 - **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
-- **Headless CLI Status, Profile & LED Control:** Run `--status`, `--list-profiles`, `--switch-profile <name>`, and `--leds off | factory | idle | "<ids>:<r>,<g>,<b>[:<mode>]"` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
+- **Headless CLI Status, Profile, LED & Read-Only NVRAM Backup Control:** Run `--status`, `--list-profiles`, `--switch-profile <name>`, `--leds off | factory | idle | "<ids>:<r>,<g>,<b>[:<mode>]"`, and `--backup-nvram-zip <out.zip>` (with optional `--dry-run` / `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs, Independent STECS Mode Dial Sync, Two-Color Modes & Factory Palette Import:** Hardware-verified RAM-only LED driver (`0xA5 0x0A`, zero flash writes) with **Per-Device Stick vs. Throttle** targeting (`10` vs `0, 2`), **Independent STECS Mode Dial LED (`LED 2`) Sync**, an interactive **Identify My LEDs (`0–31`)** scanner, **Two-Color Alternating (`Color 1 ↔ 2` / `Color 1 + 2`)** rules, live hardware **Test** previews, 1-click **Stealth (All LEDs Off)** & **Restore Factory LEDs** in Tuning/Palette/Tray, and 1-click read-only NVRAM (`+0x3B8`) **Import Factory Palette**.
 - **Second-Monitor / OBS Telemetry HUD (`/hud`) & URL Builder:** Standalone overlay (`?transparent=1`, `?compact=1`, `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, `?scale=`) plus an interactive **OBS / HUD Overlay Builder** modal with live preview showing stick crosshair, throttle needle, detents, RGB-synced Mode Dial badge, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).

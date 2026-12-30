@@ -96,7 +96,12 @@ def _read_log_tail(log_path: str, max_lines: int = 300) -> str:
     return ("\n".join(tail) + "\n") if tail else "(Bridge log is empty)\n"
 
 
-def _build_issue_template(summary: dict, diagnostics: dict, last_input: dict) -> str:
+def _build_issue_template(
+    summary: dict,
+    diagnostics: dict,
+    last_input: dict,
+    hw_health: dict | None = None,
+) -> str:
     dsum = summary.get("diagnostics_summary") or {}
     checks = diagnostics.get("checks") if isinstance(diagnostics, dict) else []
     non_pass = [c for c in (checks or []) if isinstance(c, dict) and c.get("status") != "pass"]
@@ -104,6 +109,17 @@ def _build_issue_template(summary: dict, diagnostics: dict, last_input: dict) ->
     hw_lines = [f"- **{slot.title()}**: `{name}`" for slot, name in devices.items() if name]
     if not hw_lines:
         hw_lines = ["- No VKB devices currently detected"]
+
+    fw_lines: list[str] = []
+    for c in ((hw_health or {}).get("controllers") or []):
+        if not isinstance(c, dict):
+            continue
+        fc = c.get("firmware_comparison") or {}
+        cmp_txt = f" ({fc.get('status')}: {fc.get('bundle_filename')})" if fc.get("bundle_filename") else ""
+        fw_lines.append(
+            f"- **{c.get('product', c.get('pid_hex', '?'))}**: `{c.get('fw_version') or 'unknown'}`"
+            f" · CRC-16=`{c.get('crc_ok')}` · HW Axes=`{c.get('hw_axes_count', 0)}` · HW Btns=`{c.get('hw_buttons_count', 0)}` · LEDs=`{c.get('led_events_count', 0)}`{cmp_txt}"
+        )
 
     lines = [
         "### Environment",
@@ -115,10 +131,14 @@ def _build_issue_template(summary: dict, diagnostics: dict, last_input: dict) ->
         "",
         "### Detected Hardware",
         *hw_lines,
+    ]
+    if fw_lines:
+        lines.extend(["", "### Controller Firmware & NVRAM Health (Read-Only)", *fw_lines])
+    lines.extend([
         "",
         "### Diagnostics Summary",
         f"- PASS: **{dsum.get('pass', 0)}** | WARN: **{dsum.get('warn', 0)}** | FAIL: **{dsum.get('fail', 0)}**",
-    ]
+    ])
     if non_pass:
         lines.extend([
             "",
@@ -153,6 +173,7 @@ def build_diagnostic_bundle_zip(
     active_config: dict,
     profile_names: list[str],
     last_input: dict,
+    hw_health: dict | None = None,
     bridge_log_path: str = "/tmp/vkb-ac8-hotas.log",
     home_dir: str | None = None,
     username: str | None = None,
@@ -169,6 +190,7 @@ def build_diagnostic_bundle_zip(
     r_cfg = redact_obj(active_config or {}, **kw)
     r_input = redact_obj(last_input or {}, **kw)
     r_profiles = redact_obj(list(profile_names or []), **kw)
+    r_hw = redact_obj(hw_health, **kw) if isinstance(hw_health, dict) else None
     r_log = redact_sensitive_text(_read_log_tail(bridge_log_path), **kw)
 
     settings = (r_cfg.get("settings") if isinstance(r_cfg, dict) else None) or {}
@@ -204,7 +226,7 @@ def build_diagnostic_bundle_zip(
         "https://github.com/oshata/vkb-flightdeck/issues\n\n"
         "Tip: paste issue_template.md directly into your issue body.\n"
     )
-    issue_md = redact_sensitive_text(_build_issue_template(summary, r_diag, r_input), **kw)
+    issue_md = redact_sensitive_text(_build_issue_template(summary, r_diag, r_input, hw_health=r_hw), **kw)
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -214,6 +236,8 @@ def build_diagnostic_bundle_zip(
         zf.writestr("setup_status.json", json.dumps(r_setup, indent=2) + "\n")
         zf.writestr("active_config.json", json.dumps(r_cfg, indent=2) + "\n")
         zf.writestr("last_input.json", json.dumps(r_input, indent=2) + "\n")
+        if r_hw is not None:
+            zf.writestr("hardware_health.json", json.dumps(r_hw, indent=2) + "\n")
         zf.writestr("bridge_log_tail.txt", r_log)
         zf.writestr("issue_template.md", issue_md)
     return filename, buf.getvalue()

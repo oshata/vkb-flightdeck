@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.18"
+APP_VERSION = "0.3.19"
 
 
 def _resolve_icon_path(filename):
@@ -1682,6 +1682,11 @@ class Handler(BaseHTTPRequestHandler):
             cfg_now = load_config()
             with last_input_lock:
                 snap = json.loads(json.dumps(last_input))
+            hw_health = None
+            try:
+                hw_health = self.server.hw_state.njoy32_health_check({})
+            except Exception:
+                hw_health = None
             fname, zbytes = build_diagnostic_bundle_zip(
                 app_version=APP_VERSION,
                 build_id=APP_BUILD_ID,
@@ -1690,6 +1695,7 @@ class Handler(BaseHTTPRequestHandler):
                 active_config=cfg_now,
                 profile_names=list_profiles(),
                 last_input=snap,
+                hw_health=hw_health,
             )
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
@@ -2417,9 +2423,43 @@ def main(argv=None):
                     help="RAM-only LED control: 'off', 'factory', 'idle', or '<ids>:<r>,<g>,<b>[:<mode>]' (zero flash writes)")
     ap.add_argument("--leds-dry-run", action="store_true",
                     help="preview --leds frame without sending USB HID reports")
+    ap.add_argument("--backup-nvram-zip", metavar="OUT_ZIP",
+                    help="read-only 4096 B raw + decrypted NVRAM backup ZIP of all connected VKB controllers")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="dry-run mode for --backup-nvram-zip without touching USB HID")
     ap.add_argument("--json", action="store_true",
-                    help="emit machine-readable JSON for --status, --list-profiles, --switch-profile, or --leds")
+                    help="emit machine-readable JSON for --status, --list-profiles, --switch-profile, --leds, or --backup-nvram-zip")
     args = ap.parse_args(argv)
+
+    if args.backup_nvram_zip is not None:
+        hw_st = HwWebState(HwConfig(), mode="mock")
+        default_name, zbytes = hw_st.backup_all_controllers_zip(dry_run=bool(args.dry_run))
+        out_path = args.backup_nvram_zip.strip() or default_name
+        if os.path.isdir(out_path):
+            out_path = os.path.join(out_path, default_name)
+        parent = os.path.dirname(os.path.abspath(out_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp_out = out_path + ".tmp"
+        with open(tmp_out, "wb") as fh:
+            fh.write(zbytes)
+        os.replace(tmp_out, out_path)
+        import io as _io
+        import zipfile as _zf
+        with _zf.ZipFile(_io.BytesIO(zbytes), "r") as zf:
+            man = json.loads(zf.read("manifest.json").decode("utf-8"))
+        res = {
+            "ok": True,
+            "path": os.path.abspath(out_path),
+            "bytes": len(zbytes),
+            "controllers": man.get("controllers", []),
+            "dry_run": bool(man.get("dry_run", False)),
+        }
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(f"Saved NVRAM backup ZIP: {res['path']} ({res['bytes']} B, {len(res['controllers'])} controller(s))")
+        return 0
 
     if args.leds is not None:
         try:

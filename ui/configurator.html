@@ -232,69 +232,78 @@
         </select>
         <button id="btn-audio-cues" type="button" class="small" title="Configure custom .wav callouts and test audio themes">Audio Cues…</button>
       </div>
-      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
-        <label style="font-size:12px;font-weight:600;color:var(--muted);">STECS Split Levers
-          <select id="opt-split-mode" class="bar-sel" style="margin-left:6px;">
-            <option value="combined">Combined (Averaged)</option>
-            <option value="independent">Independent L / R (HOTAS mode)</option>
-            <option value="diff_yaw">Differential Thrust Yaw Assist</option>
-            <option value="right_aux">Right Lever = Secondary Axis</option>
-          </select>
-        </label>
-        <label id="split-right-role-wrap" style="font-size:12px;font-weight:600;color:var(--muted);display:none;">Right Lever Role
-          <select id="opt-split-right-role" class="bar-sel" style="margin-left:6px;">
-            <option value="AUX_SLIDER">Aux Slider (HOTAS)</option>
-            <option value="RY">Camera Y (RY)</option>
-            <option value="STEP_WHEEL">Mouse Wheel Up/Down</option>
-            <option value="STEP_ZOOM">Zoom (Numpad +/-)</option>
-            <option value="STEP_RADAR">Radar / Flaps ([ / ])</option>
-            <option value="STEP_TRIM">Trim / Page (PgUp / PgDn)</option>
-            <option value="STEP_CUSTOM">Custom Step Actions</option>
-          </select>
-        </label>
-      </div>
-      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:12px;">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="RAM-only live LED updates via ProfileIDChange (0xA5 0x0A). Zero flash writes.">
-          <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Stealth / Dark Cockpit mode: turns off configured LEDs across all connected VKB controllers (RAM-only)">
-          <input type="checkbox" id="opt-led-stealth" /> Stealth (LEDs Off)
-        </label>
-        <label style="font-size:12px;color:var(--muted);" title="Comma-separated LED IDs across Stick &amp; Throttle (0 = base LED, 10 = Gladiator grip top LED)">LED IDs
-          <input id="opt-reactive-led-ids" type="text" value="0, 10" placeholder="0, 10" style="width:74px;margin-left:4px;font-family:var(--mono);font-size:11.5px;" />
-          <input id="opt-reactive-led-id" type="hidden" value="10" />
-        </label>
-        <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors, test live on hardware, or black out LEDs">Palette…</button>
-        <button id="btn-leds-off-now" type="button" class="small" title="Immediately turn off LEDs 0, 1, 2, 10, 11 on all connected VKB controllers (RAM-only)">All Off</button>
-        <button id="btn-leds-factory-now" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's factory LEDs">Factory LEDs</button>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
-          <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
-        </label>
-        <label style="font-size:12px;color:var(--muted);">Port
-          <input id="opt-opentrack-port" type="number" min="1024" max="65535" value="4242" style="width:68px;margin-left:4px;" />
-        </label>
-        <label style="font-size:12px;color:var(--muted);">Target
-          <select id="opt-opentrack-target" class="bar-sel" style="margin-left:4px;">
-            <option value="camera">Camera (RX/RY)</option>
-            <option value="mouse">Mouse Cursor</option>
-          </select>
-        </label>
-        <label style="font-size:12px;color:var(--muted);" title="Normalized step size per TRIM_* button press">Trim Step
-          <input id="opt-trim-step" type="number" min="0.005" max="0.15" step="0.005" value="0.025" style="width:68px;margin-left:4px;" />
-        </label>
-      </div>
-      <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:10px;flex-wrap:wrap;">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Poll Elite Status.json, Star Citizen Game.log, and DCS/X-Plane/MSFS UDP for live cockpit annunciators &amp; sim-synced LEDs">
-          <input type="checkbox" id="opt-sim-telemetry" /> Sim Telemetry Sync
-        </label>
-        <label style="font-size:12px;color:var(--muted);" title="UDP port for DCS Export.lua, X-Plane DATA, or MSFS Bridge">UDP Port
-          <input id="opt-sim-telemetry-port" type="number" min="1024" max="65535" value="47895" style="width:72px;margin-left:4px;" />
-        </label>
-        <input id="opt-elite-status-path" type="text" placeholder="Elite Status.json (auto-detect)" style="flex:1;min-width:170px;font-size:11.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);" />
-        <input id="opt-sc-log-path" type="text" placeholder="Star Citizen Game.log (auto-detect)" style="flex:1;min-width:170px;font-size:11.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);" />
-        <button id="btn-dcs-export-lua" type="button" class="small">Get DCS Export.lua</button>
-        <button id="btn-msfs-bridge" type="button" class="small">Get MSFS Bridge</button>
-      </div>
+      <details class="tuning-sub" id="tuning-sec-split">
+        <summary>STECS Split Levers</summary>
+        <div class="tuning-sub-body">
+          <label style="font-size:12px;font-weight:600;color:var(--muted);">STECS Split Levers
+            <select id="opt-split-mode" class="bar-sel" style="margin-left:6px;">
+              <option value="combined">Combined (Averaged)</option>
+              <option value="independent">Independent L / R (HOTAS mode)</option>
+              <option value="diff_yaw">Differential Thrust Yaw Assist</option>
+              <option value="right_aux">Right Lever = Secondary Axis</option>
+            </select>
+          </label>
+          <label id="split-right-role-wrap" style="font-size:12px;font-weight:600;color:var(--muted);display:none;">Right Lever Role
+            <select id="opt-split-right-role" class="bar-sel" style="margin-left:6px;">
+              <option value="AUX_SLIDER">Aux Slider (HOTAS)</option>
+              <option value="RY">Camera Y (RY)</option>
+              <option value="STEP_WHEEL">Mouse Wheel Up/Down</option>
+              <option value="STEP_ZOOM">Zoom (Numpad +/-)</option>
+              <option value="STEP_RADAR">Radar / Flaps ([ / ])</option>
+              <option value="STEP_TRIM">Trim / Page (PgUp / PgDn)</option>
+              <option value="STEP_CUSTOM">Custom Step Actions</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      <details class="tuning-sub" id="tuning-sec-leds" open>
+        <summary>Reactive LEDs, Stealth &amp; OpenTrack / Trim</summary>
+        <div class="tuning-sub-body">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="RAM-only live LED updates via ProfileIDChange (0xA5 0x0A). Zero flash writes.">
+            <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Stealth / Dark Cockpit mode: turns off configured LEDs across all connected VKB controllers (RAM-only)">
+            <input type="checkbox" id="opt-led-stealth" /> Stealth (LEDs Off)
+          </label>
+          <label style="font-size:12px;color:var(--muted);" title="Comma-separated LED IDs across Stick &amp; Throttle (0 = base LED, 10 = Gladiator grip top LED)">LED IDs
+            <input id="opt-reactive-led-ids" type="text" value="0, 10" placeholder="0, 10" style="width:74px;margin-left:4px;font-family:var(--mono);font-size:11.5px;" />
+            <input id="opt-reactive-led-id" type="hidden" value="10" />
+          </label>
+          <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors, test live on hardware, or black out LEDs">Palette…</button>
+          <button id="btn-leds-off-now" type="button" class="small" title="Immediately turn off LEDs 0, 1, 2, 10, 11 on all connected VKB controllers (RAM-only)">All Off</button>
+          <button id="btn-leds-factory-now" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's factory LEDs">Factory LEDs</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
+            <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
+          </label>
+          <label style="font-size:12px;color:var(--muted);">Port
+            <input id="opt-opentrack-port" type="number" min="1024" max="65535" value="4242" style="width:68px;margin-left:4px;" />
+          </label>
+          <label style="font-size:12px;color:var(--muted);">Target
+            <select id="opt-opentrack-target" class="bar-sel" style="margin-left:4px;">
+              <option value="camera">Camera (RX/RY)</option>
+              <option value="mouse">Mouse Cursor</option>
+            </select>
+          </label>
+          <label style="font-size:12px;color:var(--muted);" title="Normalized step size per TRIM_* button press">Trim Step
+            <input id="opt-trim-step" type="number" min="0.005" max="0.15" step="0.005" value="0.025" style="width:68px;margin-left:4px;" />
+          </label>
+        </div>
+      </details>
+      <details class="tuning-sub" id="tuning-sec-telemetry">
+        <summary>Sim Telemetry Sync (Elite / Star Citizen / DCS / X-Plane / MSFS)</summary>
+        <div class="tuning-sub-body">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Poll Elite Status.json, Star Citizen Game.log, and DCS/X-Plane/MSFS UDP for live cockpit annunciators &amp; sim-synced LEDs">
+            <input type="checkbox" id="opt-sim-telemetry" /> Sim Telemetry Sync
+          </label>
+          <label style="font-size:12px;color:var(--muted);" title="UDP port for DCS Export.lua, X-Plane DATA, or MSFS Bridge">UDP Port
+            <input id="opt-sim-telemetry-port" type="number" min="1024" max="65535" value="47895" style="width:72px;margin-left:4px;" />
+          </label>
+          <input id="opt-elite-status-path" type="text" placeholder="Elite Status.json (auto-detect)" style="flex:1;min-width:170px;font-size:11.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);" />
+          <input id="opt-sc-log-path" type="text" placeholder="Star Citizen Game.log (auto-detect)" style="flex:1;min-width:170px;font-size:11.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:6px;color:var(--text);" />
+          <button id="btn-dcs-export-lua" type="button" class="small">Get DCS Export.lua</button>
+          <button id="btn-msfs-bridge" type="button" class="small">Get MSFS Bridge</button>
+        </div>
+      </details>
       <div id="mode-hint" class="mode-hint"></div>
     </div>
 
@@ -1314,6 +1323,7 @@
         <code>--list-profiles</code><span>List all saved profile names</span>
         <code>--switch-profile X</code><span>Activate saved profile X and trigger bridge hot-reload</span>
         <code>--leds off|factory|idle</code><span>RAM-only cockpit LED blackout, factory NVRAM restore, or custom RGB</span>
+        <code>--backup-nvram-zip OUT</code><span>Save read-only 4096 B raw + decrypted NVRAM backup ZIP for all VKB controllers</span>
       </div>
     </div>
   </div>

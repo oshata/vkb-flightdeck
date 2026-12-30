@@ -177,6 +177,21 @@
   .toggle-chips label {
     display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
+  .tuning-sub {
+    margin-top: 8px; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--panel); padding: 6px 10px;
+  }
+  .tuning-sub summary {
+    cursor: pointer; font: 700 10.5px/1.3 var(--mono); color: var(--accent);
+    text-transform: uppercase; letter-spacing: 0.05em; user-select: none; list-style: none;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .tuning-sub summary::after { content: "▾"; color: var(--muted); font-size: 11px; }
+  .tuning-sub[open] summary::after { content: "▴"; }
+  .tuning-sub-body {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  }
   .curve-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
   .sliders-grid {
     flex: 1; min-width: 220px; display: grid; gap: 5px;

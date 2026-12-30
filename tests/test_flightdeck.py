@@ -4423,6 +4423,106 @@ class HotasBridgeModeTests(unittest.TestCase):
                 srv.server_close()
                 t.join(timeout=2)
 
+    def test_v0319_tuning_collapsible_cli_backup_zip_and_diag_hw_health(self):
+        """v0.3.19: collapsible Tuning sections, --backup-nvram-zip CLI, and HW health in diagnostics ZIP."""
+        import io
+        import subprocess
+        import zipfile
+        cfg_mod = _load_configurator()
+        # 1. Collapsible Tuning DOM IDs & CSS + shortcuts hint
+        for needle in (
+            'id="tuning-sec-split"',
+            'id="tuning-sec-leds"',
+            'id="tuning-sec-telemetry"',
+            "--backup-nvram-zip",
+        ):
+            self.assertIn(needle, cfg_mod.HTML_PAGE)
+        css_text = (ROOT / "ui" / "configurator.css").read_text(encoding="utf-8")
+        self.assertIn(".tuning-sub", css_text)
+
+        # 2. Diagnostics bundle includes redacted hardware_health.json + issue_template section
+        from port.diagnostics_bundle import build_diagnostic_bundle_zip
+
+        fake_health = {
+            "ok": True,
+            "summary": "2 VKB controller(s) checked (read-only)",
+            "controllers": [
+                {
+                    "product": "VKBsim Gladiator EVO R",
+                    "path": "/dev/hidraw20",
+                    "fw_version": "v2.20.C",
+                    "fw_status": "up_to_date",
+                    "profile_stats": {"active_hw_axes": 8, "active_hw_buttons": 34, "active_leds": 5},
+                }
+            ],
+        }
+        _zname, zbytes = build_diagnostic_bundle_zip(
+            app_version="0.3.19",
+            build_id="test",
+            diagnostics={"summary": {}},
+            setup_status={},
+            active_config={"settings": {}},
+            profile_names=[],
+            last_input={},
+            hw_health=fake_health,
+        )
+        with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+            names = set(zf.namelist())
+            self.assertIn("hardware_health.json", names)
+            self.assertIn("issue_template.md", names)
+            hh = json.loads(zf.read("hardware_health.json").decode("utf-8"))
+            self.assertTrue(hh["ok"])
+            self.assertEqual(hh["controllers"][0]["fw_version"], "v2.20.C")
+            tpl = zf.read("issue_template.md").decode("utf-8")
+            self.assertIn("Controller Firmware & NVRAM Health", tpl)
+            self.assertIn("VKBsim Gladiator EVO R", tpl)
+
+        # 3. Live GET /api/diagnostics/bundle returns ZIP with hardware_health.json
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0319-") as td:
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                braw = opener.open(base + "/api/diagnostics/bundle", timeout=5).read()
+                with zipfile.ZipFile(io.BytesIO(braw), "r") as zf:
+                    self.assertIn("hardware_health.json", zf.namelist())
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
+            # 4. Headless CLI --backup-nvram-zip --dry-run --json
+            out_zip = os.path.join(td, "cli-backup.zip")
+            env = dict(os.environ)
+            env["VKB_FLIGHTDECK_NO_LIVE_HID"] = "1"
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "vkb-ac8-configurator.py"), "--backup-nvram-zip", out_zip, "--dry-run", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 0, f"stderr={proc.stderr} stdout={proc.stdout}")
+            payload = json.loads(proc.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertTrue(payload["dry_run"])
+            self.assertEqual(payload["path"], out_zip)
+            self.assertTrue(os.path.isfile(out_zip))
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                self.assertIn("manifest.json", zf.namelist())
+                man = json.loads(zf.read("manifest.json").decode("utf-8"))
+                self.assertEqual(man["format"], "vkb-flightdeck-nvram-backup")
+                self.assertTrue(man["read_only"])
+                self.assertTrue(man["dry_run"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

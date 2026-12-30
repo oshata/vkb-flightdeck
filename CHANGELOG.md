@@ -3,6 +3,13 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.19] - 2026-12-30
+
+### Added
+- **Decluttered Collapsible Tuning Panel** (`ui/configurator.html`, `ui/configurator.css`): grouped advanced Tuning controls into clean collapsible `<details class="tuning-sub">` sections (`STECS Split Levers`, `Reactive LEDs, Stealth & OpenTrack / Trim`, and `Sim Telemetry Sync`) while keeping core Game/Mode, hardware selectors, and Response Curve / Deadzone / `Auto-Tune DZ (2s)` controls front and center.
+- **Headless CLI Read-Only NVRAM Backup (`--backup-nvram-zip`)** (`vkb-ac8-configurator.py`, `ui/configurator.html`): run `--backup-nvram-zip <out.zip>` (with optional `--dry-run` / `--json`) from the AppImage or source to archive raw + decrypted `4096 B` (`0x1000`) NVRAM snapshots, decoded tables, and SHA-256 manifests for all connected VKB controllers in one command — verified live on Gladiator EVO R (`v2.20.C`) and STECS Mini (`v2.19.9`).
+- **Controller Firmware & NVRAM Health in Bug-Report ZIP** (`port/diagnostics_bundle.py`, `vkb-ac8-configurator.py`): `/api/diagnostics/bundle` now includes a redacted `hardware_health.json` snapshot and a `Controller Firmware & NVRAM Health (Read-Only)` summary inside `issue_template.md` for faster hardware troubleshooting.
+
 ## [0.3.18] - 2026-12-30
 
 ### Added
