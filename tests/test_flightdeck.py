@@ -3806,7 +3806,7 @@ class HotasBridgeModeTests(unittest.TestCase):
                 self.assertEqual(r_set["count"], 2)
 
                 r_off = _post("/api/leds/live", {"action": "off", "dry_run": True})
-                self.assertEqual(r_off["led_ids"], [0, 1, 10, 11])
+                self.assertEqual(r_off["led_ids"], [0, 1, 2, 10, 11])
                 self.assertEqual(r_off["mode"], "off")
 
                 r_rest = _post("/api/leds/live", {"action": "restore", "dry_run": True})
@@ -3824,6 +3824,193 @@ class HotasBridgeModeTests(unittest.TestCase):
                 cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
                     old_dir, old_cfg, old_prof, old_pause
                 )
+
+    def test_v0315_per_device_leds_nvram_led_decoder_twocolor_shakeout_and_win_scan(self):
+        """v0.3.15: NVRAM LED table decoder (+0x3B8), two-color LEDs, per-device routing, Tester shakeout, & Windows scanner."""
+        import subprocess
+        import sys
+        from port.led import (
+            COLOR_MODES,
+            LED_MODES,
+            ReactiveLedController,
+            classify_vkb_led_role,
+            compute_reactive_led_entries,
+            pack_led_entry,
+            unpack_led_entry,
+        )
+        from port.nvram import decode_njoy32_led_events, inspect_nvram
+
+        # 1. NVRAM LED event table decoder (+0x3B8) on synthetic 0xFFFF-headed 3072 B dump
+        buf = bytearray(3072)
+        buf[0:2] = b"\xff\xff"
+        buf[0x3B0:0x3B8] = bytes([0x0C, 0x40, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00])
+        # Slot 0: LED 0 Always On (event=0x01) Blue (0,0,5)
+        e0 = pack_led_entry(0, 0, 0, 5, color_mode=0, led_mode=LED_MODES["constant"])
+        buf[0x3B8:0x3BE] = bytes([e0[1], e0[2], e0[3], 0x01, 0x00, 0x00])
+        # Slot 1: LED 2 Mode Dial Pos 1 (event=0x26, p1=1) Green (0,4,0)
+        e2 = pack_led_entry(2, 0, 4, 0, color_mode=0, led_mode=LED_MODES["constant"])
+        buf[0x3BE:0x3C4] = bytes([e2[1], e2[2], e2[3], 0x26, 0x01, 0x02])
+        evts = decode_njoy32_led_events(bytes(buf))
+        self.assertEqual(len(evts), 2)
+        self.assertEqual(evts[0]["led_id"], 0)
+        self.assertEqual((evts[0]["r1"], evts[0]["g1"], evts[0]["b1"]), (0, 0, 5))
+        self.assertEqual(evts[0]["event_name"], "Zero / Always On")
+        self.assertEqual(evts[1]["led_id"], 2)
+        self.assertEqual((evts[1]["r1"], evts[1]["g1"], evts[1]["b1"]), (0, 4, 0))
+        self.assertEqual(evts[1]["event_name"], "Rotary Mode Dial")
+        insp = inspect_nvram(bytes(buf))
+        self.assertEqual(insp["led_header_hex"], "0c 40 40 00 00 00 00 00")
+        self.assertEqual(len(insp["led_events"]), 2)
+
+        # 2. Two-color alternating LEDs (color1_alt_2) in compute_reactive_led_entries
+        st, ents = compute_reactive_led_entries(
+            {"paused": True},
+            led_ids="10",
+            rules={"paused": {"rgb": [7, 0, 0], "rgb2": [0, 0, 7], "mode": "fast_blink", "color_mode": "color1_alt_2"}},
+        )
+        self.assertEqual(st, "paused")
+        self.assertEqual(len(ents), 1)
+        u = unpack_led_entry(ents[0])
+        self.assertEqual((u["r1"], u["g1"], u["b1"]), (7, 0, 0))
+        self.assertEqual((u["r2"], u["g2"], u["b2"]), (0, 0, 7))
+        self.assertEqual(u["color_mode"], COLOR_MODES["color1_alt_2"])
+        self.assertEqual(u["led_mode"], LED_MODES["fast_blink"])
+
+        # 3. Per-device role classification & ReactiveLedController routing
+        self.assertEqual(classify_vkb_led_role(0x012B, "S-TECS MODERN THROTTLE MINI"), "throttle")
+        self.assertEqual(classify_vkb_led_role(0x0200, "VKBsim Gladiator EVO R"), "stick")
+
+        class _FakeLink:
+            def __init__(self):
+                self.sent = []
+            def send_feature(self, b):
+                self.sent.append(bytes(b))
+                return 1
+            def close(self):
+                pass
+
+        lnk_stick = _FakeLink()
+        lnk_thr = _FakeLink()
+        ctrl = ReactiveLedController(min_interval=0.0)
+        ctrl._auto_links = [(lnk_stick, 0x59, 129, "stick"), (lnk_thr, 0x59, 129, "throttle")]
+        res = ctrl.update(
+            {"shift_held": True},
+            enabled=True,
+            per_device_leds=True,
+            stick_led_ids="10",
+            throttle_led_ids="0, 2",
+            now=1.0,
+        )
+        self.assertIsNotNone(res)
+        self.assertEqual(res["devices_updated"], 2)
+        self.assertEqual(unpack_led_entry(lnk_stick.sent[-1][8:12])["led_id"], 10)
+        self.assertEqual(unpack_led_entry(lnk_thr.sent[-1][8:12])["led_id"], 0)
+        self.assertEqual(unpack_led_entry(lnk_thr.sent[-1][12:16])["led_id"], 2)
+
+        # 4. POST /api/leds/live (two-color, device_role, factory_restore dry_run) & UI DOM IDs
+        cfg_mod = _load_configurator()
+        for dom_id in (
+            "btn-palette-factory-restore",
+            "palette-per-device",
+            "palette-stick-ids",
+            "palette-throttle-ids",
+            "palette-scan-role",
+            "palette-scan-id",
+            "btn-led-scan-blink",
+            "tester-shakeout-card",
+            "shk-stick",
+            "shk-throttle",
+            "shk-dial",
+            "shk-detent",
+            "shk-a1",
+            "btn-tester-shakeout-reset",
+        ):
+            self.assertIn(f'id="{dom_id}"', cfg_mod.HTML_PAGE)
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0315-") as td:
+            old_dir, old_cfg, old_prof, old_pause = (
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH
+            )
+            cfg_mod.CONFIG_DIR = td
+            cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+            cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+            cfg_mod.PAUSE_PATH = os.path.join(td, "paused")
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+                def _post(ep, payload):
+                    req = urllib.request.Request(
+                        base + ep,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    return json.loads(opener.open(req, timeout=5).read().decode("utf-8"))
+
+                r_tc = _post(
+                    "/api/leds/live",
+                    {
+                        "action": "set",
+                        "led_ids": "2",
+                        "rgb": [7, 0, 7],
+                        "rgb2": [7, 7, 7],
+                        "color_mode": "color1_alt_2",
+                        "mode": "fast_blink",
+                        "device_role": "throttle",
+                        "dry_run": True,
+                    },
+                )
+                self.assertTrue(r_tc["ok"])
+                self.assertEqual(r_tc["color_mode"], "color1_alt_2")
+                self.assertEqual(r_tc["rgb2"], [7, 7, 7])
+                self.assertEqual(r_tc["device_role"], "throttle")
+
+                r_fr = _post("/api/leds/live", {"action": "factory_restore", "dry_run": True})
+                self.assertTrue(r_fr["ok"])
+                self.assertEqual(r_fr["action"], "factory_restore")
+                self.assertTrue(r_fr["dry_run"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
+                    old_dir, old_cfg, old_prof, old_pause
+                )
+
+            # 5. scripts/scan-windows-vkb.py --dry-run and synthetic --root scan
+            win_root = os.path.join(td, "win_drive")
+            os.makedirs(os.path.join(win_root, "Users", "pilot", "Downloads", "VKB"), exist_ok=True)
+            with open(os.path.join(win_root, "Users", "pilot", "Downloads", "VKB", "zconfig.ini"), "w") as f:
+                f.write("[Common]\nReportID=89\n")
+            with open(os.path.join(win_root, "Users", "pilot", "Downloads", "VKB", "gladiator.cfg"), "wb") as f:
+                f.write(b"\x00" * 64)
+            scan_script = ROOT / "scripts" / "scan-windows-vkb.py"
+            p_dry = subprocess.run([sys.executable, str(scan_script), "--dry-run", "--json"], capture_output=True, text=True, timeout=10)
+            self.assertEqual(p_dry.returncode, 0, p_dry.stderr)
+            d_dry = json.loads(p_dry.stdout)
+            self.assertEqual(d_dry["uuid"], "0470EC5170EC4ACE")
+            self.assertEqual(d_dry["scans"], [])
+            p_root = subprocess.run([sys.executable, str(scan_script), "--root", win_root, "--json"], capture_output=True, text=True, timeout=10)
+            self.assertEqual(p_root.returncode, 0, p_root.stderr)
+            d_root = json.loads(p_root.stdout)
+            self.assertEqual(len(d_root["scans"][0]["zconfig_files"]), 1)
+            self.assertEqual(len(d_root["scans"][0]["vkb_cfg_files"]), 1)
+
+            # 6. scripts/led-watch-test.py --dry-run --factory-restore
+            led_script = ROOT / "scripts" / "led-watch-test.py"
+            p_fr = subprocess.run([sys.executable, str(led_script), "--dry-run", "--factory-restore"], capture_output=True, text=True, timeout=10)
+            self.assertEqual(p_fr.returncode, 0, p_fr.stderr)
+            self.assertIn("factory LED restore", p_fr.stdout)
 
 
 if __name__ == "__main__":

@@ -86,6 +86,44 @@ NG_BOOL_FUNCS = {
     17: "Range / Band",
 }
 
+NJOY32_LED_EVENTS = {
+    0x00: "Disabled",
+    0x01: "Zero / Always On",
+    0x04: "Sys / Cal Fault",
+    0x0D: "Shift Active",
+    0x1E: "POV / Ministick Mode",
+    0x26: "Rotary Mode Dial",
+}
+
+
+def decode_njoy32_led_events(buf: bytes, base_offset: int = 0x3B8, max_entries: int = 32) -> list[dict]:
+    """Decode hardware-verified 6-byte NJoy32 LED event records at +0x3B8."""
+    from .led import unpack_led_entry
+
+    out: list[dict] = []
+    for idx in range(max_entries):
+        off = base_offset + idx * 6
+        if off + 6 > len(buf):
+            break
+        rec = buf[off:off + 6]
+        if rec == b"\x00" * 6 or rec == b"\xff" * 6:
+            continue
+        ev_id = rec[3]
+        if ev_id in (0x00, 0xFF):
+            continue
+        unpacked = unpack_led_entry(bytes([rec[5] & 0x7F, rec[0], rec[1], rec[2]]))
+        out.append({
+            "index": idx,
+            "offset": f"0x{off:03x}",
+            "event_id": ev_id,
+            "event_name": NJOY32_LED_EVENTS.get(ev_id, f"Event 0x{ev_id:02x}"),
+            "param1": rec[4],
+            "flags_b5": rec[5],
+            **unpacked,
+            "raw_hex": rec.hex(),
+        })
+    return out
+
 
 def decode_ng_physical_buttons(prof: bytes) -> list[dict]:
     """Decode the 128 x 3-byte physical button table at +0x800 in a 0xC00 NG profile."""
@@ -290,6 +328,21 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
                 })
 
     fw_version = parse_njoy32_fw_version(work)
+    led_header_hex = ""
+    led_events: list[dict] = []
+    if len(work) >= 0x478 and work[0:2] == b"\xff\xff":
+        led_header_hex = work[0x3B0:0x3B8].hex(" ")
+        led_events = decode_njoy32_led_events(work, 0x3B8, 32)
+        if not axes_classic and len(work) >= 0x3B0:
+            for idx in range(8):
+                off = 0x330 + idx * 0x10
+                rec = work[off:off + 0x10]
+                axes_classic.append({
+                    "index": idx,
+                    "offset": f"0x{off:03x}",
+                    "sensor_type": rec[2] & 0x1F,
+                    "raw_hex": rec.hex(),
+                })
     unique_bytes = len(set(work))
     zero_bytes = work.count(0)
     likely_encrypted = (
@@ -301,6 +354,7 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "active_encoders_pov": len(encoders_pov_ng),
         "active_hat_axis2btn": len(hat_axis2btn_ng),
         "active_logical_slots": len(logical_buttons_ng),
+        "active_led_events": len(led_events),
         "nonzero_ratio": round(1.0 - (zero_bytes / float(len(work))), 3),
     }
 
@@ -319,6 +373,8 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "flags": flags,
         "regions": regions,
         "axes_classic": axes_classic,
+        "led_header_hex": led_header_hex,
+        "led_events": led_events,
         "buttons_ng": buttons_ng,
         "booleans_ng": booleans_ng,
         "encoders_pov_ng": encoders_pov_ng,

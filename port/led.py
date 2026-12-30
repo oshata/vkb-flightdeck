@@ -183,9 +183,30 @@ DEFAULT_REACTIVE_RULES: dict[str, dict] = {
 }
 
 
+THROTTLE_USB_PIDS = {0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130, 0x0131, 0x0132, 0x0133}
+
+
+def classify_vkb_led_role(pid: int, product_string: str = "") -> str:
+    """Classify a connected VKB 0x231D controller as 'throttle' or 'stick' for LED routing."""
+    if int(pid) in THROTTLE_USB_PIDS:
+        return "throttle"
+    low = (product_string or "").lower()
+    if any(tok in low for tok in ("stecs", "s-tecs", "throttle", "thq")):
+        return "throttle"
+    return "stick"
+
+
 def normalize_reactive_rules(custom: dict | None) -> dict[str, dict]:
     """Merge user reactive LED palette overrides onto DEFAULT_REACTIVE_RULES."""
-    out = {k: {"rgb": tuple(v["rgb"]), "mode": v["mode"]} for k, v in DEFAULT_REACTIVE_RULES.items()}
+    out = {
+        k: {
+            "rgb": tuple(v["rgb"]),
+            "rgb2": tuple(v.get("rgb2", (0, 0, 0))),
+            "mode": v["mode"],
+            "color_mode": v.get("color_mode", "color1"),
+        }
+        for k, v in DEFAULT_REACTIVE_RULES.items()
+    }
     if not isinstance(custom, dict):
         return out
     for key, val in custom.items():
@@ -199,10 +220,21 @@ def normalize_reactive_rules(custom: dict | None) -> dict[str, dict]:
                 rgb = out[key]["rgb"]
         else:
             rgb = out[key]["rgb"]
+        raw_rgb2 = val.get("rgb2")
+        if isinstance(raw_rgb2, (list, tuple)) and len(raw_rgb2) == 3:
+            try:
+                rgb2 = tuple(max(0, min(7, int(c))) for c in raw_rgb2)
+            except (TypeError, ValueError):
+                rgb2 = out[key]["rgb2"]
+        else:
+            rgb2 = out[key]["rgb2"]
         mode = str(val.get("mode", out[key]["mode"]))
         if mode not in LED_MODES:
             mode = out[key]["mode"]
-        out[key] = {"rgb": rgb, "mode": mode}
+        cmode = str(val.get("color_mode", out[key]["color_mode"]))
+        if cmode not in COLOR_MODES:
+            cmode = out[key]["color_mode"]
+        out[key] = {"rgb": rgb, "rgb2": rgb2, "mode": mode, "color_mode": cmode}
     return out
 
 
@@ -242,10 +274,11 @@ def parse_led_ids(raw, default: Sequence[int] = (0, 10)) -> list[int]:
     return out[:12]
 
 
-def send_ram_leds_to_hardware(entries: Sequence[bytes]) -> dict:
-    """Send a RAM-only 0xA5 0x0A LED report to all connected VKB (VID 0x231D) controllers."""
+def send_ram_leds_to_hardware(entries: Sequence[bytes], *, device_role: str = "all") -> dict:
+    """Send a RAM-only 0xA5 0x0A LED report to connected VKB (VID 0x231D) controllers."""
     if os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
         return {"devices_updated": 0, "devices": [], "skipped": True}
+    role_filter = str(device_role or "all").strip().lower()
     try:
         import hid  # type: ignore
         from .config import Config
@@ -264,10 +297,12 @@ def send_ram_leds_to_hardware(entries: Sequence[bytes]) -> dict:
                 continue
             seen_paths.add(path)
             pid = int(d.get("product_id") or 0)
+            name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+            if role_filter in ("stick", "throttle") and classify_vkb_led_role(pid, name) != role_filter:
+                continue
             geom = probe_hidraw_feature_geometry(path)
             rid, rsize = geom if geom else (0x59, 129)
             cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
-            name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
             try:
                 lnk = HidLink.open(cfg)
                 opened.append((name, lnk, cfg))
@@ -287,6 +322,97 @@ def send_ram_leds_to_hardware(entries: Sequence[bytes]) -> dict:
                 lnk.close()
             except Exception:
                 pass
+
+
+def restore_factory_leds_from_nvram(
+    *,
+    device_role: str = "all",
+    clear_ids: Sequence[int] = (0, 1, 2, 10, 11),
+) -> dict:
+    """Read each controller's saved NVRAM LED table (read-only) and restore baseline LEDs in RAM."""
+    if os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
+        return {"devices_updated": 0, "devices": [], "restored": {}, "skipped": True}
+    role_filter = str(device_role or "all").strip().lower()
+    try:
+        import hid  # type: ignore
+        from .block_io import njoy32_read_block
+        from .config import Config
+        from .hid_link import HidLink, probe_hidraw_feature_geometry
+        from .nvram import decode_njoy32_led_events, derive_njoy32_rc4_key, rc4_crypt
+    except Exception as exc:
+        return {"devices_updated": 0, "devices": [], "restored": {}, "error": str(exc)}
+
+    updated_names: list[str] = []
+    restored: dict[str, list[dict]] = {}
+    seen_paths: set = set()
+    for d in (hid.enumerate() or []):
+        if int(d.get("vendor_id") or 0) != 0x231D:
+            continue
+        path = d.get("path")
+        if path in seen_paths:
+            continue
+        seen_paths.add(path)
+        pid = int(d.get("product_id") or 0)
+        name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+        if role_filter in ("stick", "throttle") and classify_vkb_led_role(pid, name) != role_filter:
+            continue
+        geom = probe_hidraw_feature_geometry(path)
+        rid, rsize = geom if geom else (0x59, 129)
+        cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+        lnk = None
+        try:
+            lnk = HidLink.open(cfg)
+            lnk.drain()
+            cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+            key15 = derive_njoy32_rc4_key(cpuid.data)
+            lnk.drain()
+            prof_res = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x0C00)
+            plain = rc4_crypt(prof_res.data, key15)
+            if plain[0:2] != b"\xff\xff":
+                continue
+            events = decode_njoy32_led_events(plain, 0x3B8, 32)
+            by_lid: dict[int, dict] = {}
+            # First pass: Always-On (0x01) baseline LEDs
+            for ev in events:
+                if ev["event_id"] == 0x01 and ev["led_id"] not in by_lid:
+                    by_lid[ev["led_id"]] = ev
+            # Second pass: Mode Dial position 1 (0x26, param1=1) if led_id not already covered
+            for ev in events:
+                if ev["event_id"] == 0x26 and ev["param1"] == 1 and ev["led_id"] not in by_lid:
+                    by_lid[ev["led_id"]] = ev
+
+            entries: list[bytes] = []
+            summary: list[dict] = []
+            for lid, ev in sorted(by_lid.items()):
+                if len(entries) >= 12:
+                    break
+                entries.append(pack_led_entry(
+                    lid, ev["r1"], ev["g1"], ev["b1"], ev["r2"], ev["g2"], ev["b2"],
+                    color_mode=ev["color_mode"], led_mode=ev["led_mode"],
+                ))
+                summary.append({
+                    "led_id": lid,
+                    "rgb": [ev["r1"], ev["g1"], ev["b1"]],
+                    "led_mode": ev["led_mode"],
+                    "event": ev["event_name"],
+                })
+            for lid in clear_ids:
+                if lid not in by_lid and len(entries) < 12:
+                    entries.append(pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]))
+                    summary.append({"led_id": int(lid), "rgb": [0, 0, 0], "led_mode": 0, "event": "Cleared"})
+            if entries:
+                send_led_test(lnk, cfg, entries)
+                updated_names.append(name)
+                restored[name] = summary
+        except Exception:
+            continue
+        finally:
+            if lnk is not None:
+                try:
+                    lnk.close()
+                except Exception:
+                    pass
+    return {"devices_updated": len(updated_names), "devices": updated_names, "restored": restored}
 
 
 def compute_reactive_led_entries(
@@ -332,10 +458,13 @@ def compute_reactive_led_entries(
 
     spec = tbl.get(key) or DEFAULT_REACTIVE_RULES["idle"]
     r, g, b = spec.get("rgb", (0, 1, 4))
+    r2, g2, b2 = spec.get("rgb2", (0, 0, 0))
     mode_val = spec.get("mode", "constant")
     lm = LED_MODES.get(mode_val, 1) if isinstance(mode_val, str) else int(mode_val)
+    cm_val = spec.get("color_mode", "color1")
+    cm = COLOR_MODES.get(cm_val, 0) if isinstance(cm_val, str) else int(cm_val)
     ids = parse_led_ids(led_ids, default=(int(led_id),)) if led_ids is not None else [max(0, min(127, int(led_id)))]
-    return key, [pack_led_entry(lid, r, g, b, color_mode=0, led_mode=lm) for lid in ids]
+    return key, [pack_led_entry(lid, r, g, b, r2, g2, b2, color_mode=cm, led_mode=lm) for lid in ids]
 
 
 class ReactiveLedController:
@@ -360,16 +489,16 @@ class ReactiveLedController:
         self.last_state: str = ""
 
     def _close_auto_links(self) -> None:
-        for lnk, _, _ in self._auto_links:
+        for item in self._auto_links:
             try:
-                lnk.close()
+                item[0].close()
             except Exception:
                 pass
         self._auto_links = []
 
-    def _ensure_links(self) -> list[tuple[object, int, int]]:
+    def _ensure_links(self) -> list[tuple[object, int, int, str]]:
         if self._link is not None:
-            return [(self._link, self._report_id, self._report_size)]
+            return [(self._link, self._report_id, self._report_size, "stick")]
         if self._auto_links:
             return self._auto_links
         try:
@@ -379,7 +508,7 @@ class ReactiveLedController:
 
             raw = hid.enumerate() or []
             seen_paths: set = set()
-            opened: list[tuple[object, int, int]] = []
+            opened: list[tuple[object, int, int, str]] = []
             for d in raw:
                 if int(d.get("vendor_id") or 0) == 0x231D:
                     path = d.get("path")
@@ -387,12 +516,14 @@ class ReactiveLedController:
                         continue
                     seen_paths.add(path)
                     pid = int(d.get("product_id") or 0)
+                    name = str(d.get("product_string") or "")
+                    role = classify_vkb_led_role(pid, name)
                     geom = probe_hidraw_feature_geometry(path)
                     rid, rsize = geom if geom else (self._report_id, self._report_size)
                     cfg = Config(vid=0x231D, pid=pid, report_id=rid, report_size=rsize, path=path)
                     try:
                         hlink = HidLink.open(cfg)
-                        opened.append((hlink, rid, rsize))
+                        opened.append((hlink, rid, rsize, role))
                     except Exception:
                         continue
             self._auto_links = opened
@@ -411,6 +542,9 @@ class ReactiveLedController:
         enabled: bool,
         led_id: int = 10,
         led_ids=None,
+        per_device_leds: bool = False,
+        stick_led_ids=None,
+        throttle_led_ids=None,
         stealth_off: bool = False,
         rules: dict | None = None,
         now: float | None = None,
@@ -418,6 +552,8 @@ class ReactiveLedController:
         import time
 
         ids = parse_led_ids(led_ids, default=(int(led_id),)) if led_ids is not None else [max(0, min(127, int(led_id)))]
+        s_ids = parse_led_ids(stick_led_ids, default=ids) if per_device_leds else ids
+        t_ids = parse_led_ids(throttle_led_ids, default=ids) if per_device_leds else ids
         merged = normalize_reactive_rules(rules) if rules else None
         if not enabled and not stealth_off:
             if self._last_entries is not None:
@@ -427,14 +563,18 @@ class ReactiveLedController:
 
                     idle_spec = (merged or DEFAULT_REACTIVE_RULES).get("idle") or DEFAULT_REACTIVE_RULES["idle"]
                     ir, ig, ib = idle_spec.get("rgb", (0, 1, 4))
+                    ir2, ig2, ib2 = idle_spec.get("rgb2", (0, 0, 0))
                     im_raw = idle_spec.get("mode", "constant")
                     im = LED_MODES.get(im_raw, 1) if isinstance(im_raw, str) else int(im_raw)
-                    restore_entries = [
-                        pack_led_entry(lid, ir, ig, ib, color_mode=0, led_mode=im) for lid in ids
-                    ]
-                    for lnk, rid, rsize in list(links):
+                    icm_raw = idle_spec.get("color_mode", "color1")
+                    icm = COLOR_MODES.get(icm_raw, 0) if isinstance(icm_raw, str) else int(icm_raw)
+                    s_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in s_ids]
+                    t_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in t_ids]
+                    for item in list(links):
+                        lnk, rid, rsize = item[0], item[1], item[2]
+                        role = item[3] if len(item) > 3 else "stick"
                         try:
-                            send_led_test(lnk, Config(report_id=rid, report_size=rsize), restore_entries)
+                            send_led_test(lnk, Config(report_id=rid, report_size=rsize), t_rest if role == "throttle" else s_rest)
                         except Exception:
                             pass
                 self._last_entries = None
@@ -443,10 +583,16 @@ class ReactiveLedController:
         t = time.monotonic() if now is None else float(now)
         if stealth_off:
             name = "stealth_off"
-            entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in ids]
+            stick_entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in s_ids]
+            throttle_entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in t_ids]
         else:
-            name, entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=ids)
-        if entries == self._last_entries:
+            name, stick_entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=s_ids)
+            if per_device_leds and t_ids != s_ids:
+                _, throttle_entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=t_ids)
+            else:
+                throttle_entries = stick_entries
+        dedup_key = (tuple(stick_entries), tuple(throttle_entries))
+        if dedup_key == self._last_entries:
             return None
         if self._last_sent_at > 0.0 and (t - self._last_sent_at) < self._min_interval:
             return None
@@ -458,10 +604,13 @@ class ReactiveLedController:
         last_res = None
         ok_count = 0
         had_error = False
-        for lnk, rid, rsize in list(links):
+        for item in list(links):
+            lnk, rid, rsize = item[0], item[1], item[2]
+            role = item[3] if len(item) > 3 else "stick"
+            ents = throttle_entries if (per_device_leds and role == "throttle") else stick_entries
             try:
                 cfg = Config(report_id=rid, report_size=rsize)
-                last_res = send_led_test(lnk, cfg, entries)
+                last_res = send_led_test(lnk, cfg, ents)
                 ok_count += 1
             except Exception:
                 had_error = True
@@ -471,7 +620,7 @@ class ReactiveLedController:
             return None
         last_res["reactive_state"] = name
         last_res["devices_updated"] = ok_count
-        self._last_entries = list(entries)
+        self._last_entries = dedup_key
         self._last_sent_at = t
         self.last_state = name
         return last_res

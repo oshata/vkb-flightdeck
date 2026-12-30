@@ -835,6 +835,22 @@
     </div>
     <div id="sim-state-line" style="font:11.5px var(--mono);color:var(--muted);">Enable above to live-drive Tester, Curve Dot, and /hud while unplugged.</div>
   </div>
+  <div id="tester-shakeout-card" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Live Physical Controls Shakeout</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="tester-shakeout-progress" style="font:600 11px var(--mono);color:var(--muted);">0/5 verified</span>
+        <button id="btn-tester-shakeout-reset" type="button" class="small">Reset Check</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;font:600 11px var(--mono);">
+      <div id="shk-stick" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);text-align:center;">○ Stick X/Y</div>
+      <div id="shk-throttle" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);text-align:center;">○ Throttle</div>
+      <div id="shk-dial" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);text-align:center;">○ Mode Dial</div>
+      <div id="shk-detent" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);text-align:center;">○ Detent</div>
+      <div id="shk-a1" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);text-align:center;">○ A1 Toggle</div>
+    </div>
+  </div>
   <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
       <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">System &amp; Steam Input Diagnostics</div>
@@ -978,22 +994,52 @@
   </div>
 </dialog>
 
-<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 720px; max-height: 90vh; overflow-y: auto;">
+<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 840px; max-height: 90vh; overflow-y: auto;">
   <h1 id="led-palette-title">Reactive LED Palette &amp; Stealth Control</h1>
-  <p>Customize per-profile RGB colors (<code>0–7</code> per channel) and blink modes for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes). Click <strong>Test</strong> on any row to preview live on your connected VKB controllers.</p>
-  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);">
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-      <label style="font-size:12px;color:var(--muted);">Target LED IDs
-        <input id="palette-led-ids" type="text" class="dlg-input" value="0, 10" placeholder="0, 10" style="width:92px;margin:0 0 0 5px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
-      </label>
-      <button type="button" class="small palette-ids-chip" data-led-ids="0, 10">Both (0, 10)</button>
-      <button type="button" class="small palette-ids-chip" data-led-ids="0, 1, 10, 11">All (0,1,10,11)</button>
-      <button type="button" class="small palette-ids-chip" data-led-ids="10">Grip (10)</button>
-      <button type="button" class="small palette-ids-chip" data-led-ids="0">Base (0)</button>
+  <p>Customize per-profile RGB colors (<code>0–7</code> per channel), two-color alternating modes, and blink patterns for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes). Click <strong>Test</strong> on any row to preview live on your connected VKB controllers.</p>
+  <div style="display:grid;gap:8px;margin-bottom:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+        <label style="font-size:12px;color:var(--muted);">Target LED IDs
+          <input id="palette-led-ids" type="text" class="dlg-input" value="0, 10" placeholder="0, 10" style="width:92px;margin:0 0 0 5px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
+        </label>
+        <button type="button" class="small palette-ids-chip" data-led-ids="0, 10">Both (0, 10)</button>
+        <button type="button" class="small palette-ids-chip" data-led-ids="0, 1, 2, 10, 11">All (0,1,2,10,11)</button>
+        <button type="button" class="small palette-ids-chip" data-led-ids="10">Grip (10)</button>
+        <button type="button" class="small palette-ids-chip" data-led-ids="0">Base (0)</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected controllers">All LEDs Off</button>
+        <button id="btn-palette-restore-idle" type="button" class="small" title="Restore configured Idle color immediately on connected controllers">Restore Idle</button>
+        <button id="btn-palette-factory-restore" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's saved factory LEDs">Restore Factory LEDs</button>
+      </div>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected controllers">All LEDs Off</button>
-      <button id="btn-palette-restore-idle" type="button" class="small" title="Restore configured Idle color immediately on connected controllers">Restore Idle</button>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+        <input id="palette-per-device" type="checkbox" /> Per-Device Routing (separate Stick vs. Throttle LED IDs)
+      </label>
+      <div id="palette-per-device-row" style="display:none;flex-wrap:wrap;align-items:center;gap:8px;">
+        <label style="font-size:11.5px;color:var(--muted);">Stick IDs
+          <input id="palette-stick-ids" type="text" class="dlg-input" value="10" placeholder="10" style="width:76px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
+        </label>
+        <label style="font-size:11.5px;color:var(--muted);">Throttle IDs
+          <input id="palette-throttle-ids" type="text" class="dlg-input" value="0, 2" placeholder="0, 2" style="width:76px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
+        </label>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+      <span style="font:700 11px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.04em;">Identify My LEDs (0–31)</span>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+        <select id="palette-scan-role" class="bar-sel" aria-label="LED scanner target device" style="height:26px;font-size:11.5px;">
+          <option value="all">All Devices</option>
+          <option value="stick">Stick Only</option>
+          <option value="throttle">Throttle Only</option>
+        </select>
+        <button id="btn-led-scan-prev" type="button" class="small" title="Previous LED ID">◀</button>
+        <input id="palette-scan-id" type="number" min="0" max="31" value="0" class="dlg-input" style="width:58px;margin:0;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
+        <button id="btn-led-scan-next" type="button" class="small" title="Next LED ID">▶</button>
+        <button id="btn-led-scan-blink" type="button" class="small primary" title="Blink selected LED ID in Magenta ↔ White (RAM-only)">Blink LED</button>
+      </div>
     </div>
   </div>
   <div id="led-palette-rows" style="display:grid;gap:6px;"></div>

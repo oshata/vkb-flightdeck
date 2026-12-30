@@ -3,6 +3,15 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.15] - 2026-12-30
+
+### Added
+- **Per-Device Stick vs. Throttle LED Routing & Interactive `0–31` LED Scanner** (`port/led.py`, `vkb-ac8-hotas.py`, `vkb-ac8-configurator.py`, `ui/configurator.html`, `ui/js/05-tools-modals.js`): enable **Per-Device Routing** to target separate LED IDs on your stick (`stick_led_ids`, default `10`) vs. throttle (`throttle_led_ids`, default `0, 2`), and step through LED IDs `0–31` with **Identify My LEDs (`0–31`)** (`All Devices / Stick Only / Throttle Only`, `◀ / ▶ / Blink LED`) to discover physical LED indices live in RAM.
+- **Hardware-Verified NJoy32 NVRAM LED Event Table Decoder (`+0x3B8`) & Read-Only "Restore Factory Hardware LEDs"** (`port/nvram.py`, `port/led.py`, `vkb-ac8-configurator.py`, `scripts/led-watch-test.py`): decodes the 8-byte LED brightness header (`+0x3B0`) and 32 × 6-byte LED event records (`+0x3B8..+0x477`) from decrypted `0xFFFF`-headed NJoy32 `3072 B` dumps, and adds 1-click **Restore Factory LEDs** (`POST /api/leds/live {"action": "factory_restore"}` and `scripts/led-watch-test.py --factory-restore`) that reads each controller's NVRAM read-only and restores its exact factory LED colors in RAM (zero flash writes) — verified live on Gladiator EVO R (`LED 0` blue + `LED 10` sky-blue) and STECS Mini (`LED 0` blue + `LED 2` green Mode Dial + `LED 12` sky-blue).
+- **Two-Color Alternating LEDs (`Color 1 ↔ Color 2` & `Color 1 + 2`)** (`port/led.py`, `vkb-ac8-configurator.py`, `ui/js/05-tools-modals.js`): every row in the Reactive LED Palette now supports `Single Color`, `Color 1 ↔ 2` (`color1_alt_2`), and `Color 1 + 2` (`color1_plus_2`) with a second RGB (`0–7`) swatch and live hardware `Test` preview.
+- **Live Physical Controls Shakeout Card in Virtual Tester** (`ui/configurator.html`, `ui/js/05-tools-modals.js`): auto-verifies **Stick X/Y**, **Throttle**, **Mode Dial**, **Detent**, and **A1 Toggle** (`0/5` → `5/5`) inside `#tester-dialog` with a 1-click **Reset Check** button.
+- **Read-Only Windows Drive Phase 2 Artifact Scanner** (`scripts/scan-windows-vkb.py`, `.github/workflows/ci-release.yml`): scans a mounted Windows NTFS drive for `zconfig*.ini`, VKB `.cfg`, and USBPcap `.pcap`/`.pcapng` captures (read-only, `--dry-run --json` verified in CI).
+
 ## [0.3.14] - 2026-12-30
 
 ### Fixed

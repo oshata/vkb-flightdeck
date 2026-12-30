@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 
 from port.config import Config
 from port.hid_link import HidLink, probe_hidraw_feature_geometry
-from port.led import LED_MODES, pack_led_entry, send_led_test
+from port.led import LED_MODES, pack_led_entry, restore_factory_leds_from_nvram, send_led_test
 
 STEPS = [
     ("PURE RED", (7, 0, 0), "constant"),
@@ -45,6 +45,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="RAM-only visual RGB LED sweep for VKB controllers (zero flash writes).")
     ap.add_argument("--dry-run", action="store_true", help="Print planned sequence without opening HID devices")
     ap.add_argument("--restore", action="store_true", help="Immediately restore LEDs to steady non-blinking dim blue and exit")
+    ap.add_argument("--factory-restore", action="store_true", help="Read each controller's saved NVRAM LED table (read-only) and restore factory LEDs in RAM")
     ap.add_argument("--off", action="store_true", help="Immediately turn the target LED IDs off (led_mode=0) and exit")
     ap.add_argument("--hold", type=float, default=2.5, help="Seconds to hold each color step (default: 2.5)")
     ap.add_argument("--ids", default="0,1,10,11", help="Comma-separated LED IDs to test (default: 0,1,10,11)")
@@ -54,6 +55,9 @@ def main(argv=None) -> int:
     hold_s = max(0.2, min(10.0, float(args.hold)))
 
     if args.dry_run:
+        if args.factory_restore:
+            print("[dry-run] Read-only NVRAM LED table decode + RAM-only factory LED restore (zero flash writes)")
+            return 0
         if args.restore:
             print(f"[dry-run] RAM-only 0xA5 0x0A LED restore (steady dim blue) on IDs={led_ids}")
             return 0
@@ -64,6 +68,14 @@ def main(argv=None) -> int:
         for idx, (label, rgb, mode) in enumerate(STEPS, 1):
             print(f"  [{idx}/{len(STEPS)}] {label} rgb={rgb} mode={mode}")
         print("  [restore] IDLE DIM BLUE rgb=(0, 1, 4) mode=constant")
+        return 0
+
+    if args.factory_restore:
+        res = restore_factory_leds_from_nvram()
+        print(f"[factory-restore] devices_updated={res.get('devices_updated', 0)} devices={res.get('devices', [])}")
+        for name, items in (res.get("restored") or {}).items():
+            print(f"  {name}: {items}")
+        print("LED_FACTORY_RESTORE_DONE")
         return 0
 
     import hid  # type: ignore

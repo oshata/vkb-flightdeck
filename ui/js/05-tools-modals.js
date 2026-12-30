@@ -30,8 +30,71 @@ function initTesterDOM() {
   }
 }
 
+const testerShakeoutState = {
+  stick: false,
+  throttle: false,
+  dial: false,
+  detent: false,
+  a1: false,
+  _lastA1: null,
+  _lastDial: null,
+};
+
+function renderTesterShakeout() {
+  const items = [
+    ["shk-stick", "Stick X/Y", testerShakeoutState.stick],
+    ["shk-throttle", "Throttle", testerShakeoutState.throttle],
+    ["shk-dial", "Mode Dial", testerShakeoutState.dial],
+    ["shk-detent", "Detent", testerShakeoutState.detent],
+    ["shk-a1", "A1 Toggle", testerShakeoutState.a1],
+  ];
+  let done = 0;
+  for (const [id, label, ok] of items) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (ok) done += 1;
+    el.textContent = `${ok ? "✓" : "○"} ${label}`;
+    el.style.borderColor = ok ? "#3fb97a" : "var(--border)";
+    el.style.background = ok ? "rgba(63,185,122,0.16)" : "var(--card)";
+    el.style.color = ok ? "#3fb97a" : "var(--muted)";
+  }
+  const prog = document.getElementById("tester-shakeout-progress");
+  if (prog) {
+    prog.textContent = `${done}/5 verified`;
+    prog.style.color = done === 5 ? "#3fb97a" : "var(--muted)";
+  }
+}
+
+function updateTesterShakeout(data) {
+  if (!data) return;
+  const x = data.xbox || {};
+  if (Math.abs(Number(x.lx || 0)) > 6500 || Math.abs(Number(x.ly || 0)) > 6500) {
+    testerShakeoutState.stick = true;
+  }
+  if (Number(data.throttle_norm || 0) > 0.15) {
+    testerShakeoutState.throttle = true;
+  }
+  const dialPos = data.mode_dial_pos ?? data.mode_dial ?? null;
+  if (dialPos !== null && dialPos !== undefined && dialPos !== "") {
+    if (testerShakeoutState._lastDial !== null && testerShakeoutState._lastDial !== dialPos) {
+      testerShakeoutState.dial = true;
+    }
+    testerShakeoutState._lastDial = dialPos;
+  }
+  if ((Array.isArray(data.active_detents) && data.active_detents.length > 0) || data.reactive_state === "afterburner") {
+    testerShakeoutState.detent = true;
+  }
+  const a1Mode = data.a1_mode || (data.a1_hat_mode ? "hat" : "analog");
+  if (testerShakeoutState._lastA1 !== null && testerShakeoutState._lastA1 !== a1Mode) {
+    testerShakeoutState.a1 = true;
+  }
+  testerShakeoutState._lastA1 = a1Mode;
+  renderTesterShakeout();
+}
+
 function updateTesterUI(data) {
   initTesterDOM();
+  updateTesterShakeout(data);
   const mode = data.output_mode || currentOutputMode();
   const x = data.xbox || {};
   document.getElementById("tester-mode-summary").textContent =
@@ -139,6 +202,16 @@ function openTesterModal() {
 document.getElementById("btn-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-bar-tester").addEventListener("click", openTesterModal);
 document.getElementById("btn-tester-refresh-diag").addEventListener("click", refreshDiagnostics);
+document.getElementById("btn-tester-shakeout-reset")?.addEventListener("click", () => {
+  testerShakeoutState.stick = false;
+  testerShakeoutState.throttle = false;
+  testerShakeoutState.dial = false;
+  testerShakeoutState.detent = false;
+  testerShakeoutState.a1 = false;
+  testerShakeoutState._lastA1 = null;
+  testerShakeoutState._lastDial = null;
+  renderTesterShakeout();
+});
 async function downloadDiagnosticBundle() {
   try {
     const res = await fetch("/api/diagnostics/bundle");
@@ -1173,20 +1246,35 @@ const DEFAULT_LED_PALETTE = {
   idle: { label: "Idle / Default", rgb: [0, 1, 4], mode: "constant" },
 };
 let ledPaletteDraft = {};
+let lastScannedLedId = null;
 
 function rgb3ToCss(rgb) {
   const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
   return `rgb(${c(rgb[0])}, ${c(rgb[1])}, ${c(rgb[2])})`;
 }
 
+function _updatePerDeviceRowVisibility() {
+  const cb = document.getElementById("palette-per-device");
+  const row = document.getElementById("palette-per-device-row");
+  if (row) row.style.display = cb && cb.checked ? "flex" : "none";
+}
+
 function renderLedPaletteModal() {
   const host = document.getElementById("led-palette-rows");
   host.textContent = "";
   for (const [key, def] of Object.entries(DEFAULT_LED_PALETTE)) {
-    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], mode: def.mode };
-    ledPaletteDraft[key] = { rgb: [...(cur.rgb || def.rgb)], mode: cur.mode || def.mode };
+    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], rgb2: [0, 0, 0], mode: def.mode, color_mode: "color1" };
+    ledPaletteDraft[key] = {
+      rgb: [...(cur.rgb || def.rgb)],
+      rgb2: [...(cur.rgb2 || [0, 0, 0])],
+      mode: cur.mode || def.mode,
+      color_mode: cur.color_mode || "color1",
+    };
     const row = document.createElement("div");
-    row.style.cssText = "display:grid;grid-template-columns:28px 150px 56px 56px 56px 128px auto;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);";
+    row.style.cssText = "display:grid;gap:5px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);";
+
+    const mainLine = document.createElement("div");
+    mainLine.style.cssText = "display:grid;grid-template-columns:24px 138px 50px 50px 50px 116px 118px auto;gap:6px;align-items:center;";
     const sw = document.createElement("div");
     sw.style.cssText = `width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb)};`;
     const lbl = document.createElement("span");
@@ -1196,7 +1284,7 @@ function renderLedPaletteModal() {
       const inp = document.createElement("input");
       inp.type = "number"; inp.min = "0"; inp.max = "7";
       inp.className = "dlg-input"; inp.style.marginBottom = "0";
-      inp.title = ["Red (0-7)", "Green (0-7)", "Blue (0-7)"][ci];
+      inp.title = ["Red 1 (0-7)", "Green 1 (0-7)", "Blue 1 (0-7)"][ci];
       inp.value = String(ledPaletteDraft[key].rgb[ci]);
       inp.addEventListener("input", () => {
         ledPaletteDraft[key].rgb[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
@@ -1212,26 +1300,65 @@ function renderLedPaletteModal() {
     }
     mSel.value = ledPaletteDraft[key].mode;
     mSel.addEventListener("change", () => { ledPaletteDraft[key].mode = mSel.value; });
+
+    const cmSel = document.createElement("select");
+    cmSel.className = "dlg-select"; cmSel.style.marginBottom = "0";
+    cmSel.title = "Color Mode";
+    for (const [cv, cl] of [["color1", "Single Color"], ["color1_alt_2", "Color 1 ↔ 2"], ["color1_plus_2", "Color 1 + 2"]]) {
+      const o = document.createElement("option"); o.value = cv; o.textContent = cl;
+      cmSel.appendChild(o);
+    }
+    cmSel.value = ledPaletteDraft[key].color_mode;
+
+    const rgb2Line = document.createElement("div");
+    rgb2Line.style.cssText = `display:${ledPaletteDraft[key].color_mode === "color1" ? "none" : "flex"};align-items:center;gap:6px;padding-left:28px;font-size:11px;color:var(--muted);`;
+    const sw2 = document.createElement("div");
+    sw2.style.cssText = `width:18px;height:18px;border-radius:4px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb2)};`;
+    const lbl2 = document.createElement("span");
+    lbl2.style.cssText = "font:600 11px var(--mono);color:var(--muted);min-width:112px;";
+    lbl2.textContent = "Color 2 (R/G/B 0-7)";
+    const ch2Inputs = [0, 1, 2].map(ci => {
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.max = "7";
+      inp.className = "dlg-input"; inp.style.cssText = "width:50px;margin-bottom:0;";
+      inp.title = ["Red 2 (0-7)", "Green 2 (0-7)", "Blue 2 (0-7)"][ci];
+      inp.value = String(ledPaletteDraft[key].rgb2[ci]);
+      inp.addEventListener("input", () => {
+        ledPaletteDraft[key].rgb2[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
+        sw2.style.background = rgb3ToCss(ledPaletteDraft[key].rgb2);
+      });
+      return inp;
+    });
+    rgb2Line.append(sw2, lbl2, ch2Inputs[0], ch2Inputs[1], ch2Inputs[2]);
+
+    cmSel.addEventListener("change", () => {
+      ledPaletteDraft[key].color_mode = cmSel.value;
+      rgb2Line.style.display = cmSel.value === "color1" ? "none" : "flex";
+    });
+
     const testBtn = document.createElement("button");
     testBtn.type = "button"; testBtn.className = "small"; testBtn.textContent = "Test";
     testBtn.addEventListener("click", async () => {
       const st = document.getElementById("led-palette-preview-out");
       const [r1, g1, b1] = ledPaletteDraft[key].rgb;
+      const [r2, g2, b2] = ledPaletteDraft[key].rgb2 || [0, 0, 0];
+      const cm = ledPaletteDraft[key].color_mode || "color1";
       const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
       try {
         const res = await fetch("/api/leds/live", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], mode: ledPaletteDraft[key].mode }),
+          body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], rgb2: [r2, g2, b2], color_mode: cm, mode: ledPaletteDraft[key].mode }),
         });
         const d = await res.json();
         const tag = d.devices_updated > 0 ? `LIVE · ${d.devices_updated} device(s)` : "PREVIEW · 0 devices";
-        st.textContent = `[${tag} · ${def.label}] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex} | ${d.frame_hex}`;
+        st.textContent = `[${tag} · ${def.label} · ${cm}] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex} | ${d.frame_hex}`;
       } catch (e) {
         st.textContent = "Live test failed: " + e.message;
       }
     });
-    row.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, testBtn);
+    mainLine.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, cmSel, testBtn);
+    row.append(mainLine, rgb2Line);
     host.appendChild(row);
   }
 }
@@ -1243,10 +1370,18 @@ function openLedPaletteModal() {
   if (idsInp) {
     idsInp.value = (cfg.settings && cfg.settings.reactive_led_ids) || String((cfg.settings && cfg.settings.reactive_led_id) ?? "0, 10");
   }
+  const perDev = document.getElementById("palette-per-device");
+  if (perDev) perDev.checked = Boolean(cfg.settings && cfg.settings.per_device_leds);
+  const stickInp = document.getElementById("palette-stick-ids");
+  if (stickInp) stickInp.value = (cfg.settings && cfg.settings.stick_led_ids) || "10";
+  const thrInp = document.getElementById("palette-throttle-ids");
+  if (thrInp) thrInp.value = (cfg.settings && cfg.settings.throttle_led_ids) || "0, 2";
+  _updatePerDeviceRowVisibility();
   renderLedPaletteModal();
   document.getElementById("led-palette-dialog").showModal();
 }
 
+document.getElementById("palette-per-device")?.addEventListener("change", _updatePerDeviceRowVisibility);
 document.getElementById("btn-menu-led-palette").addEventListener("click", openLedPaletteModal);
 document.getElementById("btn-led-palette").addEventListener("click", openLedPaletteModal);
 document.querySelectorAll(".palette-ids-chip").forEach(btn => {
@@ -1261,7 +1396,7 @@ document.getElementById("btn-palette-all-off")?.addEventListener("click", async 
     const res = await fetch("/api/leds/live", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "off", led_ids: "0, 1, 10, 11" }),
+      body: JSON.stringify({ action: "off", led_ids: "0, 1, 2, 10, 11" }),
     });
     const d = await res.json();
     st.textContent = `[OFF · ${d.devices_updated} device(s)] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex}`;
@@ -1278,7 +1413,14 @@ document.getElementById("btn-palette-restore-idle")?.addEventListener("click", a
     const res = await fetch("/api/leds/live", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: idleRule.rgb, mode: idleRule.mode }),
+      body: JSON.stringify({
+        action: "set",
+        led_ids: ledIdsRaw,
+        rgb: idleRule.rgb,
+        rgb2: idleRule.rgb2 || [0, 0, 0],
+        color_mode: idleRule.color_mode || "color1",
+        mode: idleRule.mode,
+      }),
     });
     const d = await res.json();
     st.textContent = `[IDLE · ${d.devices_updated} device(s)] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex}`;
@@ -1286,6 +1428,75 @@ document.getElementById("btn-palette-restore-idle")?.addEventListener("click", a
   } catch (e) {
     st.textContent = "Restore failed: " + e.message;
   }
+});
+document.getElementById("btn-palette-factory-restore")?.addEventListener("click", async () => {
+  const st = document.getElementById("led-palette-preview-out");
+  st.textContent = "Reading NVRAM LED table (+0x3B8, read-only) and restoring factory LEDs in RAM…";
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "factory_restore" }),
+    });
+    const d = await res.json();
+    const restoredMap = d.restored || {};
+    const summary = Object.entries(restoredMap).map(([name, items]) =>
+      `${name}: LEDs=[${(items || []).filter(i => i.led_mode !== 0).map(i => i.led_id).join(",")}]`
+    ).join(" | ");
+    st.textContent = `[FACTORY RESTORE · ${d.devices_updated || 0} device(s)] ${summary || "0 controllers updated"}`;
+    showToast((d.devices_updated || 0) > 0 ? `Restored factory NVRAM LEDs on ${d.devices_updated} controller(s)!` : "No VKB controllers updated.");
+  } catch (e) {
+    st.textContent = "Factory restore failed: " + e.message;
+  }
+});
+
+async function runLedScannerBlink(targetId) {
+  const idInp = document.getElementById("palette-scan-id");
+  const roleSel = document.getElementById("palette-scan-role");
+  const st = document.getElementById("led-palette-preview-out");
+  const ledId = Math.max(0, Math.min(31, Number(targetId) || 0));
+  if (idInp) idInp.value = String(ledId);
+  const role = (roleSel && roleSel.value) || "all";
+  try {
+    if (lastScannedLedId !== null && lastScannedLedId !== ledId) {
+      await fetch("/api/leds/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "off", led_ids: String(lastScannedLedId), device_role: role }),
+      });
+    }
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "set",
+        led_ids: String(ledId),
+        rgb: [7, 0, 7],
+        rgb2: [7, 7, 7],
+        color_mode: "color1_alt_2",
+        mode: "fast_blink",
+        device_role: role,
+      }),
+    });
+    const d = await res.json();
+    lastScannedLedId = ledId;
+    st.textContent = `[SCAN · ${role.toUpperCase()} · ${d.devices_updated} device(s)] Blinking LED #${ledId} (Magenta ↔ White) | CRC=${d.crc_hex}`;
+  } catch (e) {
+    st.textContent = "LED scan failed: " + e.message;
+  }
+}
+
+document.getElementById("btn-led-scan-prev")?.addEventListener("click", () => {
+  const cur = Number(document.getElementById("palette-scan-id")?.value || 0);
+  runLedScannerBlink((cur + 31) % 32);
+});
+document.getElementById("btn-led-scan-next")?.addEventListener("click", () => {
+  const cur = Number(document.getElementById("palette-scan-id")?.value || 0);
+  runLedScannerBlink((cur + 1) % 32);
+});
+document.getElementById("btn-led-scan-blink")?.addEventListener("click", () => {
+  const cur = Number(document.getElementById("palette-scan-id")?.value || 0);
+  runLedScannerBlink(cur);
 });
 document.getElementById("led-palette-reset").addEventListener("click", () => {
   ledPaletteDraft = {};
@@ -1296,6 +1507,7 @@ document.getElementById("led-palette-cancel").addEventListener("click", () => {
 });
 document.getElementById("led-palette-save").addEventListener("click", () => {
   cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
+  cfg.settings ||= {};
   const idsInp = document.getElementById("palette-led-ids");
   if (idsInp && idsInp.value.trim()) {
     cfg.settings.reactive_led_ids = idsInp.value.trim();
@@ -1304,6 +1516,12 @@ document.getElementById("led-palette-save").addEventListener("click", () => {
     const tunInp = document.getElementById("opt-reactive-led-ids");
     if (tunInp) tunInp.value = cfg.settings.reactive_led_ids;
   }
+  const perDev = document.getElementById("palette-per-device");
+  if (perDev) cfg.settings.per_device_leds = Boolean(perDev.checked);
+  const stickInp = document.getElementById("palette-stick-ids");
+  if (stickInp && stickInp.value.trim()) cfg.settings.stick_led_ids = stickInp.value.trim();
+  const thrInp = document.getElementById("palette-throttle-ids");
+  if (thrInp && thrInp.value.trim()) cfg.settings.throttle_led_ids = thrInp.value.trim();
   setDirty(true);
   document.getElementById("led-palette-dialog").close();
   showToast("Applied Reactive LED Palette — Save & Apply to persist.");

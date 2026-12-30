@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.14"
+APP_VERSION = "0.3.15"
 
 
 def _resolve_icon_path(filename):
@@ -189,6 +189,9 @@ DEFAULT_SETTINGS = {
     "reactive_leds": False,
     "reactive_led_id": 10,
     "reactive_led_ids": "0, 10",
+    "per_device_leds": False,
+    "stick_led_ids": "10",
+    "throttle_led_ids": "0, 2",
     "led_stealth_off": False,
     "trim_step": 0.025,
     "opentrack_enabled": False,
@@ -510,6 +513,11 @@ def normalize_config(cfg):
     _ids = _parse_led_ids(_raw_ids, default=(0, 10) if _raw_ids in (None, "") else (_fallback_id,))
     cfg["settings"]["reactive_led_ids"] = ", ".join(str(x) for x in _ids)
     cfg["settings"]["reactive_led_id"] = _ids[0]
+    cfg["settings"]["per_device_leds"] = bool(cfg["settings"].get("per_device_leds", False))
+    _s_ids = _parse_led_ids(cfg["settings"].get("stick_led_ids"), default=(10,))
+    _t_ids = _parse_led_ids(cfg["settings"].get("throttle_led_ids"), default=(0, 2))
+    cfg["settings"]["stick_led_ids"] = ", ".join(str(x) for x in _s_ids)
+    cfg["settings"]["throttle_led_ids"] = ", ".join(str(x) for x in _t_ids)
     cfg["settings"]["led_stealth_off"] = bool(cfg["settings"].get("led_stealth_off", False))
     if "axis_bands" not in cfg or not isinstance(cfg["axis_bands"], list):
         cfg["axis_bands"] = []
@@ -1875,32 +1883,60 @@ class Handler(BaseHTTPRequestHandler):
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
             data = json.loads(raw_b) if raw_b.strip() else {}
             from port.led import (
+                COLOR_MODES,
                 LED_MODES,
                 build_led_test_report,
                 normalize_reactive_rules,
                 pack_led_entry,
                 parse_led_ids,
+                restore_factory_leds_from_nvram,
                 send_ram_leds_to_hardware,
             )
             cfg_now = load_config()
             action = str(data.get("action") or "set").strip().lower()
+            device_role = str(data.get("device_role") or "all").strip().lower()
+            if device_role not in ("all", "stick", "throttle"):
+                device_role = "all"
             dry_run = bool(data.get("dry_run", False))
+            if action == "factory_restore":
+                hw_res = (
+                    {"devices_updated": 0, "devices": [], "restored": {}}
+                    if dry_run
+                    else restore_factory_leds_from_nvram(device_role=device_role)
+                )
+                self._json(200, {
+                    "ok": True,
+                    "ram_only": True,
+                    "action": "factory_restore",
+                    "device_role": device_role,
+                    "dry_run": dry_run,
+                    **hw_res,
+                })
+                return
             raw_ids = data.get("led_ids")
             if raw_ids in (None, ""):
                 if action == "off":
-                    ids = [0, 1, 10, 11]
+                    ids = [0, 1, 2, 10, 11]
+                elif device_role == "stick":
+                    ids = parse_led_ids(cfg_now.get("settings", {}).get("stick_led_ids"), default=(10,))
+                elif device_role == "throttle":
+                    ids = parse_led_ids(cfg_now.get("settings", {}).get("throttle_led_ids"), default=(0, 2))
                 else:
                     ids = parse_led_ids(cfg_now.get("settings", {}).get("reactive_led_ids"), default=(0, 10))
             else:
                 ids = parse_led_ids(raw_ids, default=(0, 10))
+            rgb2 = (0, 0, 0)
+            cmode_name = "color1"
             if action == "off":
                 rgb = (0, 0, 0)
                 mode_name = "off"
             elif action == "restore":
                 rules = normalize_reactive_rules(cfg_now.get("reactive_led_palette"))
-                idle = rules.get("idle") or {"rgb": (0, 1, 4), "mode": "constant"}
+                idle = rules.get("idle") or {"rgb": (0, 1, 4), "rgb2": (0, 0, 0), "mode": "constant", "color_mode": "color1"}
                 rgb = tuple(idle.get("rgb", (0, 1, 4)))
+                rgb2 = tuple(idle.get("rgb2", (0, 0, 0)))
                 mode_name = str(idle.get("mode", "constant"))
+                cmode_name = str(idle.get("color_mode", "color1"))
             else:
                 raw_rgb = data.get("rgb")
                 if isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) == 3:
@@ -1911,21 +1947,31 @@ class Handler(BaseHTTPRequestHandler):
                         max(0, min(7, int(data.get("g1", 1)))),
                         max(0, min(7, int(data.get("b1", 4)))),
                     )
+                raw_rgb2 = data.get("rgb2")
+                if isinstance(raw_rgb2, (list, tuple)) and len(raw_rgb2) == 3:
+                    rgb2 = tuple(max(0, min(7, int(c))) for c in raw_rgb2)
                 mode_name = str(data.get("mode") or data.get("led_mode") or "constant").strip().lower()
                 if mode_name not in LED_MODES:
                     mode_name = "constant"
+                cmode_name = str(data.get("color_mode") or "color1").strip().lower()
+                if cmode_name not in COLOR_MODES:
+                    cmode_name = "color1"
             lm = LED_MODES.get(mode_name, 1)
-            entries = [pack_led_entry(lid, rgb[0], rgb[1], rgb[2], color_mode=0, led_mode=lm) for lid in ids]
+            cm = COLOR_MODES.get(cmode_name, 0)
+            entries = [pack_led_entry(lid, rgb[0], rgb[1], rgb[2], rgb2[0], rgb2[1], rgb2[2], color_mode=cm, led_mode=lm) for lid in ids]
             rep = build_led_test_report(entries, report_id=0x59, report_size=129, nonce=(0x11, 0x22))
             crc = rep[3] | (rep[4] << 8)
-            hw_res = {"devices_updated": 0, "devices": []} if dry_run else send_ram_leds_to_hardware(entries)
+            hw_res = {"devices_updated": 0, "devices": []} if dry_run else send_ram_leds_to_hardware(entries, device_role=device_role)
             self._json(200, {
                 "ok": True,
                 "ram_only": True,
                 "action": action,
+                "device_role": device_role,
                 "led_ids": ids,
                 "rgb": list(rgb),
+                "rgb2": list(rgb2),
                 "mode": mode_name,
+                "color_mode": cmode_name,
                 "count": len(entries),
                 "crc_hex": f"0x{crc:04x}",
                 "frame_hex": rep[:max(16, 8 + len(entries) * 4)].hex(" "),
