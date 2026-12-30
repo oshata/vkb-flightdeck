@@ -81,7 +81,7 @@ function renderTesterShakeout() {
     const el = document.getElementById(id);
     if (!el) continue;
     if (ok) done += 1;
-    el.textContent = `${ok ? "✓" : "○"} ${label}`;
+    el.textContent = label;
     el.style.borderColor = ok ? "#3fb97a" : "var(--border)";
     el.style.background = ok ? "rgba(63,185,122,0.16)" : "var(--card)";
     el.style.color = ok ? "#3fb97a" : "var(--muted)";
@@ -589,7 +589,7 @@ function jumpToBinding(side, layer, slotId) {
   if (layer === "shift" || layer === "normal") {
     editLayer = layer === "shift" ? "shift" : "normal";
     const lb = document.getElementById("btn-layer");
-    lb.textContent = editLayer === "shift" ? "Layer: SHIFT" : "Layer: Normal";
+    lb.textContent = editLayer === "shift" ? "SHIFT" : "Normal";
     lb.classList.toggle("layer-shift", editLayer === "shift");
   }
   setViewMode(side);
@@ -1321,22 +1321,14 @@ const DEFAULT_LED_PALETTE = {
 let ledPaletteDraft = {};
 let lastScannedLedId = null;
 
-const LED_COLOR_PRESETS = [
-  { name: "Red", rgb: [7, 0, 0] },
-  { name: "Orange", rgb: [7, 3, 0] },
-  { name: "Yellow", rgb: [7, 7, 0] },
-  { name: "Green", rgb: [0, 7, 0] },
-  { name: "Cyan", rgb: [0, 7, 7] },
-  { name: "Blue", rgb: [0, 2, 7] },
-  { name: "Magenta", rgb: [7, 0, 7] },
-  { name: "White", rgb: [7, 7, 7] },
+const LED_PALETTE_GROUPS = [
+  { id: "core", title: "Flight & Layer States", keys: ["idle", "shift", "a1_mouse", "afterburner", "paused"] },
+  { id: "dial", title: "STECS 5-Pos Mode Dial", keys: ["mode_dial_1", "mode_dial_2", "mode_dial_3", "mode_dial_4", "mode_dial_5"] },
+  { id: "sim", title: "Sim Telemetry Alerts", keys: ["sim_gear", "sim_supercruise", "sim_hardpoints", "sim_silent", "sim_caution"] },
 ];
 
-const LED_PALETTE_GROUPS = [
-  { title: "Flight & Layer States", keys: ["idle", "shift", "a1_mouse", "afterburner", "paused"] },
-  { title: "STECS 5-Pos Mode Dial", keys: ["mode_dial_1", "mode_dial_2", "mode_dial_3", "mode_dial_4", "mode_dial_5"] },
-  { title: "Sim Telemetry Alerts", keys: ["sim_gear", "sim_supercruise", "sim_hardpoints", "sim_silent", "sim_caution"] },
-];
+let activeLedTab = "core";
+let ledMasterMode = "default"; // "default" | "reactive" | "stealth"
 
 const LED_MODE_LABELS = [
   ["off", "Off"],
@@ -1345,6 +1337,30 @@ const LED_MODE_LABELS = [
   ["fast_blink", "Fast Blink"],
   ["ultra_fast", "Rapid Pulse"],
 ];
+
+function syncLedMasterMode(mode) {
+  ledMasterMode = mode === "stealth" ? "stealth" : (mode === "reactive" ? "reactive" : "default");
+  document.getElementById("btn-palette-factory-restore")?.classList.toggle("active", ledMasterMode === "default");
+  document.getElementById("btn-led-mode-reactive")?.classList.toggle("active", ledMasterMode === "reactive");
+  document.getElementById("btn-palette-all-off")?.classList.toggle("active", ledMasterMode === "stealth");
+  const rxCb = document.getElementById("palette-reactive-toggle");
+  if (rxCb) rxCb.checked = ledMasterMode === "reactive";
+}
+
+function setLedTab(tabId) {
+  activeLedTab = ["core", "dial", "sim", "hw"].includes(tabId) ? tabId : "core";
+  document.querySelectorAll("[data-led-tab]").forEach(btn => {
+    btn.setAttribute("aria-selected", btn.dataset.ledTab === activeLedTab ? "true" : "false");
+  });
+  const rowsHost = document.getElementById("led-palette-rows");
+  const hwPanel = document.getElementById("led-adv-routing");
+  const dialBar = document.getElementById("led-dial-sync-bar");
+  const isHw = activeLedTab === "hw";
+  if (rowsHost) rowsHost.style.display = isHw ? "none" : "grid";
+  if (hwPanel) hwPanel.style.display = isHw ? "grid" : "none";
+  if (dialBar) dialBar.style.display = activeLedTab === "dial" ? "flex" : "none";
+  if (!isHw) renderLedPaletteModal();
+}
 
 function rgb3ToCss(rgb) {
   const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
@@ -1371,171 +1387,150 @@ function _updatePerDeviceRowVisibility() {
 
 function renderLedPaletteModal() {
   const host = document.getElementById("led-palette-rows");
+  if (!host) return;
   host.textContent = "";
-  for (const grp of LED_PALETTE_GROUPS) {
-    const hdr = document.createElement("div");
-    hdr.className = "led-group-hdr";
-    hdr.textContent = grp.title;
-    host.appendChild(hdr);
-    for (const key of grp.keys) {
-      const def = DEFAULT_LED_PALETTE[key];
-      if (!def) continue;
-      const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], rgb2: [0, 0, 0], mode: def.mode, color_mode: "color1" };
-      ledPaletteDraft[key] = {
-        rgb: [...(cur.rgb || def.rgb)],
-        rgb2: [...(cur.rgb2 || [0, 0, 0])],
-        mode: cur.mode || def.mode,
-        color_mode: cur.color_mode || "color1",
-      };
-      const entry = ledPaletteDraft[key];
-      const row = document.createElement("div");
-      row.className = "led-row";
+  const grp = LED_PALETTE_GROUPS.find(g => g.id === activeLedTab) || LED_PALETTE_GROUPS[0];
+  for (const key of grp.keys) {
+    const def = DEFAULT_LED_PALETTE[key];
+    if (!def) continue;
+    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], rgb2: [0, 0, 0], mode: def.mode, color_mode: "color1" };
+    ledPaletteDraft[key] = {
+      rgb: [...(cur.rgb || def.rgb)],
+      rgb2: [...(cur.rgb2 || [0, 0, 0])],
+      mode: cur.mode || def.mode,
+      color_mode: cur.color_mode || "color1",
+    };
+    const entry = ledPaletteDraft[key];
+    const row = document.createElement("div");
+    row.className = "led-row";
 
-      const mainLine = document.createElement("div");
-      mainLine.className = "led-row-main";
+    const picker1 = document.createElement("input");
+    picker1.type = "color";
+    picker1.className = "led-color-picker";
+    picker1.value = rgb3ToHex(entry.rgb);
+    picker1.title = `${def.label} color — RGB (${entry.rgb.join(",")})`;
 
-      const picker1 = document.createElement("input");
-      picker1.type = "color";
-      picker1.className = "led-color-picker";
-      picker1.value = rgb3ToHex(entry.rgb);
-      picker1.title = "Pick Color 1 (snaps to VKB 0–7 RGB)";
+    const lbl = document.createElement("span");
+    lbl.className = "led-meta-name";
+    lbl.textContent = def.label;
 
-      const meta = document.createElement("div");
-      meta.className = "led-meta";
-      const metaTop = document.createElement("div");
-      metaTop.className = "led-meta-top";
-      const lbl = document.createElement("span");
-      lbl.className = "led-meta-name";
-      lbl.textContent = def.label;
-      const rgbTag = document.createElement("span");
-      rgbTag.className = "led-rgb-tag";
-      rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
-      metaTop.append(lbl, rgbTag);
+    picker1.addEventListener("input", () => {
+      entry.rgb = hexToRgb3(picker1.value);
+      picker1.title = `${def.label} color — RGB (${entry.rgb.join(",")})`;
+      if (ledMasterMode !== "reactive") syncLedMasterMode("reactive");
+    });
 
-      const dots = document.createElement("div");
-      dots.className = "led-preset-dots";
-      for (const pre of LED_COLOR_PRESETS) {
-        const dot = document.createElement("button");
-        dot.type = "button";
-        dot.className = "led-preset-dot";
-        dot.style.background = rgb3ToCss(pre.rgb);
-        dot.title = `${pre.name} (${pre.rgb.join(",")})`;
-        dot.addEventListener("click", () => {
-          entry.rgb = [...pre.rgb];
-          picker1.value = rgb3ToHex(entry.rgb);
-          rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
-        });
-        dots.appendChild(dot);
-      }
-      meta.append(metaTop, dots);
-
-      picker1.addEventListener("input", () => {
-        entry.rgb = hexToRgb3(picker1.value);
-        rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
-      });
-
-      const mSel = document.createElement("select");
-      mSel.className = "dlg-select";
-      mSel.title = "Blink pattern";
-      for (const [mv, ml] of LED_MODE_LABELS) {
-        const o = document.createElement("option");
-        o.value = mv;
-        o.textContent = ml;
-        mSel.appendChild(o);
-      }
-      mSel.value = entry.mode;
-      mSel.addEventListener("change", () => { entry.mode = mSel.value; });
-
-      const cmSel = document.createElement("select");
-      cmSel.className = "dlg-select";
-      cmSel.title = "Color Mode";
-      for (const [cv, cl] of [["color1", "Single Color"], ["color1_alt_2", "Alternate 1 ↔ 2"], ["color1_plus_2", "Blend 1 + 2"]]) {
-        const o = document.createElement("option");
-        o.value = cv;
-        o.textContent = cl;
-        cmSel.appendChild(o);
-      }
-      cmSel.value = entry.color_mode;
-
-      const subLine = document.createElement("div");
-      subLine.className = "led-row-sub";
-      subLine.style.display = entry.color_mode === "color1" ? "none" : "flex";
-      const picker2 = document.createElement("input");
-      picker2.type = "color";
-      picker2.className = "led-color-picker";
-      picker2.style.width = "24px";
-      picker2.style.height = "24px";
-      picker2.value = rgb3ToHex(entry.rgb2);
-      const rgb2Tag = document.createElement("span");
-      rgb2Tag.className = "led-rgb-tag";
-      rgb2Tag.textContent = `Color 2: RGB (${entry.rgb2.join(",")})`;
-      picker2.addEventListener("input", () => {
-        entry.rgb2 = hexToRgb3(picker2.value);
-        rgb2Tag.textContent = `Color 2: RGB (${entry.rgb2.join(",")})`;
-      });
-      subLine.append(picker2, rgb2Tag);
-
-      cmSel.addEventListener("change", () => {
-        entry.color_mode = cmSel.value;
-        subLine.style.display = cmSel.value === "color1" ? "none" : "flex";
-      });
-
-      const testBtn = document.createElement("button");
-      testBtn.type = "button";
-      testBtn.className = "small led-test-btn";
-      testBtn.textContent = "Test";
-      testBtn.addEventListener("click", async () => {
-        const st = document.getElementById("led-palette-preview-out");
-        const [r1, g1, b1] = entry.rgb;
-        const [r2, g2, b2] = entry.rgb2 || [0, 0, 0];
-        const cm = entry.color_mode || "color1";
-        const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
-        try {
-          const res = await fetch("/api/leds/live", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], rgb2: [r2, g2, b2], color_mode: cm, mode: entry.mode }),
-          });
-          const d = await res.json();
-          const modeLabel = (LED_MODE_LABELS.find(([mv]) => mv === entry.mode) || [entry.mode, entry.mode])[1];
-          const tag = d.devices_updated > 0 ? `Sent live to ${d.devices_updated} controller(s)` : "Previewed (0 controllers detected)";
-          st.textContent = `${tag}: ${def.label} → RGB (${r1},${g1},${b1}) · ${modeLabel} on LEDs [${(d.led_ids || []).join(", ")}]`;
-          st.title = `CRC=${d.crc_hex} | ${d.frame_hex}`;
-        } catch (e) {
-          st.textContent = "Live test failed: " + e.message;
-        }
-      });
-
-      mainLine.append(picker1, meta, mSel, cmSel, testBtn);
-      row.append(mainLine, subLine);
-      host.appendChild(row);
+    const mSel = document.createElement("select");
+    mSel.className = "dlg-select";
+    mSel.title = "Blink pattern";
+    for (const [mv, ml] of LED_MODE_LABELS) {
+      const o = document.createElement("option");
+      o.value = mv;
+      o.textContent = ml;
+      mSel.appendChild(o);
     }
+    mSel.value = entry.mode;
+    mSel.addEventListener("change", () => {
+      entry.mode = mSel.value;
+      if (ledMasterMode !== "reactive") syncLedMasterMode("reactive");
+    });
+
+    const cmSel = document.createElement("select");
+    cmSel.className = "dlg-select";
+    cmSel.title = "Color mode";
+    for (const [cv, cl] of [["color1", "Single Color"], ["color1_alt_2", "Alternate 1 / 2"], ["color1_plus_2", "Blend 1 + 2"]]) {
+      const o = document.createElement("option");
+      o.value = cv;
+      o.textContent = cl;
+      cmSel.appendChild(o);
+    }
+    cmSel.value = entry.color_mode;
+
+    const c2Slot = document.createElement("div");
+    c2Slot.className = "led-c2-slot";
+    const picker2 = document.createElement("input");
+    picker2.type = "color";
+    picker2.className = "led-color-picker secondary";
+    picker2.value = rgb3ToHex(entry.rgb2);
+    picker2.title = `Secondary color — RGB (${entry.rgb2.join(",")})`;
+    picker2.style.visibility = entry.color_mode === "color1" ? "hidden" : "visible";
+    picker2.addEventListener("input", () => {
+      entry.rgb2 = hexToRgb3(picker2.value);
+      picker2.title = `Secondary color — RGB (${entry.rgb2.join(",")})`;
+      if (ledMasterMode !== "reactive") syncLedMasterMode("reactive");
+    });
+    c2Slot.appendChild(picker2);
+
+    cmSel.addEventListener("change", () => {
+      entry.color_mode = cmSel.value;
+      picker2.style.visibility = cmSel.value === "color1" ? "hidden" : "visible";
+      if (ledMasterMode !== "reactive") syncLedMasterMode("reactive");
+    });
+
+    const testBtn = document.createElement("button");
+    testBtn.type = "button";
+    testBtn.className = "small led-test-btn";
+    testBtn.textContent = "Test";
+    testBtn.addEventListener("click", async () => {
+      const st = document.getElementById("led-palette-preview-out");
+      const [r1, g1, b1] = entry.rgb;
+      const [r2, g2, b2] = entry.rgb2 || [0, 0, 0];
+      const cm = entry.color_mode || "color1";
+      const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
+      try {
+        const res = await fetch("/api/leds/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], rgb2: [r2, g2, b2], color_mode: cm, mode: entry.mode }),
+        });
+        const d = await res.json();
+        const modeLabel = (LED_MODE_LABELS.find(([mv]) => mv === entry.mode) || [entry.mode, entry.mode])[1];
+        const tag = d.devices_updated > 0 ? `Sent to ${d.devices_updated} controller(s)` : "Previewed (0 controllers detected)";
+        st.textContent = `${tag}: ${def.label} - ${modeLabel} on LEDs [${(d.led_ids || []).join(", ")}]`;
+        st.title = `RGB (${r1},${g1},${b1}) CRC=${d.crc_hex} | ${d.frame_hex}`;
+      } catch (e) {
+        st.textContent = "Live test failed: " + e.message;
+      }
+    });
+
+    row.append(picker1, lbl, mSel, cmSel, c2Slot, testBtn);
+    host.appendChild(row);
   }
 }
 
 function openLedPaletteModal() {
   closeToolsPopover();
   ledPaletteDraft = JSON.parse(JSON.stringify(cfg.reactive_led_palette || {}));
-  const rxCb = document.getElementById("palette-reactive-toggle");
-  if (rxCb) rxCb.checked = Boolean(cfg.settings && cfg.settings.reactive_leds);
+  const s = cfg.settings || {};
+  const initMode = s.led_stealth_off ? "stealth" : (s.reactive_leds ? "reactive" : "default");
+  syncLedMasterMode(initMode);
   const idsInp = document.getElementById("palette-led-ids");
   if (idsInp) {
-    idsInp.value = (cfg.settings && cfg.settings.reactive_led_ids) || String((cfg.settings && cfg.settings.reactive_led_id) ?? "0, 10");
+    idsInp.value = s.reactive_led_ids || String(s.reactive_led_id ?? "0, 10");
   }
   const perDev = document.getElementById("palette-per-device");
-  if (perDev) perDev.checked = Boolean(cfg.settings && cfg.settings.per_device_leds);
+  if (perDev) perDev.checked = Boolean(s.per_device_leds);
   const stickInp = document.getElementById("palette-stick-ids");
-  if (stickInp) stickInp.value = (cfg.settings && cfg.settings.stick_led_ids) || "10";
+  if (stickInp) stickInp.value = s.stick_led_ids || "10";
   const thrInp = document.getElementById("palette-throttle-ids");
-  if (thrInp) thrInp.value = (cfg.settings && cfg.settings.throttle_led_ids) || "0, 2";
+  if (thrInp) thrInp.value = s.throttle_led_ids || "0, 2";
   const dialSync = document.getElementById("palette-dial-led-sync");
-  if (dialSync) dialSync.checked = !cfg.settings || cfg.settings.stecs_dial_led_sync !== false;
+  if (dialSync) dialSync.checked = s.stecs_dial_led_sync !== false;
   const dialId = document.getElementById("palette-dial-led-id");
-  if (dialId) dialId.value = String((cfg.settings && cfg.settings.stecs_dial_led_id) ?? 2);
+  if (dialId) dialId.value = String(s.stecs_dial_led_id ?? 2);
   _updatePerDeviceRowVisibility();
-  renderLedPaletteModal();
+  setLedTab("core");
   document.getElementById("led-palette-dialog").showModal();
 }
+
+document.querySelectorAll("[data-led-tab]").forEach(btn => {
+  btn.addEventListener("click", () => setLedTab(btn.dataset.ledTab || "core"));
+});
+document.getElementById("btn-led-mode-reactive")?.addEventListener("click", () => {
+  syncLedMasterMode("reactive");
+  const st = document.getElementById("led-palette-preview-out");
+  if (st) st.textContent = "Custom / Reactive selected — adjust colors below and click Apply.";
+});
 
 document.getElementById("palette-per-device")?.addEventListener("change", _updatePerDeviceRowVisibility);
 document.getElementById("btn-menu-led-palette").addEventListener("click", openLedPaletteModal);
@@ -1547,6 +1542,7 @@ document.querySelectorAll(".palette-ids-chip").forEach(btn => {
   });
 });
 document.getElementById("btn-palette-all-off")?.addEventListener("click", async () => {
+  syncLedMasterMode("stealth");
   const st = document.getElementById("led-palette-preview-out");
   try {
     const res = await fetch("/api/leds/live", {
@@ -1555,8 +1551,10 @@ document.getElementById("btn-palette-all-off")?.addEventListener("click", async 
       body: JSON.stringify({ action: "off", led_ids: "0, 1, 2, 10, 11" }),
     });
     const d = await res.json();
-    st.textContent = `[OFF · ${d.devices_updated} device(s)] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex}`;
-    showToast(d.devices_updated > 0 ? `Turned off LEDs on ${d.devices_updated} controller(s)!` : "Sent RAM LED Off (0 controllers detected).");
+    st.textContent = d.devices_updated > 0
+      ? `All LEDs muted on ${d.devices_updated} controller(s) — click Apply to save.`
+      : "Sent LED Off (0 controllers detected).";
+    showToast(d.devices_updated > 0 ? `Muted LEDs on ${d.devices_updated} controller(s).` : "Sent RAM LED Off (0 controllers detected).");
   } catch (e) {
     st.textContent = "All Off failed: " + e.message;
   }
@@ -1586,8 +1584,9 @@ document.getElementById("btn-palette-restore-idle")?.addEventListener("click", a
   }
 });
 document.getElementById("btn-palette-factory-restore")?.addEventListener("click", async () => {
+  syncLedMasterMode("default");
   const st = document.getElementById("led-palette-preview-out");
-  st.textContent = "Reading NVRAM LED table (+0x3B8, read-only) and restoring factory LEDs in RAM…";
+  st.textContent = "Restoring factory NVRAM LEDs in RAM (read-only)…";
   try {
     const res = await fetch("/api/leds/live", {
       method: "POST",
@@ -1595,12 +1594,10 @@ document.getElementById("btn-palette-factory-restore")?.addEventListener("click"
       body: JSON.stringify({ action: "factory_restore" }),
     });
     const d = await res.json();
-    const restoredMap = d.restored || {};
-    const summary = Object.entries(restoredMap).map(([name, items]) =>
-      `${name}: LEDs=[${(items || []).filter(i => i.led_mode !== 0).map(i => i.led_id).join(",")}]`
-    ).join(" | ");
-    st.textContent = `[FACTORY RESTORE · ${d.devices_updated || 0} device(s)] ${summary || "0 controllers updated"}`;
-    showToast((d.devices_updated || 0) > 0 ? `Restored factory NVRAM LEDs on ${d.devices_updated} controller(s)!` : "No VKB controllers updated.");
+    st.textContent = (d.devices_updated || 0) > 0
+      ? `Restored factory LEDs on ${d.devices_updated} controller(s) — click Apply to save.`
+      : "No VKB controllers updated.";
+    showToast((d.devices_updated || 0) > 0 ? `Restored factory LEDs on ${d.devices_updated} controller(s).` : "No VKB controllers updated.");
   } catch (e) {
     st.textContent = "Factory restore failed: " + e.message;
   }
@@ -1691,12 +1688,13 @@ document.getElementById("led-palette-cancel").addEventListener("click", () => {
 document.getElementById("led-palette-save").addEventListener("click", () => {
   cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
   cfg.settings ||= {};
-  const rxCb = document.getElementById("palette-reactive-toggle");
-  if (rxCb) {
-    cfg.settings.reactive_leds = Boolean(rxCb.checked);
-    const optRx = document.getElementById("opt-reactive-leds");
-    if (optRx) optRx.checked = cfg.settings.reactive_leds;
-  }
+  cfg.settings.reactive_leds = ledMasterMode === "reactive";
+  cfg.settings.led_stealth_off = ledMasterMode === "stealth";
+  const optRx = document.getElementById("opt-reactive-leds");
+  if (optRx) optRx.checked = cfg.settings.reactive_leds;
+  const optSt = document.getElementById("opt-led-stealth");
+  if (optSt) optSt.checked = cfg.settings.led_stealth_off;
+  if (typeof syncBarStealthBtn === "function") syncBarStealthBtn();
   const idsInp = document.getElementById("palette-led-ids");
   if (idsInp && idsInp.value.trim()) {
     cfg.settings.reactive_led_ids = idsInp.value.trim();
@@ -2617,7 +2615,7 @@ function renderAuditReport(rep) {
     const ch = document.createElement("span");
     ch.className = "pill on";
     ch.style.fontSize = "10.5px";
-    ch.textContent = `✓ ${c.label}`;
+    ch.textContent = c.label;
     coveredRow.appendChild(ch);
   }
   if ((ess.covered || []).length) essHost.appendChild(coveredRow);

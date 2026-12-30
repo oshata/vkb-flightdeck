@@ -119,7 +119,8 @@ function renderSettings() {
   const scEl = document.getElementById("opt-sc-log-path");
   if (scEl) scEl.value = s.sc_log_path || "";
   const wp = document.getElementById("btn-wizard-pill");
-  if (wp) wp.style.display = s.onboarding_done ? "none" : "inline-flex";
+  const hasStickBtns = cfg.stick && cfg.stick.buttons && Object.keys(cfg.stick.buttons).length > 0;
+  if (wp) wp.style.display = (s.onboarding_done || hasStickBtns) ? "none" : "inline-flex";
   const sm = s.throttle_split_mode || "combined";
   document.getElementById("opt-split-mode").value = sm;
   document.getElementById("opt-split-right-role").value = s.split_right_role || "AUX_SLIDER";
@@ -360,10 +361,10 @@ function updateAuditPill() {
   const pct = totalBtns ? Math.round((boundBtns / totalBtns) * 100) : 0;
   const covered = checklist.length - missing;
   if (missing > 0) {
-    pill.textContent = `⚠ ${pct}% · ${missing} missing`;
+    pill.textContent = `Audit ${pct}% (${missing} missing)`;
     pill.className = "pill warn";
   } else {
-    pill.textContent = `✓ ${pct}% · ${covered}/${checklist.length}`;
+    pill.textContent = `Audit ${pct}%`;
     pill.className = "pill on";
   }
 }
@@ -478,7 +479,7 @@ function syncBarStealthBtn() {
   if (!btn) return;
   const stealth = Boolean(cfg.settings && cfg.settings.led_stealth_off);
   btn.classList.toggle("stealth-on", stealth);
-  btn.textContent = stealth ? "🌙 Stealth ON" : "🌙 LEDs";
+  btn.textContent = stealth ? "LEDs: Off" : "LEDs";
   btn.title = stealth
     ? "Stealth Mode active (LEDs muted) — click to restore factory LEDs"
     : "1-click Stealth Mode: mute all VKB controller LEDs (RAM-only)";
@@ -527,6 +528,7 @@ function updateStecsMiniGauge(data) {
   if (pctEl) pctEl.textContent = `${pct}%`;
   if (detEl) {
     const activeNames = (data && Array.isArray(data.active_detents) && data.active_detents) || [];
+    if (fill) fill.classList.toggle("detent-active", activeNames.length > 0);
     if (activeNames.length) {
       detEl.textContent = activeNames.join(", ");
       detEl.classList.add("active");
@@ -1203,7 +1205,8 @@ function applySideBySideOrder() {
   wrap.classList.toggle("swapped", swapSides);
   if (btn) {
     btn.style.display = activeView === "both" ? "inline-flex" : "none";
-    btn.textContent = swapSides ? "⇄ Throttle Left · Stick Right" : "⇄ Stick Left · Throttle Right";
+    btn.textContent = "Swap L/R";
+    btn.title = swapSides ? "Throttle Left / Stick Right — click to swap" : "Stick Left / Throttle Right — click to swap";
   }
 }
 
@@ -1295,7 +1298,7 @@ document.getElementById("btn-swap-sides").addEventListener("click", () => {
 document.getElementById("btn-layer").addEventListener("click", () => {
   editLayer = editLayer === "normal" ? "shift" : "normal";
   const b = document.getElementById("btn-layer");
-  b.textContent = editLayer === "shift" ? "Layer: SHIFT" : "Layer: Normal";
+  b.textContent = editLayer === "shift" ? "SHIFT" : "Normal";
   b.classList.toggle("layer-shift", editLayer === "shift");
   document.getElementById("shift-banner").style.display = (editLayer === "shift" && activeView !== "hw") ? "flex" : "none";
   renderAll();

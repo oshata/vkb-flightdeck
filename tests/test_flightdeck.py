@@ -4655,7 +4655,7 @@ class HotasBridgeModeTests(unittest.TestCase):
                 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
                 base = f"http://127.0.0.1:{srv.server_address[1]}"
                 meta = json.loads(opener.open(base + "/api/meta", timeout=5).read().decode("utf-8"))
-                self.assertEqual(meta["version"], "0.3.22")
+                self.assertEqual(meta["version"], "0.3.23")
                 self.assertEqual(meta["license"], "MIT")
                 self.assertTrue(meta.get("python_version"))
                 self.assertTrue(meta.get("platform"))
@@ -4728,6 +4728,35 @@ class HotasBridgeModeTests(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
                 t.join(timeout=2)
+
+    def test_v0323_no_ui_emoji_and_tabbed_led_dialog(self):
+        """v0.3.23: zero UI emoji, compact 4-tab Controller LEDs dialog with 3-way mode bar, calm workspace bar."""
+        import re
+
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+        ui_files = [ROOT / "ui" / "configurator.html"] + sorted((ROOT / "ui" / "js").glob("*.js"))
+        for fpath in ui_files:
+            txt = fpath.read_text(encoding="utf-8")
+            hits = emoji_re.findall(txt)
+            self.assertEqual(hits, [], f"Unexpected emoji in {fpath.name}: {hits}")
+
+        cfg_mod = _load_configurator()
+        for needle in (
+            'id="btn-palette-factory-restore"',
+            'id="btn-led-mode-reactive"',
+            'id="btn-palette-all-off"',
+            'data-led-tab="core"',
+            'data-led-tab="dial"',
+            'data-led-tab="sim"',
+            'data-led-tab="hw"',
+        ):
+            self.assertIn(needle, cfg_mod.HTML_PAGE)
+
+        css_txt = (ROOT / "ui" / "configurator.css").read_text(encoding="utf-8")
+        self.assertNotIn(".led-preset-dot", css_txt)
+        self.assertNotIn("linear-gradient(90deg, #2563eb", css_txt)
+        self.assertIn(".led-mode-bar", css_txt)
+        self.assertIn(".led-tabs", css_txt)
 
 
 if __name__ == "__main__":

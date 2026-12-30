@@ -418,7 +418,7 @@ function renderChecklist() {
     const ok = keys.some(k => allVals.has(k));
     const span = document.createElement("span");
     span.className = "chk-item" + (ok ? " bound" : "");
-    span.textContent = (ok ? "✓ " : "○ ") + label;
+    span.textContent = label;
     el.appendChild(span);
   }
 }

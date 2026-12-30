@@ -3,6 +3,13 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.23] - 2026-12-30
+
+### Changed & Polished
+- **Zero Emoji Across the Entire UI** (`ui/configurator.html`, `ui/js/01-catalog.js`, `ui/js/02-state-diagrams.js`, `ui/js/03-tuning-views.js`, `ui/js/05-tools-modals.js`): removed all emoji and decorative Unicode glyphs from buttons, tabs, menus, dropdowns, pills, checklist chips, and dialogs.
+- **Redesigned Compact 4-Tab "Controller LEDs" Dialog** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/05-tools-modals.js`, `docs/screenshots/led-palette.png`): replaced the tall scrolling palette with a clean 3-way master mode selector (**Hardware Default** / **Custom / Reactive** / **All Off (Stealth)**) and 4 focused tabs (**Core States**, **Mode Dial (1–5)**, **Sim Alerts**, **Hardware & IDs**). Each tab fits 5 clean single-line rows with zero rainbow preset dots, zero scrolling, and **Reset Defaults / Cancel / Apply** always visible.
+- **Decluttered Single-Row Workspace Bar & Calm STECS Gauge** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/03-tuning-views.js`, `docs/screenshots/side-by-side.png`): consolidated the main workspace bar onto one crisp single-line row (`Normal`, profile pill, `Undo`/`Redo`, `Find`, `Swap L/R`, `Audit`, `LEDs`, `Detents`, `Mode Dial`, `Tuning`, `Axes`, `Tester`), moved `Virtual Out:` readout into Axis Monitor, calmed `.pill.active` and the slim STECS throttle bar (solid accent fill, amber on active detent), and hid `Quick Setup` automatically once bindings exist.
+
 ## [0.3.22] - 2026-12-30
 
 ### Changed & Polished

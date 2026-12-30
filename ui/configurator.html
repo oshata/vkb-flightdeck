@@ -108,27 +108,26 @@
 </header>
 
 <div class="wrap">
-  <div class="bar hotas-only">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Layer: Normal</button>
-      <span id="active-profile-pill" class="pill" title="Current active game or loaded profile">Game: Ace Combat 7 / 8</span>
-      <button id="btn-wizard-pill" type="button" class="small" style="display:none;border-color:var(--accent);color:var(--accent);" title="Run the 3-step guided setup wizard">✨ Quick Setup</button>
-      <button id="btn-undo" type="button" class="small" disabled title="Undo (Ctrl+Z)">↶</button>
-      <button id="btn-redo" type="button" class="small" disabled title="Redo (Ctrl+Y)">↷</button>
-      <button id="btn-bar-matrix" type="button" class="small" title="Search all bindings across Stick, Throttle, Aux, Shift, Tempo, Detents, and Macros (Ctrl+K)">🔍 Bindings</button>
-      <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">⇄ Throttle Left · Stick Right</button>
-      <span id="live-pill" class="pill">Press any button or move an axis…</span>
-      <button id="btn-audit-pill" type="button" class="pill on" style="cursor:pointer;" title="Open Binding Coverage &amp; Dead-Button Auditor">✓ Audit</button>
+  <div class="bar workspace-bar hotas-only">
+    <div class="bar-grp">
+      <button id="btn-layer" type="button" class="toggle small" title="Switch between Normal bindings and Shift-held second layer">Normal</button>
+      <span id="active-profile-pill" class="pill" title="Current active game or loaded profile">Ace Combat 7 / 8</span>
+      <button id="btn-wizard-pill" type="button" class="small" style="display:none;border-color:var(--accent);color:var(--accent);" title="Run the 3-step guided setup wizard">Quick Setup</button>
+      <button id="btn-undo" type="button" class="small" disabled title="Undo (Ctrl+Z)">Undo</button>
+      <button id="btn-redo" type="button" class="small" disabled title="Redo (Ctrl+Y)">Redo</button>
+      <button id="btn-bar-matrix" type="button" class="small" title="Search all bindings across Stick, Throttle, Aux, Shift, Tempo, Detents, and Macros (Ctrl+K)">Find</button>
+      <button id="btn-swap-sides" type="button" class="small" style="display:none;" title="Swap left/right placement of Stick and Throttle in Side-by-Side view">Swap L/R</button>
+      <button id="btn-audit-pill" type="button" class="pill on" style="cursor:pointer;" title="Open Binding Coverage &amp; Dead-Button Auditor">Audit</button>
       <button id="conflict-pill" type="button" class="pill warn" style="display:none;cursor:pointer;" title="Inspect duplicate or conflicting bindings">0 Conflicts</button>
     </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
-      <button id="btn-bar-stealth" type="button" class="toggle small" title="1-click Stealth Mode: mute/unmute all VKB controller LEDs (RAM-only)">🌙 LEDs</button>
+    <div class="bar-grp">
+      <span id="live-pill" class="pill">Ready</span>
+      <button id="btn-bar-stealth" type="button" class="toggle small" title="Mute or restore all VKB controller LEDs (RAM-only)">LEDs</button>
       <button id="btn-bar-detents" type="button" class="toggle small" title="Configure software throttle detents (Idle Cutoff, Cruise, Afterburner)">Detents</button>
       <button id="btn-bar-mode-dial" type="button" class="toggle small" title="Assign profiles or detent presets to the 5-position STECS Mode Dial">Mode Dial</button>
-      <button id="btn-bar-tester" type="button" class="toggle small" title="Open Live Virtual Controller Tester &amp; Steam Input Diagnostics">Tester</button>
       <button id="btn-tuning" type="button" class="toggle small">Tuning</button>
-      <button id="btn-axes-mon" type="button" class="toggle small">Axis Monitor</button>
+      <button id="btn-axes-mon" type="button" class="toggle small" title="Open live Axis Monitor &amp; Calibration Wizard">Axes</button>
+      <button id="btn-bar-tester" type="button" class="toggle small" title="Open Live Virtual Controller Tester &amp; Steam Input Diagnostics">Tester</button>
     </div>
   </div>
 
@@ -394,6 +393,7 @@
     </div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font:11.5px var(--mono);">
       <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+        <div class="xbox-bar" id="xbox-readout">Virtual Out: idle</div>
         <span>Poll Rate: <strong id="profiler-hz" style="color:var(--accent);">0.0 Hz</strong></span>
         <span>Peak Jitter: <strong id="profiler-jitter" style="color:var(--text);">0.00%</strong></span>
         <span>Suggested Deadzone: <strong id="profiler-rec-dz" style="color:#3fb97a;">2.0%</strong></span>
@@ -481,7 +481,7 @@
     <select id="tempo-new-long" class="dlg-select" style="margin-bottom:0;padding:5px 6px;min-width:0;"></select>
     <button id="btn-tempo-add" type="button" class="small">Add</button>
   </div>
-  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Multi-Key Macros (bindable via "⚡ Macro: name")</div>
+  <div style="font-weight:700;font-size:12px;margin-bottom:4px;">Multi-Key Macros (bindable via "Macro: name")</div>
   <div id="macros-list" class="watchers-list" style="max-height:140px;"></div>
   <div style="display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:6px;align-items:center;">
     <input id="macro-new-name" class="dlg-input" type="text" placeholder="salvo" style="margin-bottom:0;padding:5px 8px;min-width:0;" />
@@ -1052,75 +1052,88 @@
   </div>
 </dialog>
 
-<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 790px; max-height: 90vh; overflow-y: auto;">
-  <h1 id="led-palette-title">Reactive LED Palette &amp; Stealth</h1>
-  <p style="margin-top:-2px;">Pick colors visually for each cockpit state (mapped to VKB hardware's <code>0–7</code> per-channel RGB, RAM-only — zero flash writes). Click <strong>Test</strong> on any row to preview live on your stick &amp; throttle.</p>
-  <div class="led-quick-strip">
-    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--text);cursor:pointer;">
-      <input id="palette-reactive-toggle" type="checkbox" /> Enable Reactive LEDs
-    </label>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 2, 10, 11 on all connected controllers">🌙 All LEDs Off</button>
-      <button id="btn-palette-restore-idle" type="button" class="small" title="Restore configured Idle color immediately on connected controllers">Restore Idle</button>
-      <button id="btn-palette-factory-restore" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's saved factory LEDs">Restore Factory</button>
-      <button id="btn-palette-import-factory" type="button" class="small" title="Read-only NVRAM (+0x3B8) import of saved Idle &amp; Mode Dial colors into this profile palette">Import Factory Colors</button>
-    </div>
+<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 720px;">
+  <h1 id="led-palette-title" style="margin-bottom:4px;">Controller LEDs</h1>
+  <p style="margin:0;font-size:12px;color:var(--muted);">RAM-only lighting control for connected VKB controllers (zero flash writes).</p>
+
+  <input id="palette-reactive-toggle" type="checkbox" hidden />
+  <div class="led-mode-bar" role="group" aria-label="LED mode">
+    <button id="btn-palette-factory-restore" type="button" class="led-mode-btn" title="Restore each controller's factory NVRAM LED colors immediately in RAM">Hardware Default</button>
+    <button id="btn-led-mode-reactive" type="button" class="led-mode-btn" title="Drive LEDs dynamically from FlightDeck states, Mode Dial, and Sim Telemetry">Custom / Reactive</button>
+    <button id="btn-palette-all-off" type="button" class="led-mode-btn stealth" title="Immediately mute all controller LEDs in RAM">All Off (Stealth)</button>
   </div>
-  <details class="tuning-sub" id="led-adv-routing" style="margin-bottom:10px;">
-    <summary>Advanced LED IDs, Mode Dial Sync &amp; Hardware Scanner (0–31)</summary>
-    <div class="tuning-sub-body" style="display:grid;gap:8px;">
+
+  <div class="led-tabs" role="tablist" aria-label="LED settings sections">
+    <button type="button" role="tab" data-led-tab="core" aria-selected="true">Core States</button>
+    <button type="button" role="tab" data-led-tab="dial" aria-selected="false">Mode Dial (1–5)</button>
+    <button type="button" role="tab" data-led-tab="sim" aria-selected="false">Sim Alerts</button>
+    <button type="button" role="tab" data-led-tab="hw" aria-selected="false">Hardware &amp; IDs</button>
+  </div>
+
+  <div id="led-dial-sync-bar" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-bottom:8px;border:1px solid var(--border);border-radius:7px;background:var(--panel);">
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;" title="Keep the STECS Mode Dial RGB LED locked to your active Mode Dial 1-5 color while Stick/Base LEDs show reactive alerts">
+      <input id="palette-dial-led-sync" type="checkbox" checked /> Keep STECS Mode Dial LED synced to dial position
+    </label>
+    <label style="font-size:11.5px;color:var(--muted);">LED #
+      <input id="palette-dial-led-id" type="number" min="0" max="31" value="2" class="dlg-input" style="width:54px;margin:0 0 0 4px;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
+    </label>
+  </div>
+
+  <div id="led-palette-rows" style="display:grid;gap:6px;"></div>
+
+  <div id="led-adv-routing" class="led-hw-panel" style="display:none;">
+    <div class="led-hw-row">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
         <label style="font-size:12px;color:var(--muted);">Target LED IDs
-          <input id="palette-led-ids" type="text" class="dlg-input" value="0, 10" placeholder="0, 10" style="width:92px;margin:0 0 0 5px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
+          <input id="palette-led-ids" type="text" class="dlg-input" value="0, 10" placeholder="0, 10" style="width:86px;margin:0 0 0 5px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
         </label>
-        <button type="button" class="small palette-ids-chip" data-led-ids="0, 10">Both (0, 10)</button>
-        <button type="button" class="small palette-ids-chip" data-led-ids="0, 1, 2, 10, 11">All (0,1,2,10,11)</button>
+        <button type="button" class="small palette-ids-chip" data-led-ids="0, 10">0, 10</button>
+        <button type="button" class="small palette-ids-chip" data-led-ids="0, 1, 2, 10, 11">0,1,2,10,11</button>
         <button type="button" class="small palette-ids-chip" data-led-ids="10">Grip (10)</button>
         <button type="button" class="small palette-ids-chip" data-led-ids="0">Base (0)</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
-          <input id="palette-per-device" type="checkbox" /> Per-Device Routing (separate Stick vs. Throttle LED IDs)
+    </div>
+    <div class="led-hw-row">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+        <input id="palette-per-device" type="checkbox" /> Separate Stick vs. Throttle LED IDs
+      </label>
+      <div id="palette-per-device-row" style="display:none;flex-wrap:wrap;align-items:center;gap:8px;">
+        <label style="font-size:11.5px;color:var(--muted);">Stick
+          <input id="palette-stick-ids" type="text" class="dlg-input" value="10" placeholder="10" style="width:68px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
         </label>
-        <div id="palette-per-device-row" style="display:none;flex-wrap:wrap;align-items:center;gap:8px;">
-          <label style="font-size:11.5px;color:var(--muted);">Stick IDs
-            <input id="palette-stick-ids" type="text" class="dlg-input" value="10" placeholder="10" style="width:76px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
-          </label>
-          <label style="font-size:11.5px;color:var(--muted);">Throttle IDs
-            <input id="palette-throttle-ids" type="text" class="dlg-input" value="0, 2" placeholder="0, 2" style="width:76px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
-          </label>
-        </div>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;" title="Keep the STECS Mode Dial RGB LED locked to your active Mode Dial 1-5 color while Stick/Base LEDs show reactive Shift, Afterburner, and Sim Telemetry alerts">
-          <input id="palette-dial-led-sync" type="checkbox" checked /> Independent STECS Mode Dial LED Sync
+        <label style="font-size:11.5px;color:var(--muted);">Throttle
+          <input id="palette-throttle-ids" type="text" class="dlg-input" value="0, 2" placeholder="0, 2" style="width:68px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
         </label>
-        <label style="font-size:11.5px;color:var(--muted);">Mode Dial LED #
-          <input id="palette-dial-led-id" type="number" min="0" max="31" value="2" class="dlg-input" style="width:58px;margin:0 0 0 4px;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
-        </label>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
-        <span style="font:700 11px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.04em;">Identify My LEDs (0–31)</span>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-          <select id="palette-scan-role" class="bar-sel" aria-label="LED scanner target device" style="height:26px;font-size:11.5px;">
-            <option value="all">All Devices</option>
-            <option value="stick">Stick Only</option>
-            <option value="throttle">Throttle Only</option>
-          </select>
-          <button id="btn-led-scan-prev" type="button" class="small" title="Previous LED ID">◀</button>
-          <input id="palette-scan-id" type="number" min="0" max="31" value="0" class="dlg-input" style="width:58px;margin:0;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
-          <button id="btn-led-scan-next" type="button" class="small" title="Next LED ID">▶</button>
-          <button id="btn-led-scan-blink" type="button" class="small primary" title="Blink selected LED ID in Magenta ↔ White (RAM-only)">Blink LED</button>
-        </div>
       </div>
     </div>
-  </details>
-  <div id="led-palette-rows" style="display:grid;gap:5px;"></div>
-  <div id="led-palette-preview-out" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Pick a color or click Test on any row to preview live on connected VKB hardware (RAM-only).</div>
-  <div class="dlg-actions">
+    <div class="led-hw-row">
+      <span style="font:600 11.5px var(--sans);color:var(--text);">Identify Physical LED (0–31)</span>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+        <select id="palette-scan-role" class="bar-sel" aria-label="LED scanner target device" style="height:26px;font-size:11.5px;">
+          <option value="all">All Devices</option>
+          <option value="stick">Stick Only</option>
+          <option value="throttle">Throttle Only</option>
+        </select>
+        <button id="btn-led-scan-prev" type="button" class="small" title="Previous LED ID">Prev</button>
+        <input id="palette-scan-id" type="number" min="0" max="31" value="0" class="dlg-input" style="width:54px;margin:0;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
+        <button id="btn-led-scan-next" type="button" class="small" title="Next LED ID">Next</button>
+        <button id="btn-led-scan-blink" type="button" class="small primary" title="Blink selected LED ID in Magenta / White (RAM-only)">Blink</button>
+      </div>
+    </div>
+    <div class="led-hw-row">
+      <span style="font-size:12px;color:var(--muted);">Factory NVRAM utilities (read-only)</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button id="btn-palette-restore-idle" type="button" class="small">Preview Idle Color</button>
+        <button id="btn-palette-import-factory" type="button" class="small">Import Factory Colors</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="led-palette-preview-out" style="margin-top:10px;font:11.5px/1.35 var(--mono);color:var(--muted);min-height:16px;">Select a mode above or click Test on any state.</div>
+  <div class="dlg-actions" style="margin-top:10px;">
     <button id="led-palette-reset" type="button">Reset Defaults</button>
     <button id="led-palette-cancel" type="button">Cancel</button>
-    <button id="led-palette-save" type="button" class="primary">Apply Palette</button>
+    <button id="led-palette-save" type="button" class="primary">Apply</button>
   </div>
 </dialog>
 
