@@ -188,9 +188,13 @@ class FlightDeckTray:
         self.item_grab.connect("toggled", self.on_toggle_quick_setting, "grab")
         self.menu.append(self.item_grab)
 
-        self.item_leds = Gtk.CheckMenuItem(label="Reactive LEDs [Exp]")
+        self.item_leds = Gtk.CheckMenuItem(label="Reactive LEDs")
         self.item_leds.connect("toggled", self.on_toggle_quick_setting, "reactive_leds")
         self.menu.append(self.item_leds)
+
+        self.item_led_stealth = Gtk.CheckMenuItem(label="Stealth Mode (LEDs Off)")
+        self.item_led_stealth.connect("toggled", self.on_toggle_quick_setting, "led_stealth_off")
+        self.menu.append(self.item_led_stealth)
 
         self.item_profiles = Gtk.MenuItem(label="Load Profile")
         self.profiles_menu = Gtk.Menu()
@@ -257,6 +261,7 @@ class FlightDeckTray:
             self.item_mode.set_sensitive(False)
             self.item_grab.set_sensitive(False)
             self.item_leds.set_sensitive(False)
+            self.item_led_stealth.set_sensitive(False)
             return False
 
         running = bool(state.get("bridge_running"))
@@ -265,6 +270,7 @@ class FlightDeckTray:
         out_mode = str(settings.get("output_mode") or state.get("output_mode") or "xbox")
         grab_on = bool(settings.get("grab", False))
         leds_on = bool(settings.get("reactive_leds", False))
+        stealth_on = bool(settings.get("led_stealth_off", False))
 
         self.item_status.set_label(status_label_for_state(state))
         self.item_bridge.set_sensitive(True)
@@ -274,6 +280,7 @@ class FlightDeckTray:
         self.item_mode.set_sensitive(True)
         self.item_grab.set_sensitive(True)
         self.item_leds.set_sensitive(True)
+        self.item_led_stealth.set_sensitive(True)
 
         self._suppress_toggles = True
         try:
@@ -284,6 +291,7 @@ class FlightDeckTray:
                 mi.set_active(mid == out_mode)
             self.item_grab.set_active(grab_on)
             self.item_leds.set_active(leds_on)
+            self.item_led_stealth.set_active(stealth_on)
         finally:
             self._suppress_toggles = False
 

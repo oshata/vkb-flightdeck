@@ -1217,17 +1217,18 @@ function renderLedPaletteModal() {
     testBtn.addEventListener("click", async () => {
       const st = document.getElementById("led-palette-preview-out");
       const [r1, g1, b1] = ledPaletteDraft[key].rgb;
-      const ledId = Number((cfg.settings && cfg.settings.reactive_led_id) ?? 10);
+      const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
       try {
-        const res = await fetch("/api/hw/led/preview", {
+        const res = await fetch("/api/leds/live", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ led_id: ledId, r1, g1, b1, led_mode: ledPaletteDraft[key].mode }),
+          body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], mode: ledPaletteDraft[key].mode }),
         });
         const d = await res.json();
-        st.textContent = `[DRY RUN · ${def.label}] CRC=${d.crc_hex} | ${d.frame_hex}`;
+        const tag = d.devices_updated > 0 ? `LIVE · ${d.devices_updated} device(s)` : "PREVIEW · 0 devices";
+        st.textContent = `[${tag} · ${def.label}] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex} | ${d.frame_hex}`;
       } catch (e) {
-        st.textContent = "Preview failed: " + e.message;
+        st.textContent = "Live test failed: " + e.message;
       }
     });
     row.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, testBtn);
@@ -1238,12 +1239,54 @@ function renderLedPaletteModal() {
 function openLedPaletteModal() {
   closeToolsPopover();
   ledPaletteDraft = JSON.parse(JSON.stringify(cfg.reactive_led_palette || {}));
+  const idsInp = document.getElementById("palette-led-ids");
+  if (idsInp) {
+    idsInp.value = (cfg.settings && cfg.settings.reactive_led_ids) || String((cfg.settings && cfg.settings.reactive_led_id) ?? "0, 10");
+  }
   renderLedPaletteModal();
   document.getElementById("led-palette-dialog").showModal();
 }
 
 document.getElementById("btn-menu-led-palette").addEventListener("click", openLedPaletteModal);
 document.getElementById("btn-led-palette").addEventListener("click", openLedPaletteModal);
+document.querySelectorAll(".palette-ids-chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const idsInp = document.getElementById("palette-led-ids");
+    if (idsInp) idsInp.value = btn.dataset.ledIds || "0, 10";
+  });
+});
+document.getElementById("btn-palette-all-off")?.addEventListener("click", async () => {
+  const st = document.getElementById("led-palette-preview-out");
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "off", led_ids: "0, 1, 10, 11" }),
+    });
+    const d = await res.json();
+    st.textContent = `[OFF · ${d.devices_updated} device(s)] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex}`;
+    showToast(d.devices_updated > 0 ? `Turned off LEDs on ${d.devices_updated} controller(s)!` : "Sent RAM LED Off (0 controllers detected).");
+  } catch (e) {
+    st.textContent = "All Off failed: " + e.message;
+  }
+});
+document.getElementById("btn-palette-restore-idle")?.addEventListener("click", async () => {
+  const st = document.getElementById("led-palette-preview-out");
+  const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || "0, 10").trim();
+  const idleRule = ledPaletteDraft.idle || DEFAULT_LED_PALETTE.idle;
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: idleRule.rgb, mode: idleRule.mode }),
+    });
+    const d = await res.json();
+    st.textContent = `[IDLE · ${d.devices_updated} device(s)] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex}`;
+    showToast(d.devices_updated > 0 ? `Restored Idle LEDs on ${d.devices_updated} controller(s)!` : "Previewed Idle LEDs (0 controllers detected).");
+  } catch (e) {
+    st.textContent = "Restore failed: " + e.message;
+  }
+});
 document.getElementById("led-palette-reset").addEventListener("click", () => {
   ledPaletteDraft = {};
   renderLedPaletteModal();
@@ -1253,9 +1296,17 @@ document.getElementById("led-palette-cancel").addEventListener("click", () => {
 });
 document.getElementById("led-palette-save").addEventListener("click", () => {
   cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
+  const idsInp = document.getElementById("palette-led-ids");
+  if (idsInp && idsInp.value.trim()) {
+    cfg.settings.reactive_led_ids = idsInp.value.trim();
+    const firstNum = parseInt(cfg.settings.reactive_led_ids.split(/[\s,;]+/)[0], 10);
+    if (Number.isFinite(firstNum)) cfg.settings.reactive_led_id = Math.max(0, Math.min(127, firstNum));
+    const tunInp = document.getElementById("opt-reactive-led-ids");
+    if (tunInp) tunInp.value = cfg.settings.reactive_led_ids;
+  }
   setDirty(true);
   document.getElementById("led-palette-dialog").close();
-  showToast("Applied Reactive LED Palette — Save & Apply to activate.");
+  showToast("Applied Reactive LED Palette — Save & Apply to persist.");
 });
 
 // ---------------------------------------------------------------------------

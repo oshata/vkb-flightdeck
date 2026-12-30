@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+os.environ.setdefault("VKB_FLIGHTDECK_NO_LIVE_HID", "1")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -3750,6 +3751,79 @@ class HotasBridgeModeTests(unittest.TestCase):
             proc = subprocess.run([sys.executable, str(led_script), "--dry-run", flag], capture_output=True, text=True, timeout=10)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn(expected, proc.stdout)
+
+        # 5. Multi-LED ID parsing, stealth_off blackout, and POST /api/leds/live + /api/quick-setting led_stealth_off
+        from port.led import compute_reactive_led_entries, parse_led_ids
+        self.assertEqual(parse_led_ids("0, 10, 10, 999, -1, 11"), [0, 10, 11])
+        self.assertEqual(parse_led_ids("", default=(0, 10)), [0, 10])
+        st_name, multi_entries = compute_reactive_led_entries({"shift_held": True}, led_ids="0, 10")
+        self.assertEqual(st_name, "shift")
+        self.assertEqual([e[0] for e in multi_entries], [0, 10])
+
+        lnk2 = _FakeLink()
+        ctrl2 = ReactiveLedController(link=lnk2, min_interval=0.0)
+        res_stealth = ctrl2.update({}, enabled=False, led_ids="0, 10", stealth_off=True, now=1.0)
+        self.assertIsNotNone(res_stealth)
+        self.assertEqual(res_stealth["reactive_state"], "stealth_off")
+        self.assertEqual(res_stealth["count"], 2)
+        self.assertEqual(unpack_led_entry(lnk2.sent[-1][8:12])["led_mode"], LED_MODES["off"])
+        self.assertEqual(unpack_led_entry(lnk2.sent[-1][12:16])["led_mode"], LED_MODES["off"])
+
+        cfg_mod = _load_configurator()
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0314-leds-") as td:
+            old_dir, old_cfg, old_prof, old_pause = (
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH
+            )
+            cfg_mod.CONFIG_DIR = td
+            cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+            cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+            cfg_mod.PAUSE_PATH = os.path.join(td, "paused")
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+                def _post(ep, payload):
+                    req = urllib.request.Request(
+                        base + ep,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    return json.loads(opener.open(req, timeout=5).read().decode("utf-8"))
+
+                r_set = _post("/api/leds/live", {"action": "set", "led_ids": "0, 10", "rgb": [7, 0, 0], "mode": "constant", "dry_run": True})
+                self.assertTrue(r_set["ok"])
+                self.assertEqual(r_set["led_ids"], [0, 10])
+                self.assertEqual(r_set["count"], 2)
+
+                r_off = _post("/api/leds/live", {"action": "off", "dry_run": True})
+                self.assertEqual(r_off["led_ids"], [0, 1, 10, 11])
+                self.assertEqual(r_off["mode"], "off")
+
+                r_rest = _post("/api/leds/live", {"action": "restore", "dry_run": True})
+                self.assertEqual(r_rest["led_ids"], [0, 10])
+                self.assertEqual(r_rest["mode"], "constant")
+
+                r_qs = _post("/api/quick-setting", {"key": "led_stealth_off", "value": True})
+                self.assertTrue(r_qs["ok"])
+                self.assertTrue(r_qs["value"])
+                self.assertTrue(cfg_mod.load_config()["settings"]["led_stealth_off"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
+                    old_dir, old_cfg, old_prof, old_pause
+                )
 
 
 if __name__ == "__main__":

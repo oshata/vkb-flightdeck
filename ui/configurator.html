@@ -255,12 +255,17 @@
       </div>
       <div class="inline-selects" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);gap:12px;">
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="RAM-only live LED updates via ProfileIDChange (0xA5 0x0A). Zero flash writes.">
-          <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs <span style="font:700 10px var(--mono);color:#e3b341;">[Exp]</span>
+          <input type="checkbox" id="opt-reactive-leds" /> Reactive LEDs
         </label>
-        <label style="font-size:12px;color:var(--muted);">LED ID
-          <input id="opt-reactive-led-id" type="number" min="0" max="127" value="10" style="width:58px;margin-left:4px;" />
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Stealth / Dark Cockpit mode: turns off configured LEDs across all connected VKB controllers (RAM-only)">
+          <input type="checkbox" id="opt-led-stealth" /> Stealth (LEDs Off)
         </label>
-        <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors and blink modes for Reactive Cockpit LEDs">Palette…</button>
+        <label style="font-size:12px;color:var(--muted);" title="Comma-separated LED IDs across Stick &amp; Throttle (0 = base LED, 10 = Gladiator grip top LED)">LED IDs
+          <input id="opt-reactive-led-ids" type="text" value="0, 10" placeholder="0, 10" style="width:74px;margin-left:4px;font-family:var(--mono);font-size:11.5px;" />
+          <input id="opt-reactive-led-id" type="hidden" value="10" />
+        </label>
+        <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors, test live on hardware, or black out LEDs">Palette…</button>
+        <button id="btn-leds-off-now" type="button" class="small" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected VKB controllers (RAM-only)">All Off</button>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
           <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
         </label>
@@ -973,11 +978,26 @@
   </div>
 </dialog>
 
-<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 680px; max-height: 88vh; overflow-y: auto;">
-  <h1 id="led-palette-title">Reactive LED Palette <span style="font:700 11px var(--mono);color:#e3b341;vertical-align:middle;">[Experimental]</span></h1>
-  <p>Customize per-profile RGB colors (<code>0–7</code> per channel) and blink modes for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes).</p>
+<dialog id="led-palette-dialog" closedby="any" aria-labelledby="led-palette-title" style="--dlg-w: 720px; max-height: 90vh; overflow-y: auto;">
+  <h1 id="led-palette-title">Reactive LED Palette &amp; Stealth Control</h1>
+  <p>Customize per-profile RGB colors (<code>0–7</code> per channel) and blink modes for RAM-only Reactive Cockpit LEDs (<code>0xA5 0x0A</code>, zero flash writes). Click <strong>Test</strong> on any row to preview live on your connected VKB controllers.</p>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+      <label style="font-size:12px;color:var(--muted);">Target LED IDs
+        <input id="palette-led-ids" type="text" class="dlg-input" value="0, 10" placeholder="0, 10" style="width:92px;margin:0 0 0 5px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
+      </label>
+      <button type="button" class="small palette-ids-chip" data-led-ids="0, 10">Both (0, 10)</button>
+      <button type="button" class="small palette-ids-chip" data-led-ids="0, 1, 10, 11">All (0,1,10,11)</button>
+      <button type="button" class="small palette-ids-chip" data-led-ids="10">Grip (10)</button>
+      <button type="button" class="small palette-ids-chip" data-led-ids="0">Base (0)</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected controllers">All LEDs Off</button>
+      <button id="btn-palette-restore-idle" type="button" class="small" title="Restore configured Idle color immediately on connected controllers">Restore Idle</button>
+    </div>
+  </div>
   <div id="led-palette-rows" style="display:grid;gap:6px;"></div>
-  <div id="led-palette-preview-out" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any row to preview the exact RAM-only HID frame.</div>
+  <div id="led-palette-preview-out" style="margin-top:8px;font:11.5px/1.4 var(--mono);color:var(--muted);">Click Test on any row to light up connected VKB hardware live (RAM-only).</div>
   <div class="dlg-actions">
     <button id="led-palette-reset" type="button">Reset Defaults</button>
     <button id="led-palette-cancel" type="button">Cancel</button>

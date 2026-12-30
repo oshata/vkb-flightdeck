@@ -134,6 +134,8 @@ DEFAULT_SETTINGS = {
     "mouse_speed": 14,
     "reactive_leds": False,
     "reactive_led_id": 10,
+    "reactive_led_ids": "0, 10",
+    "led_stealth_off": False,
     "trim_step": 0.025,
     "opentrack_enabled": False,
     "opentrack_port": 4242,
@@ -1488,13 +1490,13 @@ class AC8HotasBridge:
         ctrl = getattr(self, "_reactive_led", None)
         if ctrl is None:
             return
-        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
-        enabled = bool(settings.get("reactive_leds", False))
-        if not enabled:
-            return
         if getattr(self, "_suppress_side_effects", False) and getattr(ctrl, "_link", None) is None:
             return
+        settings = (getattr(self, "config", None) or {}).get("settings", DEFAULT_SETTINGS)
+        enabled = bool(settings.get("reactive_leds", False))
+        stealth_off = bool(settings.get("led_stealth_off", False))
         led_id = int(settings.get("reactive_led_id", 10))
+        led_ids = settings.get("reactive_led_ids") if "reactive_led_ids" in settings else None
         palette = (getattr(self, "config", None) or {}).get("reactive_led_palette") or None
         state = {
             "paused": bool(getattr(self, "paused", False)),
@@ -1506,7 +1508,15 @@ class AC8HotasBridge:
             "sim_telemetry": dict(getattr(self, "sim_telemetry", {})),
         }
         try:
-            ctrl.update(state, enabled=True, led_id=led_id, rules=palette, now=now)
+            ctrl.update(
+                state,
+                enabled=enabled,
+                led_id=led_id,
+                led_ids=led_ids,
+                stealth_off=stealth_off,
+                rules=palette,
+                now=now,
+            )
         except Exception:
             pass
 

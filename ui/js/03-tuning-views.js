@@ -100,7 +100,12 @@ function renderSettings() {
   document.getElementById("opt-audio-cues").checked = !!s.audio_cues;
   document.getElementById("opt-audio-theme").value = s.audio_theme || "fighter";
   document.getElementById("opt-reactive-leds").checked = !!s.reactive_leds;
-  document.getElementById("opt-reactive-led-id").value = String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : 10);
+  const stEl = document.getElementById("opt-led-stealth");
+  if (stEl) stEl.checked = !!s.led_stealth_off;
+  const idsEl = document.getElementById("opt-reactive-led-ids");
+  if (idsEl) idsEl.value = s.reactive_led_ids || String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : "0, 10");
+  const idEl = document.getElementById("opt-reactive-led-id");
+  if (idEl) idEl.value = String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : 10);
   document.getElementById("opt-opentrack").checked = !!s.opentrack_enabled;
   document.getElementById("opt-opentrack-port").value = String(Number(s.opentrack_port) || 4242);
   document.getElementById("opt-opentrack-target").value = s.opentrack_target || "camera";
@@ -597,7 +602,44 @@ document.getElementById("opt-neg-expo").addEventListener("input", e => {
   renderSettings();
 });
 document.getElementById("opt-reactive-leds").addEventListener("change", e => { cfg.settings.reactive_leds = e.target.checked; setDirty(true); });
-document.getElementById("opt-reactive-led-id").addEventListener("change", e => { cfg.settings.reactive_led_id = Math.max(0, Math.min(127, Number(e.target.value) || 0)); setDirty(true); });
+document.getElementById("opt-led-stealth")?.addEventListener("change", async e => {
+  const on = e.target.checked;
+  cfg.settings.led_stealth_off = on;
+  setDirty(true);
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(on ? { action: "off", led_ids: "0, 1, 10, 11" } : { action: "restore", led_ids: cfg.settings.reactive_led_ids || "0, 10" }),
+    });
+    const d = await res.json();
+    showToast(on ? `Stealth Mode ON — LEDs off (${d.devices_updated} device(s)). Save & Apply to persist.` : `Stealth Mode OFF — LEDs restored (${d.devices_updated} device(s)).`);
+  } catch {}
+});
+document.getElementById("opt-reactive-led-ids")?.addEventListener("change", e => {
+  const raw = e.target.value.trim() || "0, 10";
+  cfg.settings.reactive_led_ids = raw;
+  const firstNum = parseInt(raw.split(/[\s,;]+/)[0], 10);
+  if (Number.isFinite(firstNum)) {
+    cfg.settings.reactive_led_id = Math.max(0, Math.min(127, firstNum));
+    const hid = document.getElementById("opt-reactive-led-id");
+    if (hid) hid.value = String(cfg.settings.reactive_led_id);
+  }
+  setDirty(true);
+});
+document.getElementById("btn-leds-off-now")?.addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "off", led_ids: "0, 1, 10, 11" }),
+    });
+    const d = await res.json();
+    showToast(d.devices_updated > 0 ? `Turned off LEDs on ${d.devices_updated} controller(s)!` : "Sent RAM LED Off (0 controllers detected).");
+  } catch (err) {
+    showToast("All Off failed: " + err.message, true);
+  }
+});
 document.getElementById("opt-opentrack").addEventListener("change", e => { cfg.settings.opentrack_enabled = e.target.checked; setDirty(true); });
 document.getElementById("opt-opentrack-port").addEventListener("change", e => { cfg.settings.opentrack_port = Math.max(1024, Math.min(65535, Number(e.target.value) || 4242)); setDirty(true); });
 document.getElementById("opt-opentrack-target").addEventListener("change", e => { cfg.settings.opentrack_target = e.target.value; setDirty(true); });

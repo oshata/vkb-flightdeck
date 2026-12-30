@@ -188,6 +188,8 @@ DEFAULT_SETTINGS = {
     "mouse_speed": 14,
     "reactive_leds": False,
     "reactive_led_id": 10,
+    "reactive_led_ids": "0, 10",
+    "led_stealth_off": False,
     "trim_step": 0.025,
     "opentrack_enabled": False,
     "opentrack_port": 4242,
@@ -502,6 +504,13 @@ def normalize_config(cfg):
             md["positions"] = json.loads(json.dumps(DEFAULT_MODE_DIAL["positions"]))
     if "reactive_led_palette" not in cfg or not isinstance(cfg["reactive_led_palette"], dict):
         cfg["reactive_led_palette"] = {}
+    from port.led import parse_led_ids as _parse_led_ids
+    _raw_ids = cfg["settings"].get("reactive_led_ids")
+    _fallback_id = int(cfg["settings"].get("reactive_led_id", 10))
+    _ids = _parse_led_ids(_raw_ids, default=(0, 10) if _raw_ids in (None, "") else (_fallback_id,))
+    cfg["settings"]["reactive_led_ids"] = ", ".join(str(x) for x in _ids)
+    cfg["settings"]["reactive_led_id"] = _ids[0]
+    cfg["settings"]["led_stealth_off"] = bool(cfg["settings"].get("led_stealth_off", False))
     if "axis_bands" not in cfg or not isinstance(cfg["axis_bands"], list):
         cfg["axis_bands"] = []
     if "button_ramps" not in cfg or not isinstance(cfg["button_ramps"], list) or not cfg["button_ramps"]:
@@ -1861,13 +1870,76 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, res)
             except ValueError as e:
                 self._json(400, {"error": str(e)})
+        elif path == "/api/leds/live":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            from port.led import (
+                LED_MODES,
+                build_led_test_report,
+                normalize_reactive_rules,
+                pack_led_entry,
+                parse_led_ids,
+                send_ram_leds_to_hardware,
+            )
+            cfg_now = load_config()
+            action = str(data.get("action") or "set").strip().lower()
+            dry_run = bool(data.get("dry_run", False))
+            raw_ids = data.get("led_ids")
+            if raw_ids in (None, ""):
+                if action == "off":
+                    ids = [0, 1, 10, 11]
+                else:
+                    ids = parse_led_ids(cfg_now.get("settings", {}).get("reactive_led_ids"), default=(0, 10))
+            else:
+                ids = parse_led_ids(raw_ids, default=(0, 10))
+            if action == "off":
+                rgb = (0, 0, 0)
+                mode_name = "off"
+            elif action == "restore":
+                rules = normalize_reactive_rules(cfg_now.get("reactive_led_palette"))
+                idle = rules.get("idle") or {"rgb": (0, 1, 4), "mode": "constant"}
+                rgb = tuple(idle.get("rgb", (0, 1, 4)))
+                mode_name = str(idle.get("mode", "constant"))
+            else:
+                raw_rgb = data.get("rgb")
+                if isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) == 3:
+                    rgb = tuple(max(0, min(7, int(c))) for c in raw_rgb)
+                else:
+                    rgb = (
+                        max(0, min(7, int(data.get("r1", 0)))),
+                        max(0, min(7, int(data.get("g1", 1)))),
+                        max(0, min(7, int(data.get("b1", 4)))),
+                    )
+                mode_name = str(data.get("mode") or data.get("led_mode") or "constant").strip().lower()
+                if mode_name not in LED_MODES:
+                    mode_name = "constant"
+            lm = LED_MODES.get(mode_name, 1)
+            entries = [pack_led_entry(lid, rgb[0], rgb[1], rgb[2], color_mode=0, led_mode=lm) for lid in ids]
+            rep = build_led_test_report(entries, report_id=0x59, report_size=129, nonce=(0x11, 0x22))
+            crc = rep[3] | (rep[4] << 8)
+            hw_res = {"devices_updated": 0, "devices": []} if dry_run else send_ram_leds_to_hardware(entries)
+            self._json(200, {
+                "ok": True,
+                "ram_only": True,
+                "action": action,
+                "led_ids": ids,
+                "rgb": list(rgb),
+                "mode": mode_name,
+                "count": len(entries),
+                "crc_hex": f"0x{crc:04x}",
+                "frame_hex": rep[:max(16, 8 + len(entries) * 4)].hex(" "),
+                "dry_run": dry_run,
+                "devices_updated": int(hw_res.get("devices_updated", 0)),
+                "devices": list(hw_res.get("devices", [])),
+            })
         elif path == "/api/quick-setting":
             length = int(self.headers.get("Content-Length", "0"))
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
             data = json.loads(raw_b) if raw_b.strip() else {}
             key = str(data.get("key") or "")
             val = data.get("value")
-            allowed = ("output_mode", "grab", "reactive_leds", "audio_cues", "audio_theme", "osd_notifications")
+            allowed = ("output_mode", "grab", "reactive_leds", "led_stealth_off", "audio_cues", "audio_theme", "osd_notifications")
             if key not in allowed:
                 self._json(400, {"error": f"Unsupported quick setting: {key!r}"})
                 return
@@ -1878,8 +1950,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": f"Invalid audio_theme: {val!r}"})
                 return
             cfg_now = load_config()
-            cfg_now.setdefault("settings", {})[key] = bool(val) if key in ("grab", "reactive_leds", "audio_cues", "osd_notifications") else val
+            cfg_now.setdefault("settings", {})[key] = bool(val) if key in ("grab", "reactive_leds", "led_stealth_off", "audio_cues", "osd_notifications") else val
             save_config(cfg_now)
+            if key == "led_stealth_off":
+                from port.led import LED_MODES, normalize_reactive_rules, pack_led_entry, parse_led_ids, send_ram_leds_to_hardware
+                if bool(val):
+                    ents = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in (0, 1, 10, 11)]
+                else:
+                    ids = parse_led_ids(cfg_now.get("settings", {}).get("reactive_led_ids"), default=(0, 10))
+                    idle = normalize_reactive_rules(cfg_now.get("reactive_led_palette")).get("idle") or {"rgb": (0, 1, 4), "mode": "constant"}
+                    ir, ig, ib = idle.get("rgb", (0, 1, 4))
+                    im = LED_MODES.get(str(idle.get("mode", "constant")), 1)
+                    ents = [pack_led_entry(lid, ir, ig, ib, color_mode=0, led_mode=im) for lid in ids]
+                send_ram_leds_to_hardware(ents)
             self._json(200, {"ok": True, "key": key, "value": cfg_now["settings"][key]})
         elif path == "/api/profiles/diff":
             length = int(self.headers.get("Content-Length", "0"))

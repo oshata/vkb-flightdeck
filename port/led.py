@@ -206,12 +206,96 @@ def normalize_reactive_rules(custom: dict | None) -> dict[str, dict]:
     return out
 
 
+def parse_led_ids(raw, default: Sequence[int] = (0, 10)) -> list[int]:
+    """Parse single int, list/tuple, or comma/space-separated LED IDs into unique 0..127 ints (max 12)."""
+    import re
+
+    out: list[int] = []
+    if isinstance(raw, bool):
+        raw = None
+    if isinstance(raw, int):
+        if 0 <= raw <= 127:
+            out.append(raw)
+    elif isinstance(raw, (list, tuple, set)):
+        for item in raw:
+            try:
+                val = int(item)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= val <= 127 and val not in out:
+                out.append(val)
+    elif isinstance(raw, str):
+        for tok in re.split(r"[\s,;]+", raw.strip()):
+            if not tok:
+                continue
+            try:
+                val = int(tok, 10)
+            except ValueError:
+                continue
+            if 0 <= val <= 127 and val not in out:
+                out.append(val)
+    if not out:
+        for item in default:
+            val = max(0, min(127, int(item)))
+            if val not in out:
+                out.append(val)
+    return out[:12]
+
+
+def send_ram_leds_to_hardware(entries: Sequence[bytes]) -> dict:
+    """Send a RAM-only 0xA5 0x0A LED report to all connected VKB (VID 0x231D) controllers."""
+    if os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
+        return {"devices_updated": 0, "devices": [], "skipped": True}
+    try:
+        import hid  # type: ignore
+        from .config import Config
+        from .hid_link import HidLink, probe_hidraw_feature_geometry
+    except Exception as exc:
+        return {"devices_updated": 0, "devices": [], "error": str(exc)}
+
+    opened: list[tuple[str, object, object]] = []
+    seen_paths: set = set()
+    try:
+        for d in (hid.enumerate() or []):
+            if int(d.get("vendor_id") or 0) != 0x231D:
+                continue
+            path = d.get("path")
+            if path in seen_paths:
+                continue
+            seen_paths.add(path)
+            pid = int(d.get("product_id") or 0)
+            geom = probe_hidraw_feature_geometry(path)
+            rid, rsize = geom if geom else (0x59, 129)
+            cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+            name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+            try:
+                lnk = HidLink.open(cfg)
+                opened.append((name, lnk, cfg))
+            except Exception:
+                continue
+        updated_names: list[str] = []
+        for name, lnk, cfg in opened:
+            try:
+                send_led_test(lnk, cfg, entries)
+                updated_names.append(name)
+            except Exception:
+                continue
+        return {"devices_updated": len(updated_names), "devices": updated_names}
+    finally:
+        for _name, lnk, _cfg in opened:
+            try:
+                lnk.close()
+            except Exception:
+                pass
+
+
 def compute_reactive_led_entries(
     state: dict,
     rules: dict | None = None,
     led_id: int = 10,
+    led_ids=None,
 ) -> tuple[str, list[bytes]]:
-    """Map live FlightDeck state to a (state_name, [4-byte LED entry]) pair."""
+    """Map live FlightDeck state to a (state_name, [4-byte LED entries]) pair."""
     import re
 
     tbl = rules or DEFAULT_REACTIVE_RULES
@@ -250,7 +334,8 @@ def compute_reactive_led_entries(
     r, g, b = spec.get("rgb", (0, 1, 4))
     mode_val = spec.get("mode", "constant")
     lm = LED_MODES.get(mode_val, 1) if isinstance(mode_val, str) else int(mode_val)
-    return key, [pack_led_entry(led_id, r, g, b, color_mode=0, led_mode=lm)]
+    ids = parse_led_ids(led_ids, default=(int(led_id),)) if led_ids is not None else [max(0, min(127, int(led_id)))]
+    return key, [pack_led_entry(lid, r, g, b, color_mode=0, led_mode=lm) for lid in ids]
 
 
 class ReactiveLedController:
@@ -325,20 +410,27 @@ class ReactiveLedController:
         *,
         enabled: bool,
         led_id: int = 10,
+        led_ids=None,
+        stealth_off: bool = False,
         rules: dict | None = None,
         now: float | None = None,
     ) -> dict | None:
         import time
 
-        if not enabled:
+        ids = parse_led_ids(led_ids, default=(int(led_id),)) if led_ids is not None else [max(0, min(127, int(led_id)))]
+        merged = normalize_reactive_rules(rules) if rules else None
+        if not enabled and not stealth_off:
             if self._last_entries is not None:
                 links = self._ensure_links()
                 if links:
                     from .config import Config
 
-                    idle_rgb = DEFAULT_REACTIVE_RULES["idle"]["rgb"]
+                    idle_spec = (merged or DEFAULT_REACTIVE_RULES).get("idle") or DEFAULT_REACTIVE_RULES["idle"]
+                    ir, ig, ib = idle_spec.get("rgb", (0, 1, 4))
+                    im_raw = idle_spec.get("mode", "constant")
+                    im = LED_MODES.get(im_raw, 1) if isinstance(im_raw, str) else int(im_raw)
                     restore_entries = [
-                        pack_led_entry(led_id, *idle_rgb, color_mode=0, led_mode=LED_MODES["constant"])
+                        pack_led_entry(lid, ir, ig, ib, color_mode=0, led_mode=im) for lid in ids
                     ]
                     for lnk, rid, rsize in list(links):
                         try:
@@ -349,8 +441,11 @@ class ReactiveLedController:
                 self.last_state = ""
             return None
         t = time.monotonic() if now is None else float(now)
-        merged = normalize_reactive_rules(rules) if rules else None
-        name, entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id)
+        if stealth_off:
+            name = "stealth_off"
+            entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in ids]
+        else:
+            name, entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=ids)
         if entries == self._last_entries:
             return None
         if self._last_sent_at > 0.0 and (t - self._last_sent_at) < self._min_interval:

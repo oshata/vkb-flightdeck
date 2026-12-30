@@ -20,6 +20,7 @@ import tempfile
 import threading
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.environ.setdefault("VKB_FLIGHTDECK_NO_LIVE_HID", "1")
 
 
 def _find_chrome_cmd() -> list[str] | None:
@@ -92,6 +93,7 @@ def main() -> int:
             ("/?modal=setup", [r'<dialog[^>]*id="setup-dialog"[^>]*open', r'id="setup-cli-switch-cmd"']),
             ("/?modal=shortcuts", [r'<dialog[^>]*id="shortcuts-dialog"[^>]*open']),
             ("/?modal=obs-hud", [r'<dialog[^>]*id="obs-hud-dialog"[^>]*open', r'id="obs-hud-url"']),
+            ("/?modal=led-palette", [r'<dialog[^>]*id="led-palette-dialog"[^>]*open', r'id="btn-palette-all-off"']),
             ("/hud", [r'id="ann-gear"', r'id="ann-brk"', r'id="hud-stick-dot"']),
         ]
         try:
