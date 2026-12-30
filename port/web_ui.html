@@ -928,6 +928,7 @@
             <label class="field">Or Upload <code>.bin</code> / <code>.zip</code> <input type="file" id="njoy32-diff-live-file" accept=".bin,.cfg,.zip,application/zip,application/octet-stream"></label>
           </div>
           <div class="btn-row" style="margin-bottom:10px">
+            <button type="button" class="btn small" id="btn-njoy32-save-snapshot">Save Timestamped Snapshot (Safe)</button>
             <button type="button" class="btn primary small" id="btn-njoy32-diff-live">Diff Live Controller vs. Backup (Safe)</button>
           </div>
           <pre id="njoy32-diff-live-out" class="code">Select a backup or upload a .zip/.bin snapshot, then click Diff Live Controller vs. Backup (Safe).</pre>
@@ -3191,6 +3192,25 @@
         pendingLiveDiffB64 = btoa(bin);
       });
 
+      $("btn-njoy32-save-snapshot")?.addEventListener("click", async () => {
+        const out = $("njoy32-diff-live-out");
+        out.textContent = "Saving read-only timestamped 4096 B NVRAM snapshot(s)…";
+        try {
+          const res = await api("/api/njoy32/save-snapshot", { method: "POST", body: "{}" });
+          const snaps = res.snapshots || [];
+          await refreshBackups();
+          if (snaps.length && $("njoy32-diff-live-backup")) {
+            $("njoy32-diff-live-backup").value = snaps[0].name;
+          }
+          const lines = snaps.map(s => `SAVED ${s.name} — ${s.product} ${s.fw_version || ""} (${s.size} B, SHA-256 ${(s.sha256 || "").slice(0, 12)}…)`);
+          out.textContent = lines.length ? lines.join("\n") : "No connected VKB controllers found to snapshot.";
+          setStatus(snaps.length ? `Saved ${snaps.length} read-only NVRAM snapshot(s).` : "No VKB controllers found.", snaps.length ? "ok" : "warn");
+        } catch (err) {
+          out.textContent = "Error: " + err.message;
+          setStatus(err.message, "err");
+        }
+      });
+
       $("btn-njoy32-diff-live")?.addEventListener("click", async () => {
         const out = $("njoy32-diff-live-out");
         try {
@@ -3224,7 +3244,7 @@
           if ((res.hw_axes_diffs || []).length) {
             lines.push("", "HW Axis Changes (+0x040):");
             for (const d of res.hw_axes_diffs.slice(0, 8)) {
-              lines.push(`  [${d.status}] axis=${d.index}`);
+              lines.push(`  [${d.status}] axis=${d.axis_num ?? d.index}`);
             }
           }
           if ((res.hw_buttons_diffs || []).length) {

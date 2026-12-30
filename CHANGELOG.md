@@ -3,6 +3,18 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.22] - 2026-12-30
+
+### Changed & Polished
+- **Single-Row Top Bar Polish (`1280–1440px`)** (`ui/configurator.css`, `ui/configurator.html`, `ui/js/03-tuning-views.js`): tightened header spacing, shortened `Bridge:` pill text (full detail in tooltip), and shortened the `Hardware Bench` tab label (`[Experimental]` retained in tooltip) so brand, tabs, `File ▾ / Controls ▾ / Help ▾`, and `Save & Apply` sit cleanly on **one single row**.
+- **Major Reactive LED Palette & Stealth UX Overhaul** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/05-tools-modals.js`, `docs/screenshots/led-palette.png`): replaced raw `0–7` number boxes and truncated mode labels with visual color pickers (`<input type="color">`), 8 clickable quick-color preset dots, human-friendly blink labels (`Off`, `Solid`, `Slow Blink`, `Fast Blink`, `Rapid Pulse`), grouped sections (`Flight & Layer States`, `STECS 5-Pos Mode Dial`, `Sim Telemetry Alerts`), an inline `Enable Reactive LEDs` toggle, clean human-readable `Test` feedback, and a collapsible `Advanced LED IDs, Mode Dial Sync & Hardware Scanner (0–31)` drawer.
+
+### Added
+- **1-Click Toolbar Stealth LED Toggle (`🌙 LEDs`) & Active Profile Pill** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/03-tuning-views.js`): mute/unmute all controller LEDs in one click from the main toolbar (RAM-only, restoring factory NVRAM LEDs when unmuted), alongside a live badge displaying the loaded profile or active game preset.
+- **Live STECS Mini Throttle & Detent Gauge** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/03-tuning-views.js`, `ui/js/06-telemetry-init.js`): compact real-time throttle bar with detent tick markers, `%`, active detent badge, and quick `Detents…` trigger right above the STECS diagram (in both `STECS Mini` and `Side-by-Side` views).
+- **Timestamped Read-Only NVRAM Snapshot History in Hardware Bench** (`port/web.py`, `port/web_ui.html`): added `POST /api/hw/njoy32/save-snapshot` and a **Save Timestamped Snapshot (Safe)** button in Tab 2 that archives dated `4096 B` decrypted NVRAM snapshots + `.bin.json` manifests (zero flash writes) directly into `Saved Backups` and pre-selects them for instant live diffing (also fixed `axis_num` display in live axis diff lines).
+- **Refreshed GitHub Pages & Screenshots** (`docs/index.html`, `docs/screenshots/side-by-side.png`, `docs/screenshots/led-palette.png`, `docs/screenshots/about-dialog.png`): updated showcase screenshots and added the **About VKB FlightDeck** dialog card.
+
 ## [0.3.21] - 2026-12-30
 
 ### Added

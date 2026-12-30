@@ -72,7 +72,7 @@ document.getElementById("profile-select").addEventListener("change", async e => 
   const name = e.target.value;
   if (!name) return;
   const res = await fetch("/api/profiles/load", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name }) });
-  if (res.ok) { cfg = await res.json(); setDirty(false); renderAll(); showToast(`Loaded "${name}"`); }
+  if (res.ok) { cfg = await res.json(); setDirty(false); if (typeof updateActiveProfilePill === "function") updateActiveProfilePill(name); renderAll(); showToast(`Loaded "${name}"`); }
   e.target.value = "";
 });
 document.getElementById("btn-export").addEventListener("click", () => {
@@ -369,6 +369,7 @@ setInterval(async () => {
     if (data.axes_raw) {
       lastAxesRaw = data.axes_raw;
       if (document.getElementById("detents-dialog").open) renderDetentGauge();
+      if (typeof updateStecsMiniGauge === "function") updateStecsMiniGauge(data);
     }
     if (data.held) {
       lastHeldBtns = data.held;

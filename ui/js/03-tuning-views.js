@@ -102,6 +102,9 @@ function renderSettings() {
   document.getElementById("opt-reactive-leds").checked = !!s.reactive_leds;
   const stEl = document.getElementById("opt-led-stealth");
   if (stEl) stEl.checked = !!s.led_stealth_off;
+  if (typeof syncBarStealthBtn === "function") syncBarStealthBtn();
+  if (typeof updateActiveProfilePill === "function") updateActiveProfilePill();
+  if (typeof renderStecsGaugeMarkers === "function") renderStecsGaugeMarkers();
   const idsEl = document.getElementById("opt-reactive-led-ids");
   if (idsEl) idsEl.value = s.reactive_led_ids || String(Number.isFinite(Number(s.reactive_led_id)) ? Number(s.reactive_led_id) : "0, 10");
   const idEl = document.getElementById("opt-reactive-led-id");
@@ -444,14 +447,131 @@ function updateBridgeUI(running, paused, grabbed, mode) {
   const btn = document.getElementById("btn-bridge");
   const m = mode === "hotas" ? "Virtual HOTAS" : (mode === "thrustmaster" ? "TM HOTAS" : "Xbox+KB");
   if (!running) {
-    p.textContent = "Bridge: Stopped"; p.className = "pill bad"; btn.textContent = "Start Bridge";
+    p.textContent = "Bridge: Stopped"; p.title = "Bridge stopped"; p.className = "pill bad"; btn.textContent = "Start Bridge";
   } else if (paused) {
-    p.textContent = "Bridge: Paused"; p.className = "pill warn"; btn.textContent = "Stop Bridge";
+    p.textContent = "Bridge: Paused"; p.title = "Virtual pad paused"; p.className = "pill warn"; btn.textContent = "Stop Bridge";
   } else {
-    p.textContent = `Bridge: ${m}${grabbed ? " (Grabbed)" : ""}`;
+    p.textContent = `Bridge: ${m}`;
+    p.title = `Bridge running: ${m}${grabbed ? " (raw VKB grabbed)" : ""}`;
     p.className = "pill ok"; btn.textContent = "Stop Bridge";
   }
 }
+
+let activeProfileName = "";
+
+function updateActiveProfilePill(name) {
+  if (typeof name === "string") activeProfileName = name;
+  const pill = document.getElementById("active-profile-pill");
+  if (!pill) return;
+  if (activeProfileName) {
+    pill.textContent = `Profile: ${activeProfileName}`;
+    pill.title = `Loaded profile: ${activeProfileName}`;
+  } else {
+    const g = (typeof GAMES !== "undefined" && GAMES[currentGameId()]) ? GAMES[currentGameId()].name : "Custom";
+    pill.textContent = g;
+    pill.title = `Active game preset: ${g}`;
+  }
+}
+
+function syncBarStealthBtn() {
+  const btn = document.getElementById("btn-bar-stealth");
+  if (!btn) return;
+  const stealth = Boolean(cfg.settings && cfg.settings.led_stealth_off);
+  btn.classList.toggle("stealth-on", stealth);
+  btn.textContent = stealth ? "🌙 Stealth ON" : "🌙 LEDs";
+  btn.title = stealth
+    ? "Stealth Mode active (LEDs muted) — click to restore factory LEDs"
+    : "1-click Stealth Mode: mute all VKB controller LEDs (RAM-only)";
+}
+
+function renderStecsGaugeMarkers() {
+  const host = document.getElementById("stecs-gauge-markers");
+  if (!host) return;
+  host.textContent = "";
+  const td = cfg.throttle_detents || {};
+  const zones = Array.isArray(td.zones) ? td.zones : (Array.isArray(td.detents) ? td.detents : []);
+  for (const z of zones) {
+    const pos = Number(z && z.pos);
+    if (!Number.isFinite(pos)) continue;
+    const pct = Math.max(0, Math.min(100, pos * 100));
+    const mk = document.createElement("div");
+    mk.className = "stecs-gauge-marker";
+    mk.style.left = `${pct.toFixed(1)}%`;
+    mk.setAttribute("data-label", (z.name || "").slice(0, 10));
+    mk.title = `${z.name || "Detent"} at ${Math.round(pct)}%`;
+    host.appendChild(mk);
+  }
+}
+
+function updateStecsMiniGauge(data) {
+  const wrap = document.getElementById("stecs-mini-gauge");
+  if (!wrap || wrap.style.display === "none") return;
+  const rawThr = (data && data.axes_raw && data.axes_raw.throttle) || {};
+  const keys = Object.keys(rawThr);
+  let norm = 0;
+  if (keys.length) {
+    const vals = keys.map(k => {
+      const info = rawThr[k];
+      return (info && info.max > info.min) ? Math.max(0, Math.min(1, (info.val - info.min) / (info.max - info.min))) : 0;
+    });
+    const axKey = rawThr.ABS_Y ? "ABS_Y" : (rawThr.ABS_Z ? "ABS_Z" : keys[0]);
+    const info = rawThr[axKey];
+    norm = (info && info.max > info.min) ? Math.max(0, Math.min(1, (info.val - info.min) / (info.max - info.min))) : vals[0];
+    if (cfg.settings && cfg.settings.invert_throttle) norm = 1 - norm;
+  }
+  const pct = Math.round(norm * 100);
+  const fill = document.getElementById("stecs-gauge-fill");
+  const pctEl = document.getElementById("stecs-gauge-pct");
+  const detEl = document.getElementById("stecs-gauge-detent");
+  if (fill) fill.style.width = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (detEl) {
+    const activeNames = (data && Array.isArray(data.active_detents) && data.active_detents) || [];
+    if (activeNames.length) {
+      detEl.textContent = activeNames.join(", ");
+      detEl.classList.add("active");
+    } else if (pct <= 2) {
+      detEl.textContent = "Idle";
+      detEl.classList.remove("active");
+    } else if (pct >= 98) {
+      detEl.textContent = "Full";
+      detEl.classList.remove("active");
+    } else {
+      detEl.textContent = "Cruise";
+      detEl.classList.remove("active");
+    }
+  }
+}
+
+document.getElementById("btn-bar-stealth")?.addEventListener("click", async () => {
+  cfg.settings ||= {};
+  const nextStealth = !cfg.settings.led_stealth_off;
+  cfg.settings.led_stealth_off = nextStealth;
+  const stCb = document.getElementById("opt-led-stealth");
+  if (stCb) stCb.checked = nextStealth;
+  syncBarStealthBtn();
+  setDirty(true);
+  try {
+    const payload = nextStealth
+      ? { action: "off", led_ids: "0, 1, 2, 10, 11" }
+      : { action: "factory_restore" };
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await res.json();
+    showToast(nextStealth
+      ? `Stealth ON — LEDs muted on ${d.devices_updated || 0} controller(s)`
+      : `Stealth OFF — restored factory LEDs on ${d.devices_updated || 0} controller(s)`);
+  } catch (e) {
+    showToast("LED toggle failed: " + e.message, true);
+  }
+});
+
+document.getElementById("btn-stecs-gauge-detents")?.addEventListener("click", () => {
+  document.getElementById("btn-bar-detents")?.click();
+});
 
 async function refreshProfiles() {
   const res = await fetch("/api/profiles");
@@ -1142,6 +1262,11 @@ function setViewMode(mode, focusTab = false) {
   applySideBySideOrder();
   const showStick = (mode === "stick" || mode === "both");
   const showThrottle = (mode === "throttle" || mode === "both");
+  const stecsGauge = document.getElementById("stecs-mini-gauge");
+  if (stecsGauge) {
+    stecsGauge.style.display = showThrottle ? "flex" : "none";
+    if (showThrottle) renderStecsGaugeMarkers();
+  }
   const hasExt = Boolean(cfg.settings && HARDWARE_MODELS[cfg.settings.throttle_model] && HARDWARE_MODELS[cfg.settings.throttle_model].extDiagrams);
   st.style.display = showStick ? "block" : "none";
   th.style.display = showThrottle ? "block" : "none";

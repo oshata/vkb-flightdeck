@@ -1321,9 +1321,46 @@ const DEFAULT_LED_PALETTE = {
 let ledPaletteDraft = {};
 let lastScannedLedId = null;
 
+const LED_COLOR_PRESETS = [
+  { name: "Red", rgb: [7, 0, 0] },
+  { name: "Orange", rgb: [7, 3, 0] },
+  { name: "Yellow", rgb: [7, 7, 0] },
+  { name: "Green", rgb: [0, 7, 0] },
+  { name: "Cyan", rgb: [0, 7, 7] },
+  { name: "Blue", rgb: [0, 2, 7] },
+  { name: "Magenta", rgb: [7, 0, 7] },
+  { name: "White", rgb: [7, 7, 7] },
+];
+
+const LED_PALETTE_GROUPS = [
+  { title: "Flight & Layer States", keys: ["idle", "shift", "a1_mouse", "afterburner", "paused"] },
+  { title: "STECS 5-Pos Mode Dial", keys: ["mode_dial_1", "mode_dial_2", "mode_dial_3", "mode_dial_4", "mode_dial_5"] },
+  { title: "Sim Telemetry Alerts", keys: ["sim_gear", "sim_supercruise", "sim_hardpoints", "sim_silent", "sim_caution"] },
+];
+
+const LED_MODE_LABELS = [
+  ["off", "Off"],
+  ["constant", "Solid"],
+  ["slow_blink", "Slow Blink"],
+  ["fast_blink", "Fast Blink"],
+  ["ultra_fast", "Rapid Pulse"],
+];
+
 function rgb3ToCss(rgb) {
   const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
   return `rgb(${c(rgb[0])}, ${c(rgb[1])}, ${c(rgb[2])})`;
+}
+
+function rgb3ToHex(rgb) {
+  const h = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255).toString(16).padStart(2, "0");
+  return `#${h(rgb[0])}${h(rgb[1])}${h(rgb[2])}`;
+}
+
+function hexToRgb3(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || "").trim());
+  if (!m) return [0, 0, 0];
+  const q = x => Math.max(0, Math.min(7, Math.round((parseInt(x, 16) / 255) * 7)));
+  return [q(m[1]), q(m[2]), q(m[3])];
 }
 
 function _updatePerDeviceRowVisibility() {
@@ -1335,110 +1372,152 @@ function _updatePerDeviceRowVisibility() {
 function renderLedPaletteModal() {
   const host = document.getElementById("led-palette-rows");
   host.textContent = "";
-  for (const [key, def] of Object.entries(DEFAULT_LED_PALETTE)) {
-    const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], rgb2: [0, 0, 0], mode: def.mode, color_mode: "color1" };
-    ledPaletteDraft[key] = {
-      rgb: [...(cur.rgb || def.rgb)],
-      rgb2: [...(cur.rgb2 || [0, 0, 0])],
-      mode: cur.mode || def.mode,
-      color_mode: cur.color_mode || "color1",
-    };
-    const row = document.createElement("div");
-    row.style.cssText = "display:grid;gap:5px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);";
+  for (const grp of LED_PALETTE_GROUPS) {
+    const hdr = document.createElement("div");
+    hdr.className = "led-group-hdr";
+    hdr.textContent = grp.title;
+    host.appendChild(hdr);
+    for (const key of grp.keys) {
+      const def = DEFAULT_LED_PALETTE[key];
+      if (!def) continue;
+      const cur = ledPaletteDraft[key] || { rgb: [...def.rgb], rgb2: [0, 0, 0], mode: def.mode, color_mode: "color1" };
+      ledPaletteDraft[key] = {
+        rgb: [...(cur.rgb || def.rgb)],
+        rgb2: [...(cur.rgb2 || [0, 0, 0])],
+        mode: cur.mode || def.mode,
+        color_mode: cur.color_mode || "color1",
+      };
+      const entry = ledPaletteDraft[key];
+      const row = document.createElement("div");
+      row.className = "led-row";
 
-    const mainLine = document.createElement("div");
-    mainLine.style.cssText = "display:grid;grid-template-columns:24px 138px 50px 50px 50px 116px 118px auto;gap:6px;align-items:center;";
-    const sw = document.createElement("div");
-    sw.style.cssText = `width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb)};`;
-    const lbl = document.createElement("span");
-    lbl.style.cssText = "font-size:12px;font-weight:600;color:var(--text);";
-    lbl.textContent = def.label;
-    const chInputs = [0, 1, 2].map(ci => {
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.min = "0"; inp.max = "7";
-      inp.className = "dlg-input"; inp.style.marginBottom = "0";
-      inp.title = ["Red 1 (0-7)", "Green 1 (0-7)", "Blue 1 (0-7)"][ci];
-      inp.value = String(ledPaletteDraft[key].rgb[ci]);
-      inp.addEventListener("input", () => {
-        ledPaletteDraft[key].rgb[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
-        sw.style.background = rgb3ToCss(ledPaletteDraft[key].rgb);
-      });
-      return inp;
-    });
-    const mSel = document.createElement("select");
-    mSel.className = "dlg-select"; mSel.style.marginBottom = "0";
-    for (const mv of ["off", "constant", "slow_blink", "fast_blink", "ultra_fast"]) {
-      const o = document.createElement("option"); o.value = mv; o.textContent = mv;
-      mSel.appendChild(o);
-    }
-    mSel.value = ledPaletteDraft[key].mode;
-    mSel.addEventListener("change", () => { ledPaletteDraft[key].mode = mSel.value; });
+      const mainLine = document.createElement("div");
+      mainLine.className = "led-row-main";
 
-    const cmSel = document.createElement("select");
-    cmSel.className = "dlg-select"; cmSel.style.marginBottom = "0";
-    cmSel.title = "Color Mode";
-    for (const [cv, cl] of [["color1", "Single Color"], ["color1_alt_2", "Color 1 ↔ 2"], ["color1_plus_2", "Color 1 + 2"]]) {
-      const o = document.createElement("option"); o.value = cv; o.textContent = cl;
-      cmSel.appendChild(o);
-    }
-    cmSel.value = ledPaletteDraft[key].color_mode;
+      const picker1 = document.createElement("input");
+      picker1.type = "color";
+      picker1.className = "led-color-picker";
+      picker1.value = rgb3ToHex(entry.rgb);
+      picker1.title = "Pick Color 1 (snaps to VKB 0–7 RGB)";
 
-    const rgb2Line = document.createElement("div");
-    rgb2Line.style.cssText = `display:${ledPaletteDraft[key].color_mode === "color1" ? "none" : "flex"};align-items:center;gap:6px;padding-left:28px;font-size:11px;color:var(--muted);`;
-    const sw2 = document.createElement("div");
-    sw2.style.cssText = `width:18px;height:18px;border-radius:4px;border:1px solid var(--border-strong);background:${rgb3ToCss(ledPaletteDraft[key].rgb2)};`;
-    const lbl2 = document.createElement("span");
-    lbl2.style.cssText = "font:600 11px var(--mono);color:var(--muted);min-width:112px;";
-    lbl2.textContent = "Color 2 (R/G/B 0-7)";
-    const ch2Inputs = [0, 1, 2].map(ci => {
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.min = "0"; inp.max = "7";
-      inp.className = "dlg-input"; inp.style.cssText = "width:50px;margin-bottom:0;";
-      inp.title = ["Red 2 (0-7)", "Green 2 (0-7)", "Blue 2 (0-7)"][ci];
-      inp.value = String(ledPaletteDraft[key].rgb2[ci]);
-      inp.addEventListener("input", () => {
-        ledPaletteDraft[key].rgb2[ci] = Math.max(0, Math.min(7, Number(inp.value) || 0));
-        sw2.style.background = rgb3ToCss(ledPaletteDraft[key].rgb2);
-      });
-      return inp;
-    });
-    rgb2Line.append(sw2, lbl2, ch2Inputs[0], ch2Inputs[1], ch2Inputs[2]);
+      const meta = document.createElement("div");
+      meta.className = "led-meta";
+      const metaTop = document.createElement("div");
+      metaTop.className = "led-meta-top";
+      const lbl = document.createElement("span");
+      lbl.className = "led-meta-name";
+      lbl.textContent = def.label;
+      const rgbTag = document.createElement("span");
+      rgbTag.className = "led-rgb-tag";
+      rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
+      metaTop.append(lbl, rgbTag);
 
-    cmSel.addEventListener("change", () => {
-      ledPaletteDraft[key].color_mode = cmSel.value;
-      rgb2Line.style.display = cmSel.value === "color1" ? "none" : "flex";
-    });
-
-    const testBtn = document.createElement("button");
-    testBtn.type = "button"; testBtn.className = "small"; testBtn.textContent = "Test";
-    testBtn.addEventListener("click", async () => {
-      const st = document.getElementById("led-palette-preview-out");
-      const [r1, g1, b1] = ledPaletteDraft[key].rgb;
-      const [r2, g2, b2] = ledPaletteDraft[key].rgb2 || [0, 0, 0];
-      const cm = ledPaletteDraft[key].color_mode || "color1";
-      const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
-      try {
-        const res = await fetch("/api/leds/live", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], rgb2: [r2, g2, b2], color_mode: cm, mode: ledPaletteDraft[key].mode }),
+      const dots = document.createElement("div");
+      dots.className = "led-preset-dots";
+      for (const pre of LED_COLOR_PRESETS) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "led-preset-dot";
+        dot.style.background = rgb3ToCss(pre.rgb);
+        dot.title = `${pre.name} (${pre.rgb.join(",")})`;
+        dot.addEventListener("click", () => {
+          entry.rgb = [...pre.rgb];
+          picker1.value = rgb3ToHex(entry.rgb);
+          rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
         });
-        const d = await res.json();
-        const tag = d.devices_updated > 0 ? `LIVE · ${d.devices_updated} device(s)` : "PREVIEW · 0 devices";
-        st.textContent = `[${tag} · ${def.label} · ${cm}] LEDs=[${(d.led_ids || []).join(",")}] CRC=${d.crc_hex} | ${d.frame_hex}`;
-      } catch (e) {
-        st.textContent = "Live test failed: " + e.message;
+        dots.appendChild(dot);
       }
-    });
-    mainLine.append(sw, lbl, chInputs[0], chInputs[1], chInputs[2], mSel, cmSel, testBtn);
-    row.append(mainLine, rgb2Line);
-    host.appendChild(row);
+      meta.append(metaTop, dots);
+
+      picker1.addEventListener("input", () => {
+        entry.rgb = hexToRgb3(picker1.value);
+        rgbTag.textContent = `RGB (${entry.rgb.join(",")})`;
+      });
+
+      const mSel = document.createElement("select");
+      mSel.className = "dlg-select";
+      mSel.title = "Blink pattern";
+      for (const [mv, ml] of LED_MODE_LABELS) {
+        const o = document.createElement("option");
+        o.value = mv;
+        o.textContent = ml;
+        mSel.appendChild(o);
+      }
+      mSel.value = entry.mode;
+      mSel.addEventListener("change", () => { entry.mode = mSel.value; });
+
+      const cmSel = document.createElement("select");
+      cmSel.className = "dlg-select";
+      cmSel.title = "Color Mode";
+      for (const [cv, cl] of [["color1", "Single Color"], ["color1_alt_2", "Alternate 1 ↔ 2"], ["color1_plus_2", "Blend 1 + 2"]]) {
+        const o = document.createElement("option");
+        o.value = cv;
+        o.textContent = cl;
+        cmSel.appendChild(o);
+      }
+      cmSel.value = entry.color_mode;
+
+      const subLine = document.createElement("div");
+      subLine.className = "led-row-sub";
+      subLine.style.display = entry.color_mode === "color1" ? "none" : "flex";
+      const picker2 = document.createElement("input");
+      picker2.type = "color";
+      picker2.className = "led-color-picker";
+      picker2.style.width = "24px";
+      picker2.style.height = "24px";
+      picker2.value = rgb3ToHex(entry.rgb2);
+      const rgb2Tag = document.createElement("span");
+      rgb2Tag.className = "led-rgb-tag";
+      rgb2Tag.textContent = `Color 2: RGB (${entry.rgb2.join(",")})`;
+      picker2.addEventListener("input", () => {
+        entry.rgb2 = hexToRgb3(picker2.value);
+        rgb2Tag.textContent = `Color 2: RGB (${entry.rgb2.join(",")})`;
+      });
+      subLine.append(picker2, rgb2Tag);
+
+      cmSel.addEventListener("change", () => {
+        entry.color_mode = cmSel.value;
+        subLine.style.display = cmSel.value === "color1" ? "none" : "flex";
+      });
+
+      const testBtn = document.createElement("button");
+      testBtn.type = "button";
+      testBtn.className = "small led-test-btn";
+      testBtn.textContent = "Test";
+      testBtn.addEventListener("click", async () => {
+        const st = document.getElementById("led-palette-preview-out");
+        const [r1, g1, b1] = entry.rgb;
+        const [r2, g2, b2] = entry.rgb2 || [0, 0, 0];
+        const cm = entry.color_mode || "color1";
+        const ledIdsRaw = (document.getElementById("palette-led-ids")?.value || (cfg.settings && cfg.settings.reactive_led_ids) || "0, 10").trim();
+        try {
+          const res = await fetch("/api/leds/live", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "set", led_ids: ledIdsRaw, rgb: [r1, g1, b1], rgb2: [r2, g2, b2], color_mode: cm, mode: entry.mode }),
+          });
+          const d = await res.json();
+          const modeLabel = (LED_MODE_LABELS.find(([mv]) => mv === entry.mode) || [entry.mode, entry.mode])[1];
+          const tag = d.devices_updated > 0 ? `Sent live to ${d.devices_updated} controller(s)` : "Previewed (0 controllers detected)";
+          st.textContent = `${tag}: ${def.label} → RGB (${r1},${g1},${b1}) · ${modeLabel} on LEDs [${(d.led_ids || []).join(", ")}]`;
+          st.title = `CRC=${d.crc_hex} | ${d.frame_hex}`;
+        } catch (e) {
+          st.textContent = "Live test failed: " + e.message;
+        }
+      });
+
+      mainLine.append(picker1, meta, mSel, cmSel, testBtn);
+      row.append(mainLine, subLine);
+      host.appendChild(row);
+    }
   }
 }
 
 function openLedPaletteModal() {
   closeToolsPopover();
   ledPaletteDraft = JSON.parse(JSON.stringify(cfg.reactive_led_palette || {}));
+  const rxCb = document.getElementById("palette-reactive-toggle");
+  if (rxCb) rxCb.checked = Boolean(cfg.settings && cfg.settings.reactive_leds);
   const idsInp = document.getElementById("palette-led-ids");
   if (idsInp) {
     idsInp.value = (cfg.settings && cfg.settings.reactive_led_ids) || String((cfg.settings && cfg.settings.reactive_led_id) ?? "0, 10");
@@ -1612,6 +1691,12 @@ document.getElementById("led-palette-cancel").addEventListener("click", () => {
 document.getElementById("led-palette-save").addEventListener("click", () => {
   cfg.reactive_led_palette = JSON.parse(JSON.stringify(ledPaletteDraft));
   cfg.settings ||= {};
+  const rxCb = document.getElementById("palette-reactive-toggle");
+  if (rxCb) {
+    cfg.settings.reactive_leds = Boolean(rxCb.checked);
+    const optRx = document.getElementById("opt-reactive-leds");
+    if (optRx) optRx.checked = cfg.settings.reactive_leds;
+  }
   const idsInp = document.getElementById("palette-led-ids");
   if (idsInp && idsInp.value.trim()) {
     cfg.settings.reactive_led_ids = idsInp.value.trim();

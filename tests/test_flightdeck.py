@@ -4655,11 +4655,75 @@ class HotasBridgeModeTests(unittest.TestCase):
                 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
                 base = f"http://127.0.0.1:{srv.server_address[1]}"
                 meta = json.loads(opener.open(base + "/api/meta", timeout=5).read().decode("utf-8"))
-                self.assertEqual(meta["version"], "0.3.21")
+                self.assertEqual(meta["version"], "0.3.22")
                 self.assertEqual(meta["license"], "MIT")
                 self.assertTrue(meta.get("python_version"))
                 self.assertTrue(meta.get("platform"))
                 self.assertEqual(meta["repo_url"], "https://github.com/oshata/vkb-flightdeck")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
+    def test_v0322_led_ux_topbar_stecs_gauge_and_nvram_snapshot(self):
+        """v0.3.22: single-row top bar, Stealth toggle, STECS gauge, LED palette UX, and timestamped NVRAM snapshots."""
+        cfg_mod = _load_configurator()
+        for needle in (
+            'id="btn-bar-stealth"',
+            'id="active-profile-pill"',
+            'id="stecs-mini-gauge"',
+            'id="stecs-gauge-fill"',
+            'id="palette-reactive-toggle"',
+            'id="led-adv-routing"',
+            "Hardware Bench [Experimental]",
+        ):
+            self.assertIn(needle, cfg_mod.HTML_PAGE)
+
+        js05 = (ROOT / "ui" / "js" / "05-tools-modals.js").read_text(encoding="utf-8")
+        for needle in ("rgb3ToHex", "hexToRgb3", "led-color-picker", "Flight & Layer States", "STECS 5-Pos Mode Dial"):
+            self.assertIn(needle, js05)
+
+        hw_html = (ROOT / "port" / "web_ui.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-njoy32-save-snapshot"', hw_html)
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0322-") as td:
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                sreq = urllib.request.Request(
+                    base + "/api/hw/njoy32/save-snapshot",
+                    data=b'{"dry_run": true}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                sres = json.loads(opener.open(sreq, timeout=5).read().decode("utf-8"))
+                self.assertTrue(sres["ok"])
+                self.assertEqual(len(sres["snapshots"]), 1)
+                snap_name = sres["snapshots"][0]["name"]
+                self.assertTrue(snap_name.startswith("snap_"))
+                self.assertEqual(sres["snapshots"][0]["size"], 4096)
+
+                blist = json.loads(opener.open(base + "/api/hw/backups", timeout=5).read().decode("utf-8"))
+                self.assertTrue(any(b["name"] == snap_name for b in blist["backups"]))
+
+                dreq = urllib.request.Request(
+                    base + "/api/hw/njoy32/diff-live",
+                    data=json.dumps({"backup": snap_name, "dry_run": True}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                dres = json.loads(opener.open(dreq, timeout=5).read().decode("utf-8"))
+                self.assertTrue(dres["ok"])
+                self.assertTrue(dres["identical"])
             finally:
                 srv.shutdown()
                 srv.server_close()

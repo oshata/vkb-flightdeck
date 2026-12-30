@@ -1738,6 +1738,104 @@ class WebState:
             **rep,
         }
 
+    def njoy32_save_snapshot(self, body: dict) -> dict:
+        """Strictly read-only timestamped 4096 B NVRAM snapshot(s) saved into backups_dir."""
+        import os
+        import re
+
+        dry_run = _parse_bool(body.get("dry_run", False), name="dry_run") if isinstance(body, dict) else False
+        effective_dry = dry_run or (os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1")
+        self.backups_dir.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        saved: list[dict] = []
+
+        if effective_dry:
+            buf = bytearray(4096)
+            buf[0:2] = b"\xff\xff"
+            buf[8:10] = (0x220C).to_bytes(2, "little")
+            blob = bytes(buf)
+            sha, crc = _digests(blob)
+            fname = f"snap_{ts}_offline_mock.bin"
+            out_path = self.backups_dir / fname
+            out_path.write_bytes(blob)
+            man = {
+                "format": "vkb-flightdeck-nvram-snapshot",
+                "read_only": True,
+                "dry_run": True,
+                "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "cmd": 0x02,
+                "addr": 0x0000,
+                "size": len(blob),
+                "sha256": sha,
+                "crc32": crc,
+                "product": "Offline Mock Controller",
+                "pid_hex": "0x0000",
+                "fw_version": "v2.20.C (0x220c)",
+            }
+            (self.backups_dir / f"{fname}.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
+            saved.append({"name": fname, "size": len(blob), **man})
+            return {"ok": True, "read_only": True, "dry_run": True, "snapshots": saved}
+
+        try:
+            import hid  # type: ignore
+        except Exception as exc:
+            raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "hid_unavailable", str(exc)) from exc
+
+        raw_devs = hid.enumerate() or []
+        seen_paths: set = set()
+        with self._lock:
+            for idx, d in enumerate(raw_devs):
+                if int(d.get("vendor_id") or 0) != 0x231D:
+                    continue
+                path = d.get("path")
+                if path in seen_paths:
+                    continue
+                seen_paths.add(path)
+                pid = int(d.get("product_id") or 0)
+                name = str(d.get("product_string") or f"vkb_0x{pid:04x}").strip()
+                slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or f"vkb_{idx}"
+                geom = probe_hidraw_feature_geometry(path)
+                rid, rsize = geom if geom else (0x59, 129)
+                cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+                lnk = None
+                try:
+                    lnk = HidLink.open(cfg)
+                    lnk.drain()
+                    cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+                    key15 = derive_njoy32_rc4_key(cpuid.data)
+                    lnk.drain()
+                    prof = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x1000)
+                    plain = rc4_crypt(prof.data, key15)
+                    insp = inspect_nvram(prof.data, ng=True, rc4_key=key15)
+                    sha, crc = _digests(plain)
+                    fname = f"snap_{ts}_{slug}.bin"
+                    out_path = self.backups_dir / fname
+                    out_path.write_bytes(plain)
+                    man = {
+                        "format": "vkb-flightdeck-nvram-snapshot",
+                        "read_only": True,
+                        "dry_run": False,
+                        "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "cmd": 0x02,
+                        "addr": 0x0000,
+                        "size": len(plain),
+                        "crc_ok": bool(prof.crc_ok),
+                        "sha256": sha,
+                        "crc32": crc,
+                        "product": name,
+                        "pid_hex": f"0x{pid:04x}",
+                        "fw_version": insp.get("fw_version") or "",
+                    }
+                    (self.backups_dir / f"{fname}.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
+                    saved.append({"name": fname, "size": len(plain), **man})
+                finally:
+                    if lnk is not None:
+                        try:
+                            lnk.close()
+                        except Exception:
+                            pass
+        return {"ok": True, "read_only": True, "dry_run": False, "snapshots": saved}
+
     def _parse_led_entries(self, body: dict) -> list[bytes]:
         raw_list = body.get("entries")
         if raw_list is None:
@@ -1961,6 +2059,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/firmware/inspect": state.inspect_firmware_req,
         "/njoy32/health-check": state.njoy32_health_check,
         "/njoy32/diff-live": state.njoy32_diff_live,
+        "/njoy32/save-snapshot": state.njoy32_save_snapshot,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
         "/njoy32/read-profile": state.read_njoy32_profile,
