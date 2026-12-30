@@ -415,6 +415,134 @@ def restore_factory_leds_from_nvram(
     return {"devices_updated": len(updated_names), "devices": updated_names, "restored": restored}
 
 
+def compute_mode_dial_led_entry(
+    state: dict,
+    rules: dict | None = None,
+    dial_led_id: int = 2,
+) -> bytes:
+    """Compute the 4-byte LED entry for the STECS Mode Dial LED (default LED #2)."""
+    import re
+
+    tbl = rules or DEFAULT_REACTIVE_RULES
+    dial_txt = str((state or {}).get("active_mode_dial") or "")
+    m = re.search(r"([1-5])", dial_txt)
+    key = f"mode_dial_{m.group(1)}" if m else "mode_dial_1"
+    spec = tbl.get(key) or DEFAULT_REACTIVE_RULES.get(key) or DEFAULT_REACTIVE_RULES["mode_dial_1"]
+    r, g, b = spec.get("rgb", (0, 7, 0))
+    r2, g2, b2 = spec.get("rgb2", (0, 0, 0))
+    mode_val = spec.get("mode", "constant")
+    lm = LED_MODES.get(mode_val, 1) if isinstance(mode_val, str) else int(mode_val)
+    cm_val = spec.get("color_mode", "color1")
+    cm = COLOR_MODES.get(cm_val, 0) if isinstance(cm_val, str) else int(cm_val)
+    return pack_led_entry(max(0, min(127, int(dial_led_id))), r, g, b, r2, g2, b2, color_mode=cm, led_mode=lm)
+
+
+def extract_palette_from_led_events(events: list[dict]) -> dict:
+    """Extract FlightDeck reactive_led_palette overrides from decoded +0x3B8 NVRAM LED events."""
+    rev_led = {v: k for k, v in LED_MODES.items()}
+    rev_cm = {v: k for k, v in COLOR_MODES.items()}
+    patch: dict[str, dict] = {}
+    idle_lid = -1
+    for ev in events or []:
+        if not isinstance(ev, dict):
+            continue
+        ev_id = int(ev.get("event_id", 0))
+        lid = int(ev.get("led_id", 0))
+        p1 = int(ev.get("param1", 0))
+        entry = {
+            "rgb": [int(ev.get("r1", 0)), int(ev.get("g1", 0)), int(ev.get("b1", 0))],
+            "rgb2": [int(ev.get("r2", 0)), int(ev.get("g2", 0)), int(ev.get("b2", 0))],
+            "mode": rev_led.get(int(ev.get("led_mode", 1)), "constant"),
+            "color_mode": rev_cm.get(int(ev.get("color_mode", 0)), "color1"),
+        }
+        if ev_id == 0x01:
+            if "idle" not in patch or (lid == 10 and idle_lid != 10):
+                patch["idle"] = entry
+                idle_lid = lid
+        elif ev_id == 0x26 and 1 <= p1 <= 5:
+            patch[f"mode_dial_{p1}"] = entry
+        elif ev_id == 0x0D and "shift" not in patch:
+            patch["shift"] = entry
+        elif ev_id == 0x1E and "a1_mouse" not in patch:
+            patch["a1_mouse"] = entry
+    return patch
+
+
+def read_factory_led_palette_from_nvram(*, device_role: str = "all") -> dict:
+    """Strictly read-only NVRAM (+0x3B8) read across connected VKB controllers to import factory LED colors."""
+    import os
+    if os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
+        return {"devices_read": 0, "devices": [], "palette_patch": {}, "events_by_device": {}}
+    try:
+        import hid  # type: ignore
+        from .block_io import njoy32_read_block
+        from .config import Config
+        from .hid_link import HidLink, probe_hidraw_feature_geometry
+        from .nvram import decode_njoy32_led_events, derive_njoy32_rc4_key, rc4_crypt
+    except Exception:
+        return {"devices_read": 0, "devices": [], "palette_patch": {}, "events_by_device": {}}
+
+    role_filter = str(device_role or "all").strip().lower()
+    raw = hid.enumerate() or []
+    seen_paths: set = set()
+    read_names: list[str] = []
+    merged_patch: dict[str, dict] = {}
+    events_by_dev: dict[str, list[dict]] = {}
+    stick_idle_set = False
+    for d in raw:
+        if int(d.get("vendor_id") or 0) != 0x231D:
+            continue
+        path = d.get("path")
+        if path in seen_paths:
+            continue
+        seen_paths.add(path)
+        pid = int(d.get("product_id") or 0)
+        name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+        role = classify_vkb_led_role(pid, name)
+        if role_filter in ("stick", "throttle") and role != role_filter:
+            continue
+        geom = probe_hidraw_feature_geometry(path)
+        rid, rsize = geom if geom else (0x59, 129)
+        cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+        lnk = None
+        try:
+            lnk = HidLink.open(cfg)
+            lnk.drain()
+            cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+            key15 = derive_njoy32_rc4_key(cpuid.data)
+            lnk.drain()
+            prof_res = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x0C00)
+            plain = rc4_crypt(prof_res.data, key15)
+            if plain[0:2] != b"\xff\xff":
+                continue
+            events = decode_njoy32_led_events(plain, 0x3B8, 32)
+            read_names.append(name)
+            events_by_dev[name] = events
+            dev_patch = extract_palette_from_led_events(events)
+            for k, v in dev_patch.items():
+                if k == "idle":
+                    if role == "stick" or not stick_idle_set:
+                        merged_patch["idle"] = v
+                        if role == "stick":
+                            stick_idle_set = True
+                else:
+                    merged_patch[k] = v
+        except Exception:
+            continue
+        finally:
+            if lnk is not None:
+                try:
+                    lnk.close()
+                except Exception:
+                    pass
+    return {
+        "devices_read": len(read_names),
+        "devices": read_names,
+        "palette_patch": merged_patch,
+        "events_by_device": events_by_dev,
+    }
+
+
 def compute_reactive_led_entries(
     state: dict,
     rules: dict | None = None,
@@ -545,6 +673,8 @@ class ReactiveLedController:
         per_device_leds: bool = False,
         stick_led_ids=None,
         throttle_led_ids=None,
+        stecs_dial_led_sync: bool = False,
+        stecs_dial_led_id: int = 2,
         stealth_off: bool = False,
         rules: dict | None = None,
         now: float | None = None,
@@ -554,6 +684,7 @@ class ReactiveLedController:
         ids = parse_led_ids(led_ids, default=(int(led_id),)) if led_ids is not None else [max(0, min(127, int(led_id)))]
         s_ids = parse_led_ids(stick_led_ids, default=ids) if per_device_leds else ids
         t_ids = parse_led_ids(throttle_led_ids, default=ids) if per_device_leds else ids
+        dial_lid = max(0, min(127, int(stecs_dial_led_id)))
         merged = normalize_reactive_rules(rules) if rules else None
         if not enabled and not stealth_off:
             if self._last_entries is not None:
@@ -569,7 +700,12 @@ class ReactiveLedController:
                     icm_raw = idle_spec.get("color_mode", "color1")
                     icm = COLOR_MODES.get(icm_raw, 0) if isinstance(icm_raw, str) else int(icm_raw)
                     s_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in s_ids]
-                    t_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in t_ids]
+                    if stecs_dial_led_sync:
+                        t_base_ids = [lid for lid in t_ids if lid != dial_lid]
+                        t_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in t_base_ids]
+                        t_rest.append(compute_mode_dial_led_entry(state, rules=merged, dial_led_id=dial_lid))
+                    else:
+                        t_rest = [pack_led_entry(lid, ir, ig, ib, ir2, ig2, ib2, color_mode=icm, led_mode=im) for lid in t_ids]
                     for item in list(links):
                         lnk, rid, rsize = item[0], item[1], item[2]
                         role = item[3] if len(item) > 3 else "stick"
@@ -584,10 +720,25 @@ class ReactiveLedController:
         if stealth_off:
             name = "stealth_off"
             stick_entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in s_ids]
-            throttle_entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in t_ids]
+            t_off_ids = list(t_ids)
+            if stecs_dial_led_sync and dial_lid not in t_off_ids:
+                t_off_ids.append(dial_lid)
+            throttle_entries = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in t_off_ids]
         else:
             name, stick_entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=s_ids)
-            if per_device_leds and t_ids != s_ids:
+            if stecs_dial_led_sync:
+                t_base_ids = [lid for lid in t_ids if lid != dial_lid]
+                _, t_base_entries = (
+                    compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=t_base_ids)
+                    if t_base_ids
+                    else ("", [])
+                )
+                if (state or {}).get("paused"):
+                    _, dial_entries = compute_reactive_led_entries(state, rules=merged, led_id=dial_lid, led_ids=[dial_lid])
+                else:
+                    dial_entries = [compute_mode_dial_led_entry(state, rules=merged, dial_led_id=dial_lid)]
+                throttle_entries = list(t_base_entries) + list(dial_entries)
+            elif per_device_leds and t_ids != s_ids:
                 _, throttle_entries = compute_reactive_led_entries(state, rules=merged, led_id=led_id, led_ids=t_ids)
             else:
                 throttle_entries = stick_entries
@@ -607,7 +758,7 @@ class ReactiveLedController:
         for item in list(links):
             lnk, rid, rsize = item[0], item[1], item[2]
             role = item[3] if len(item) > 3 else "stick"
-            ents = throttle_entries if (per_device_leds and role == "throttle") else stick_entries
+            ents = throttle_entries if ((per_device_leds or stecs_dial_led_sync) and role == "throttle") else stick_entries
             try:
                 cfg = Config(report_id=rid, report_size=rsize)
                 last_res = send_led_test(lnk, cfg, ents)

@@ -38,7 +38,35 @@ const testerShakeoutState = {
   a1: false,
   _lastA1: null,
   _lastDial: null,
+  _prevDone: 0,
 };
+
+function playShakeoutChime(doneCount) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const playTone = (freq, startOffset, dur) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = doneCount >= 5 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + dur);
+    };
+    if (doneCount >= 5) {
+      playTone(660, 0, 0.11);
+      playTone(880, 0.10, 0.18);
+    } else {
+      playTone(520 + doneCount * 85, 0, 0.08);
+    }
+    setTimeout(() => { try { ctx.close(); } catch {} }, 450);
+  } catch {}
+}
 
 function renderTesterShakeout() {
   const items = [
@@ -63,6 +91,29 @@ function renderTesterShakeout() {
     prog.textContent = `${done}/5 verified`;
     prog.style.color = done === 5 ? "#3fb97a" : "var(--muted)";
   }
+  const card = document.getElementById("tester-shakeout-card");
+  if (card) {
+    card.style.borderColor = done === 5 ? "#3fb97a" : "var(--border)";
+  }
+  if (done > testerShakeoutState._prevDone && document.getElementById("tester-shakeout-feedback")?.checked !== false) {
+    playShakeoutChime(done);
+    if (done === 5 && !document.getElementById("sim-enable")?.checked) {
+      fetch("/api/leds/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set", rgb: [0, 7, 0], mode: "fast_blink" }),
+      }).then(() => {
+        setTimeout(() => {
+          fetch("/api/leds/live", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "restore" }),
+          }).catch(() => {});
+        }, 1200);
+      }).catch(() => {});
+    }
+  }
+  testerShakeoutState._prevDone = done;
 }
 
 function updateTesterShakeout(data) {
@@ -74,7 +125,7 @@ function updateTesterShakeout(data) {
   if (Number(data.throttle_norm || 0) > 0.15) {
     testerShakeoutState.throttle = true;
   }
-  const dialPos = data.mode_dial_pos ?? data.mode_dial ?? null;
+  const dialPos = data.active_mode_dial ?? data.mode_dial_pos ?? data.mode_dial ?? null;
   if (dialPos !== null && dialPos !== undefined && dialPos !== "") {
     if (testerShakeoutState._lastDial !== null && testerShakeoutState._lastDial !== dialPos) {
       testerShakeoutState.dial = true;
@@ -210,6 +261,7 @@ document.getElementById("btn-tester-shakeout-reset")?.addEventListener("click", 
   testerShakeoutState.a1 = false;
   testerShakeoutState._lastA1 = null;
   testerShakeoutState._lastDial = null;
+  testerShakeoutState._prevDone = 0;
   renderTesterShakeout();
 });
 async function downloadDiagnosticBundle() {
@@ -1376,6 +1428,10 @@ function openLedPaletteModal() {
   if (stickInp) stickInp.value = (cfg.settings && cfg.settings.stick_led_ids) || "10";
   const thrInp = document.getElementById("palette-throttle-ids");
   if (thrInp) thrInp.value = (cfg.settings && cfg.settings.throttle_led_ids) || "0, 2";
+  const dialSync = document.getElementById("palette-dial-led-sync");
+  if (dialSync) dialSync.checked = !cfg.settings || cfg.settings.stecs_dial_led_sync !== false;
+  const dialId = document.getElementById("palette-dial-led-id");
+  if (dialId) dialId.value = String((cfg.settings && cfg.settings.stecs_dial_led_id) ?? 2);
   _updatePerDeviceRowVisibility();
   renderLedPaletteModal();
   document.getElementById("led-palette-dialog").showModal();
@@ -1447,6 +1503,33 @@ document.getElementById("btn-palette-factory-restore")?.addEventListener("click"
     showToast((d.devices_updated || 0) > 0 ? `Restored factory NVRAM LEDs on ${d.devices_updated} controller(s)!` : "No VKB controllers updated.");
   } catch (e) {
     st.textContent = "Factory restore failed: " + e.message;
+  }
+});
+document.getElementById("btn-palette-import-factory")?.addEventListener("click", async () => {
+  const st = document.getElementById("led-palette-preview-out");
+  st.textContent = "Reading NVRAM LED table (+0x3B8, read-only) to import factory colors…";
+  try {
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "import_factory_palette" }),
+    });
+    const d = await res.json();
+    const patch = d.palette_patch || {};
+    const keys = Object.keys(patch);
+    for (const [k, v] of Object.entries(patch)) {
+      ledPaletteDraft[k] = JSON.parse(JSON.stringify(v));
+    }
+    renderLedPaletteModal();
+    if (keys.length) {
+      st.textContent = `[IMPORTED FROM NVRAM · ${d.devices_read || 0} device(s)] Loaded ${keys.length} state(s): ${keys.join(", ")} (click Apply Palette to save)`;
+      showToast(`Imported ${keys.length} factory LED state(s) from NVRAM!`);
+    } else {
+      st.textContent = `[IMPORT · ${d.devices_read || 0} device(s)] No factory LED rules found on connected controllers.`;
+      showToast("No factory LED rules found (0 controllers read).", true);
+    }
+  } catch (e) {
+    st.textContent = "Factory import failed: " + e.message;
   }
 });
 
@@ -1522,6 +1605,10 @@ document.getElementById("led-palette-save").addEventListener("click", () => {
   if (stickInp && stickInp.value.trim()) cfg.settings.stick_led_ids = stickInp.value.trim();
   const thrInp = document.getElementById("palette-throttle-ids");
   if (thrInp && thrInp.value.trim()) cfg.settings.throttle_led_ids = thrInp.value.trim();
+  const dialSync = document.getElementById("palette-dial-led-sync");
+  if (dialSync) cfg.settings.stecs_dial_led_sync = Boolean(dialSync.checked);
+  const dialId = document.getElementById("palette-dial-led-id");
+  if (dialId) cfg.settings.stecs_dial_led_id = Math.max(0, Math.min(31, Number(dialId.value) || 2));
   setDirty(true);
   document.getElementById("led-palette-dialog").close();
   showToast("Applied Reactive LED Palette — Save & Apply to persist.");
@@ -1747,6 +1834,7 @@ document.getElementById("audio-cues-save").addEventListener("click", () => {
 // 1-Click Linux Desktop Setup, Headless CLI Helper & Self-Updater
 // ---------------------------------------------------------------------------
 let setupCliPrefix = "VKB-FlightDeck-x86_64.AppImage";
+let bridgeServiceInstalled = false;
 
 function updateSetupCliCommands() {
   const prof = document.getElementById("setup-cli-profile")?.value || "my-profile";
@@ -1778,9 +1866,15 @@ async function refreshSetupStatus() {
       if (listNames.includes(prev)) cliSel.value = prev;
     }
     updateSetupCliCommands();
+    bridgeServiceInstalled = Boolean(d.bridge_service_installed);
+    const svcBtn = document.getElementById("btn-toggle-bridge-service");
+    if (svcBtn) {
+      svcBtn.textContent = bridgeServiceInstalled ? "Disable Headless Bridge Service" : "Enable Headless Bridge Service";
+    }
     const rows = [
       ["Desktop Launcher (.desktop)", d.desktop_installed, d.desktop_path],
       ["System Tray Autostart (XDG)", d.tray_autostart_installed, d.autostart_path],
+      ["Headless Bridge Service (systemd --user)", d.bridge_service_installed, d.bridge_service_path || "~/.config/systemd/user/vkb-flightdeck-bridge.service"],
       ["App Icon (256×256)", d.icon_installed, "hicolor/256x256/apps"],
       ["/dev/uinput Writable", d.uinput_ok, "Xbox / Keyboard / Mouse"],
       ["/dev/uhid Writable", d.uhid_ok, "T.Flight Hotas 4"],
@@ -1961,6 +2055,22 @@ document.getElementById("btn-update-apply")?.addEventListener("click", async () 
   } catch (e) {
     out.textContent = "Self-update failed: " + e.message;
     showToast("Self-update failed: " + e.message, true);
+  }
+});
+document.getElementById("btn-toggle-bridge-service")?.addEventListener("click", async () => {
+  const enable = !bridgeServiceInstalled;
+  try {
+    const res = await fetch("/api/setup/bridge-service", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enable }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) throw new Error(d.error || `HTTP ${res.status}`);
+    showToast(enable ? "Enabled headless systemd --user bridge service!" : "Disabled headless bridge service.");
+    refreshSetupStatus();
+  } catch (e) {
+    showToast("Bridge service update failed: " + e.message, true);
   }
 });
 document.getElementById("btn-install-desktop").addEventListener("click", async () => {

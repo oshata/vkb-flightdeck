@@ -322,7 +322,10 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
                 rec = work[off:off + 0x10]
                 axes_classic.append({
                     "index": idx,
+                    "axis_num": idx + 1,
                     "offset": f"0x{off:03x}",
+                    "enabled": bool(rec[0] & 0x80),
+                    "mpl": rec[1] & 0x0F,
                     "sensor_type": rec[2] & 0x1F,
                     "raw_hex": rec.hex(),
                 })
@@ -339,7 +342,10 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
                 rec = work[off:off + 0x10]
                 axes_classic.append({
                     "index": idx,
+                    "axis_num": idx + 1,
                     "offset": f"0x{off:03x}",
+                    "enabled": bool(rec[0] & 0x80),
+                    "mpl": rec[1] & 0x0F,
                     "sensor_type": rec[2] & 0x1F,
                     "raw_hex": rec.hex(),
                 })

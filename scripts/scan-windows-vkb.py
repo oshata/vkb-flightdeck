@@ -32,13 +32,15 @@ def _find_mounted_roots(explicit_root: str | None = None) -> tuple[list[pathlib.
     return mounted, dev_real
 
 
-def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 5) -> dict:
+def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 8) -> dict:
     from port.capture import parse_usbpcap_bytes
     from port.zconfig import parse_zconfig_ini
 
     zconfigs: list[dict] = []
     pcaps: list[dict] = []
     cfgs: list[str] = []
+    fw_files: list[str] = []
+    exes: list[dict] = []
     base_parts = len(root.parts)
 
     for dirpath, dirnames, filenames in os.walk(root):
@@ -61,7 +63,9 @@ def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 5) -> dict:
                     zconfigs.append({
                         "path": str(fpath),
                         "suggested_cfg": parsed.get("suggested_cfg", {}),
+                        "device": parsed.get("device", {}),
                         "cmd_count": len(parsed.get("commands", {})),
+                        "text": txt[:65536],
                     })
                 except Exception as exc:
                     zconfigs.append({"path": str(fpath), "error": str(exc)})
@@ -74,17 +78,25 @@ def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 5) -> dict:
                     pcaps.append({"path": str(fpath), "error": str(exc)})
             elif low.endswith(".cfg") and any(k in str(fpath).lower() for k in ("vkb", "gladiator", "stecs", "njoy")):
                 cfgs.append(str(fpath))
-    return {"root": str(root), "zconfig_files": zconfigs, "pcap_files": pcaps, "vkb_cfg_files": cfgs}
+            elif low.endswith(".vkb"):
+                fw_files.append(str(fpath))
+            elif low.startswith("vkbdevcfg") and low.endswith(".exe"):
+                try:
+                    exes.append({"path": str(fpath), "size": fpath.stat().st_size})
+                except OSError:
+                    exes.append({"path": str(fpath), "size": 0})
+    return {
+        "root": str(root),
+        "zconfig_files": zconfigs,
+        "pcap_files": pcaps,
+        "vkb_cfg_files": cfgs,
+        "vkb_firmware_files": sorted(fw_files),
+        "vkbdevcfg_exes": exes,
+    }
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Read-only Windows drive scanner for VKB zconfig*.ini / .cfg / .pcapng files.")
-    ap.add_argument("--root", default=None, help="Explicit directory to scan")
-    ap.add_argument("--json", action="store_true", help="Emit JSON output")
-    ap.add_argument("--dry-run", action="store_true", help="Check mount status without walking filesystems")
-    args = ap.parse_args(argv)
-
-    mounted, dev_real = _find_mounted_roots(args.root)
+def build_windows_scan_report(explicit_root: str | None = None, *, dry_run: bool = False) -> dict:
+    mounted, dev_real = _find_mounted_roots(explicit_root)
     report: dict = {
         "uuid": DEFAULT_WIN_UUID,
         "device": dev_real,
@@ -93,21 +105,33 @@ def main(argv=None) -> int:
         "mount_hint": f"udisksctl mount -b {dev_real} -o ro",
         "scans": [],
     }
-    if not args.dry_run:
+    if not dry_run:
         for m in mounted:
             report["scans"].append(scan_windows_vkb_artifacts(m))
+    return report
 
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Read-only Windows drive scanner for VKB zconfig*.ini / .cfg / .vkb / .pcapng files.")
+    ap.add_argument("--root", default=None, help="Explicit directory to scan")
+    ap.add_argument("--json", action="store_true", help="Emit JSON output")
+    ap.add_argument("--dry-run", action="store_true", help="Check mount status without walking filesystems")
+    args = ap.parse_args(argv)
+
+    report = build_windows_scan_report(args.root, dry_run=args.dry_run)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"Windows NTFS Device: {dev_real} (UUID={DEFAULT_WIN_UUID})")
-        if not mounted:
+        print(f"Windows NTFS Device: {report['device']} (UUID={DEFAULT_WIN_UUID})")
+        if not report["mounted"]:
             print(f"Status: NOT MOUNTED — click the drive in Dolphin or run: {report['mount_hint']}")
         else:
             print(f"Status: MOUNTED at {report['mount_points']}")
             for sc in report["scans"]:
                 print(
                     f"  {sc['root']}: {len(sc['zconfig_files'])} zconfig*.ini, "
+                    f"{len(sc['vkb_firmware_files'])} .vkb firmware, "
+                    f"{len(sc['vkbdevcfg_exes'])} VKBDevCfg.exe, "
                     f"{len(sc['pcap_files'])} .pcap/.pcapng, {len(sc['vkb_cfg_files'])} VKB .cfg"
                 )
     return 0

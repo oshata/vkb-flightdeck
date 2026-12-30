@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.15"
+APP_VERSION = "0.3.16"
 
 
 def _resolve_icon_path(filename):
@@ -192,6 +192,8 @@ DEFAULT_SETTINGS = {
     "per_device_leds": False,
     "stick_led_ids": "10",
     "throttle_led_ids": "0, 2",
+    "stecs_dial_led_sync": True,
+    "stecs_dial_led_id": 2,
     "led_stealth_off": False,
     "trim_step": 0.025,
     "opentrack_enabled": False,
@@ -518,6 +520,11 @@ def normalize_config(cfg):
     _t_ids = _parse_led_ids(cfg["settings"].get("throttle_led_ids"), default=(0, 2))
     cfg["settings"]["stick_led_ids"] = ", ".join(str(x) for x in _s_ids)
     cfg["settings"]["throttle_led_ids"] = ", ".join(str(x) for x in _t_ids)
+    cfg["settings"]["stecs_dial_led_sync"] = bool(cfg["settings"].get("stecs_dial_led_sync", True))
+    try:
+        cfg["settings"]["stecs_dial_led_id"] = max(0, min(127, int(cfg["settings"].get("stecs_dial_led_id", 2))))
+    except (TypeError, ValueError):
+        cfg["settings"]["stecs_dial_led_id"] = 2
     cfg["settings"]["led_stealth_off"] = bool(cfg["settings"].get("led_stealth_off", False))
     if "axis_bands" not in cfg or not isinstance(cfg["axis_bands"], list):
         cfg["axis_bands"] = []
@@ -856,12 +863,96 @@ def _udev_cmd_string():
     )
 
 
+def _bridge_service_unit_path():
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+    return os.path.join(xdg_cfg, "systemd", "user", "vkb-flightdeck-bridge.service")
+
+
+def render_bridge_systemd_unit(appimage_path=""):
+    if not appimage_path:
+        appimage_path = os.environ.get("APPIMAGE") or ""
+        if not appimage_path:
+            cand = os.path.join(BIN_DIR, "dist", "VKB-FlightDeck-x86_64.AppImage")
+            if os.path.isfile(cand):
+                appimage_path = cand
+    if appimage_path:
+        exec_cmd = f'"{appimage_path}" --bridge'
+    else:
+        exec_cmd = f'"{sys.executable}" "{BRIDGE_SCRIPT}"'
+    return (
+        "[Unit]\n"
+        "Description=VKB FlightDeck Virtual HOTAS Bridge\n"
+        "After=default.target\n\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"ExecStart={exec_cmd}\n"
+        "Restart=on-failure\n"
+        "RestartSec=3\n\n"
+        "[Install]\n"
+        "WantedBy=default.target\n"
+    )
+
+
+def manage_bridge_systemd_service(enable=True, *, dry_run=False):
+    global bridge_proc
+    unit_path = _bridge_service_unit_path()
+    unit_text = render_bridge_systemd_unit()
+    if dry_run:
+        return {
+            "ok": True,
+            "dry_run": True,
+            "enable": bool(enable),
+            "unit_path": unit_path,
+            "unit_text": unit_text,
+        }
+    systemctl = shutil.which("systemctl")
+    rc = 0
+    note = ""
+    if enable:
+        os.makedirs(os.path.dirname(unit_path), exist_ok=True)
+        with open(unit_path, "w", encoding="utf-8") as fh:
+            fh.write(unit_text)
+        if bridge_proc is not None and bridge_proc.poll() is None:
+            bridge_proc.terminate()
+            try:
+                bridge_proc.wait(timeout=2)
+            except Exception:
+                bridge_proc.kill()
+            bridge_proc = None
+        if systemctl:
+            subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, text=True, timeout=8, check=False)
+            p = subprocess.run([systemctl, "--user", "enable", "--now", "vkb-flightdeck-bridge.service"], capture_output=True, text=True, timeout=8, check=False)
+            rc = p.returncode
+            note = (p.stderr or p.stdout or "").strip()
+        else:
+            note = "systemctl not found; unit file written"
+    else:
+        if systemctl:
+            p = subprocess.run([systemctl, "--user", "disable", "--now", "vkb-flightdeck-bridge.service"], capture_output=True, text=True, timeout=8, check=False)
+            rc = p.returncode
+            note = (p.stderr or p.stdout or "").strip()
+        if os.path.isfile(unit_path):
+            os.remove(unit_path)
+        if systemctl:
+            subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, text=True, timeout=5, check=False)
+    return {
+        "ok": True,
+        "dry_run": False,
+        "enable": bool(enable),
+        "unit_path": unit_path,
+        "systemctl_rc": rc,
+        "systemctl_note": note,
+        "status": get_setup_status(),
+    }
+
+
 def get_setup_status():
     xdg_data = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
     xdg_cfg = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
     desktop_path = os.path.join(xdg_data, "applications", "vkb-flightdeck.desktop")
     autostart_path = os.path.join(xdg_cfg, "autostart", "vkb-flightdeck-tray.desktop")
     icon_path = os.path.join(xdg_data, "icons", "hicolor", "256x256", "apps", "vkb-flightdeck.png")
+    bridge_unit_path = _bridge_service_unit_path()
     udev_installed = any(
         os.path.exists(p)
         for p in (
@@ -886,6 +977,8 @@ def get_setup_status():
         "tray_autostart_installed": os.path.isfile(autostart_path),
         "autostart_path": autostart_path,
         "icon_installed": os.path.isfile(icon_path),
+        "bridge_service_installed": os.path.isfile(bridge_unit_path),
+        "bridge_service_path": bridge_unit_path,
         "udev_installed": udev_installed,
         "udev_command": _udev_cmd_string(),
         "uinput_ok": os.access("/dev/uinput", os.R_OK | os.W_OK) if os.path.exists("/dev/uinput") else False,
@@ -1840,6 +1933,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, install_user_desktop_setup(tray_autostart=bool(data.get("tray_autostart", True))))
             except Exception as e:
                 self._json(500, {"error": str(e)})
+        elif path == "/api/setup/bridge-service":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
+            data = json.loads(raw_b) if raw_b.strip() else {}
+            try:
+                self._json(
+                    200,
+                    manage_bridge_systemd_service(
+                        enable=bool(data.get("enable", True)),
+                        dry_run=bool(data.get("dry_run", False)),
+                    ),
+                )
+            except Exception as e:
+                self._json(500, {"error": str(e)})
         elif path == "/api/share/encode":
             length = int(self.headers.get("Content-Length", "0"))
             raw_b = self.rfile.read(length).decode("utf-8") if length else "{}"
@@ -1889,6 +1996,7 @@ class Handler(BaseHTTPRequestHandler):
                 normalize_reactive_rules,
                 pack_led_entry,
                 parse_led_ids,
+                read_factory_led_palette_from_nvram,
                 restore_factory_leds_from_nvram,
                 send_ram_leds_to_hardware,
             )
@@ -1898,6 +2006,21 @@ class Handler(BaseHTTPRequestHandler):
             if device_role not in ("all", "stick", "throttle"):
                 device_role = "all"
             dry_run = bool(data.get("dry_run", False))
+            if action == "import_factory_palette":
+                hw_res = (
+                    {"devices_read": 0, "devices": [], "palette_patch": {}, "events_by_device": {}}
+                    if dry_run
+                    else read_factory_led_palette_from_nvram(device_role=device_role)
+                )
+                self._json(200, {
+                    "ok": True,
+                    "read_only": True,
+                    "action": "import_factory_palette",
+                    "device_role": device_role,
+                    "dry_run": dry_run,
+                    **hw_res,
+                })
+                return
             if action == "factory_restore":
                 hw_res = (
                     {"devices_updated": 0, "devices": [], "restored": {}}
@@ -2001,7 +2124,7 @@ class Handler(BaseHTTPRequestHandler):
             if key == "led_stealth_off":
                 from port.led import LED_MODES, normalize_reactive_rules, pack_led_entry, parse_led_ids, send_ram_leds_to_hardware
                 if bool(val):
-                    ents = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in (0, 1, 10, 11)]
+                    ents = [pack_led_entry(lid, 0, 0, 0, color_mode=0, led_mode=LED_MODES["off"]) for lid in (0, 1, 2, 10, 11)]
                 else:
                     ids = parse_led_ids(cfg_now.get("settings", {}).get("reactive_led_ids"), default=(0, 10))
                     idle = normalize_reactive_rules(cfg_now.get("reactive_led_palette")).get("idle") or {"rgb": (0, 1, 4), "mode": "constant"}

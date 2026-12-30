@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-174%20passing-3fb97a?style=flat-square" alt="174 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-175%20passing-3fb97a?style=flat-square" alt="175 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -77,7 +77,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Three output modes:** Xbox 360 + Keyboard + Mouse Wheel (`uinput`), Thrustmaster T.Flight Hotas 4 (`/dev/uhid`), or **Combined Virtual HOTAS** (1 unified 32-button, 8-axis joystick).
 - **12 built-in game presets** including Ace Combat, DCS, MSFS, Star Citizen, and Elite Dangerous (6DoF HOSAS).
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
-- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`), system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
+- **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a hands-free **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) with confirmation chimes & green completion flash, system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
 - **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
 - **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
@@ -88,7 +88,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
 - **Headless CLI Status & Profile Switcher:** Run `--status`, `--list-profiles`, and `--switch-profile <name>` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
-- **Reactive Cockpit LEDs, Per-Device Routing, Two-Color Modes & Factory Restore:** Hardware-verified RAM-only LED driver (`0xA5 0x0A`, zero flash writes) with multi-LED & **Per-Device Stick vs. Throttle** targeting (`10` vs `0, 2`), an interactive **Identify My LEDs (`0–31`)** scanner, **Two-Color Alternating (`Color 1 ↔ 2` / `Color 1 + 2`)** rules, live hardware **Test** previews, 1-click **Stealth (All LEDs Off)** in Tuning/Palette/Tray, and read-only NVRAM (`+0x3B8`) **Restore Factory LEDs**.
+- **Reactive Cockpit LEDs, Independent STECS Mode Dial Sync, Two-Color Modes & Factory Palette Import:** Hardware-verified RAM-only LED driver (`0xA5 0x0A`, zero flash writes) with **Per-Device Stick vs. Throttle** targeting (`10` vs `0, 2`), **Independent STECS Mode Dial LED (`LED 2`) Sync**, an interactive **Identify My LEDs (`0–31`)** scanner, **Two-Color Alternating (`Color 1 ↔ 2` / `Color 1 + 2`)** rules, live hardware **Test** previews, 1-click **Stealth (All LEDs Off)** & **Restore Factory LEDs** in Tuning/Palette/Tray, and 1-click read-only NVRAM (`+0x3B8`) **Import Factory Palette**.
 - **Second-Monitor / OBS Telemetry HUD (`/hud`) & URL Builder:** Standalone overlay (`?transparent=1`, `?compact=1`, `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, `?scale=`) plus an interactive **OBS / HUD Overlay Builder** modal with live preview showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
 - **True Sim Telemetry Sync (Elite + Star Citizen + DCS + X-Plane + MSFS):** Reads Elite Dangerous `Status.json`, Star Citizen `Game.log`, X-Plane binary `DATA` UDP, DCS World `Export.lua` UDP, and an optional MSFS SimConnect UDP bridge script (`/api/sim-telemetry/msfs-bridge`) to drive `/hud` annunciators and sim-synced Reactive Cockpit LEDs.
 - **Community Profile Library & In-App Browser:** Searchable browser with 8 curated starter profiles across Arcade, Combat Sim, Space Sim, and Civilian setups — preserves your personal `pdf_slots`, calibration, watchers, and Mode Dial mappings.
@@ -99,7 +99,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Undo/Redo, Profile Diff, Axis Bands & Button Ramps:** `Ctrl+Z` / `Ctrl+Y` history, side-by-side profile diff viewer, custom axis-to-button bands, smooth button-held virtual axis ramps, flight curve presets, and asymmetric pitch curves.
 - **Cockpit Audio Themes & Upgraded System Tray:** Choose *Fighter Cockpit*, *Subtle Clicks*, or *Sci-Fi Bridge* (plus custom `.wav` callouts), and switch Output Mode, Grab, Reactive LEDs, Profiles, or open `/hud` directly from the KDE tray.
 - **Sim Binding Exporters, Share Codes & Kneeboard Exports:** Starter exports for **Elite Dangerous** (`.binds`), **Star Citizen** (`.xml`), and **DCS World** (`.diff.lua`), compact `VKB1:…` share codes, and vector **SVG / 2× PNG** kneeboard downloads.
-- **1-Click Linux Desktop Setup, Full Machine Backup (`.zip`) & In-App Self-Updater:** In-app GitHub Release checker, dry-run preview & SHA-256 verified atomic AppImage self-updater, 1-click full-machine migration backup/restore (`.zip` containing active config, custom labels, profiles, and snapshots), zero-`sudo` `.desktop` launcher + XDG system tray autostart installer, headless CLI shortcut generator, and copyable `udev` command.
+- **1-Click Linux Desktop Setup, Headless `systemd --user` Bridge Service, Full Machine Backup (`.zip`) & In-App Self-Updater:** In-app GitHub Release checker, dry-run preview & SHA-256 verified atomic AppImage self-updater, 1-click full-machine migration backup/restore (`.zip` containing active config, custom labels, profiles, and snapshots), zero-`sudo` `.desktop` launcher + XDG tray autostart + optional headless `vkb-flightdeck-bridge.service` (`systemd --user`), headless CLI shortcut generator, and copyable `udev` command.
 
 ### Built for STECS Mini
 - **Software Throttle Detents:** Capture physical bumps with a live needle gauge, snap zones, and hold/pulse triggers — no flashing.
@@ -172,7 +172,7 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 174 tests passing
+python3 -m unittest discover -s tests -q   # 175 tests passing
 ```
 
 #### Project Layout
@@ -186,7 +186,7 @@ python3 -m unittest discover -s tests -q   # 174 tests passing
 | `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_import`, `sim_telemetry`, `simulator`, `snapshots`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `hardware_shakeout.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `update-appimage.sh`, `install-linux.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `led-watch-test.py`, `scan-windows-vkb.py`, `vkb-capture-helper.sh` |
-| `tests/` | 174 offline unit & integration tests |
+| `tests/` | 175 offline unit & integration tests |
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development & safety guidelines.
 

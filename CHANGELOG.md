@@ -3,6 +3,16 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.16] - 2026-12-30
+
+### Added
+- **Independent STECS Mode Dial LED (`LED 2`) Sync** (`port/led.py`, `vkb-ac8-hotas.py`, `vkb-ac8-configurator.py`, `ui/configurator.html`, `ui/js/05-tools-modals.js`): keeps the physical STECS Mode Dial RGB LED (`stecs_dial_led_id`, default `2`) locked to your active Mode Dial 1–5 color while Stick (`LED 10`) and Base (`LED 0`) display reactive Shift, Afterburner, A1 Mouse, and Sim Telemetry alerts (still blinking on Pause and blacking out in Stealth mode).
+- **1-Click "Import Factory Palette" + Tray & Tuning "Restore Factory LEDs"** (`port/led.py`, `vkb-ac8-configurator.py`, `vkb-tray.py`, `ui/configurator.html`, `ui/js/03-tuning-views.js`, `ui/js/05-tools-modals.js`): read-only NVRAM (`+0x3B8`) import pulls your controllers' saved Idle, Shift, A1, and Mode Dial 1–5 colors straight into your FlightDeck profile palette (verified live on Gladiator EVO R + STECS Mini, importing 6 factory states including two-color Shift), plus 1-click **Factory LEDs** in Tuning and **Restore Factory LEDs** in the system tray.
+- **Visual NVRAM LED Table (`+0x3B8`) & Axis Table (`+0x330`) in Hardware Bench** (`port/nvram.py`, `port/web_ui.html`): renders live RGB color swatches (including `Color 1 ↔ Color 2` pairs), event labels, and `+0x330` axis descriptors directly in the **Hardware Bench → Phase 2 NVRAM Inspector**.
+- **Zero-`sudo` Headless `systemd --user` Bridge Service (`vkb-flightdeck-bridge.service`)** (`vkb-ac8-configurator.py`, `ui/configurator.html`, `ui/js/05-tools-modals.js`): 1-click **Enable / Disable Headless Bridge Service** toggle inside **Linux Desktop Setup & Updates** (`POST /api/setup/bridge-service`) so your virtual HOTAS bridge starts automatically at login without keeping the UI open.
+- **Hands-Free Shakeout Chimes & Completion Flash** (`ui/configurator.html`, `ui/js/05-tools-modals.js`): plays ascending Web Audio confirmation chimes as each control checks off in **Live Physical Controls Shakeout** (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) and briefly pulses green on `5/5` completion.
+- **1-Click Mounted Windows Drive Scanner in Hardware Bench** (`scripts/scan-windows-vkb.py`, `port/web.py`, `port/web_ui.html`): added **Scan Windows Drive (Read-Only)** (`POST /api/hw/zconfig/scan-windows`) in Tab 4 to auto-discover and parse `zconfig*.ini` plus inventory `.vkb` firmware bundles, `VKBDevCfg*.exe`, `.cfg`, and `.pcapng` files (verified read-only against mounted `/dev/sda3`: `1 zconfig.ini`, `54 .vkb` firmware files, `1 VKBDevCfg-C.exe`).
+
 ## [0.3.15] - 2026-12-30
 
 ### Added

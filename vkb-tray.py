@@ -196,6 +196,10 @@ class FlightDeckTray:
         self.item_led_stealth.connect("toggled", self.on_toggle_quick_setting, "led_stealth_off")
         self.menu.append(self.item_led_stealth)
 
+        self.item_led_factory = Gtk.MenuItem(label="Restore Factory LEDs")
+        self.item_led_factory.connect("activate", self.on_restore_factory_leds)
+        self.menu.append(self.item_led_factory)
+
         self.item_profiles = Gtk.MenuItem(label="Load Profile")
         self.profiles_menu = Gtk.Menu()
         self.item_profiles.set_submenu(self.profiles_menu)
@@ -344,6 +348,23 @@ class FlightDeckTray:
             ),
             daemon=True,
         ).start()
+
+    def on_restore_factory_leds(self, _widget):
+        was_stealth = bool(self.item_led_stealth.get_active())
+
+        def _work():
+            if was_stealth:
+                try:
+                    api_json(self.base_url, "/api/quick-setting", {"key": "led_stealth_off", "value": False})
+                except Exception:
+                    pass
+            try:
+                api_json(self.base_url, "/api/leds/live", {"action": "factory_restore"}, timeout=5.0)
+            except Exception:
+                pass
+            self._refresh_async()
+
+        threading.Thread(target=_work, daemon=True).start()
 
     def on_toggle_bridge(self, _widget):
         threading.Thread(

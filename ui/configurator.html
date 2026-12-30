@@ -265,7 +265,8 @@
           <input id="opt-reactive-led-id" type="hidden" value="10" />
         </label>
         <button id="btn-led-palette" type="button" class="small" title="Customize per-profile RGB colors, test live on hardware, or black out LEDs">Palette…</button>
-        <button id="btn-leds-off-now" type="button" class="small" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected VKB controllers (RAM-only)">All Off</button>
+        <button id="btn-leds-off-now" type="button" class="small" title="Immediately turn off LEDs 0, 1, 2, 10, 11 on all connected VKB controllers (RAM-only)">All Off</button>
+        <button id="btn-leds-factory-now" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's factory LEDs">Factory LEDs</button>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);" title="Receive OpenTrack 6DoF UDP packets (<6d) and drive Camera RX/RY or Cockpit Mouse">
           <input type="checkbox" id="opt-opentrack" /> OpenTrack UDP
         </label>
@@ -838,7 +839,10 @@
   <div id="tester-shakeout-card" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);margin-bottom:12px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Live Physical Controls Shakeout</div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <label style="display:inline-flex;align-items:center;gap:4px;font:600 11px var(--mono);color:var(--muted);cursor:pointer;">
+          <input id="tester-shakeout-feedback" type="checkbox" checked /> Chime &amp; LED Flash
+        </label>
         <span id="tester-shakeout-progress" style="font:600 11px var(--mono);color:var(--muted);">0/5 verified</span>
         <button id="btn-tester-shakeout-reset" type="button" class="small">Reset Check</button>
       </div>
@@ -948,9 +952,12 @@
       <div id="update-status-out" style="font-size:11.5px;color:var(--muted);font-family:var(--mono);line-height:1.4;">Click Check Releases or Preview Update to inspect the latest verified AppImage release.</div>
     </div>
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <div style="font:700 11px/1.2 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Desktop &amp; Permissions Status</div>
-        <button id="btn-install-desktop" type="button" class="small primary">Install Launcher &amp; Tray Autostart</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-toggle-bridge-service" type="button" class="small" title="Install or remove a zero-sudo systemd --user service for automatic Virtual HOTAS bridge startup at login">Enable Headless Bridge Service</button>
+          <button id="btn-install-desktop" type="button" class="small primary">Install Launcher &amp; Tray Autostart</button>
+        </div>
       </div>
       <div id="setup-status-list" style="display:grid;gap:5px;font-size:12px;"></div>
     </div>
@@ -1009,9 +1016,10 @@
         <button type="button" class="small palette-ids-chip" data-led-ids="0">Base (0)</button>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 10, 11 on all connected controllers">All LEDs Off</button>
+        <button id="btn-palette-all-off" type="button" class="small danger-text" title="Immediately turn off LEDs 0, 1, 2, 10, 11 on all connected controllers">All LEDs Off</button>
         <button id="btn-palette-restore-idle" type="button" class="small" title="Restore configured Idle color immediately on connected controllers">Restore Idle</button>
         <button id="btn-palette-factory-restore" type="button" class="small" title="Read-only NVRAM (+0x3B8) decode &amp; RAM-only restore of each controller's saved factory LEDs">Restore Factory LEDs</button>
+        <button id="btn-palette-import-factory" type="button" class="small" title="Read-only NVRAM (+0x3B8) import of saved Idle &amp; Mode Dial colors into this profile palette">Import Factory Palette</button>
       </div>
     </div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
@@ -1026,6 +1034,14 @@
           <input id="palette-throttle-ids" type="text" class="dlg-input" value="0, 2" placeholder="0, 2" style="width:76px;margin:0 0 0 4px;padding:3px 7px;font-family:var(--mono);font-size:11.5px;" />
         </label>
       </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;" title="Keep the STECS Mode Dial RGB LED locked to your active Mode Dial 1-5 color while Stick/Base LEDs show reactive Shift, Afterburner, and Sim Telemetry alerts">
+        <input id="palette-dial-led-sync" type="checkbox" checked /> Independent STECS Mode Dial LED Sync
+      </label>
+      <label style="font-size:11.5px;color:var(--muted);">Mode Dial LED #
+        <input id="palette-dial-led-id" type="number" min="0" max="31" value="2" class="dlg-input" style="width:58px;margin:0 0 0 4px;padding:3px 6px;font-family:var(--mono);font-size:11.5px;text-align:center;" />
+      </label>
     </div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
       <span style="font:700 11px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:0.04em;">Identify My LEDs (0–31)</span>

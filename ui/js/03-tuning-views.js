@@ -610,7 +610,7 @@ document.getElementById("opt-led-stealth")?.addEventListener("change", async e =
     const res = await fetch("/api/leds/live", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(on ? { action: "off", led_ids: "0, 1, 10, 11" } : { action: "restore", led_ids: cfg.settings.reactive_led_ids || "0, 10" }),
+      body: JSON.stringify(on ? { action: "off", led_ids: "0, 1, 2, 10, 11" } : { action: "restore", led_ids: cfg.settings.reactive_led_ids || "0, 10" }),
     });
     const d = await res.json();
     showToast(on ? `Stealth Mode ON — LEDs off (${d.devices_updated} device(s)). Save & Apply to persist.` : `Stealth Mode OFF — LEDs restored (${d.devices_updated} device(s)).`);
@@ -632,12 +632,31 @@ document.getElementById("btn-leds-off-now")?.addEventListener("click", async () 
     const res = await fetch("/api/leds/live", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "off", led_ids: "0, 1, 10, 11" }),
+      body: JSON.stringify({ action: "off", led_ids: "0, 1, 2, 10, 11" }),
     });
     const d = await res.json();
     showToast(d.devices_updated > 0 ? `Turned off LEDs on ${d.devices_updated} controller(s)!` : "Sent RAM LED Off (0 controllers detected).");
   } catch (err) {
     showToast("All Off failed: " + err.message, true);
+  }
+});
+document.getElementById("btn-leds-factory-now")?.addEventListener("click", async () => {
+  try {
+    const stCb = document.getElementById("opt-led-stealth");
+    if (stCb && stCb.checked) {
+      stCb.checked = false;
+      cfg.settings.led_stealth_off = false;
+      setDirty(true);
+    }
+    const res = await fetch("/api/leds/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "factory_restore" }),
+    });
+    const d = await res.json();
+    showToast((d.devices_updated || 0) > 0 ? `Restored factory NVRAM LEDs on ${d.devices_updated} controller(s)!` : "Factory LED restore sent (0 controllers detected).");
+  } catch (err) {
+    showToast("Factory LED restore failed: " + err.message, true);
   }
 });
 document.getElementById("opt-opentrack").addEventListener("change", e => { cfg.settings.opentrack_enabled = e.target.checked; setDirty(true); });

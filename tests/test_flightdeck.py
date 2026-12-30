@@ -4012,6 +4012,182 @@ class HotasBridgeModeTests(unittest.TestCase):
             self.assertEqual(p_fr.returncode, 0, p_fr.stderr)
             self.assertIn("factory LED restore", p_fr.stdout)
 
+    def test_v0316_stecs_dial_led_import_factory_nvram_tables_bridge_service_and_win_scan(self):
+        """v0.3.16: STECS Mode Dial LED sync, factory palette import, NVRAM +0x3B8/+0x330 UI, bridge service, & Windows scan API."""
+        from port.led import (
+            LED_MODES,
+            ReactiveLedController,
+            compute_mode_dial_led_entry,
+            extract_palette_from_led_events,
+            pack_led_entry,
+            unpack_led_entry,
+        )
+        from port.nvram import inspect_nvram
+
+        # 1. Independent STECS Mode Dial LED (#2) sync alongside reactive Stick/Base LEDs
+        dial_ent = compute_mode_dial_led_entry({"active_mode_dial": "Pos 3: DCS"}, dial_led_id=2)
+        u_dial = unpack_led_entry(dial_ent)
+        self.assertEqual(u_dial["led_id"], 2)
+        self.assertEqual((u_dial["r1"], u_dial["g1"], u_dial["b1"]), (7, 6, 0))  # mode_dial_3 yellow
+
+        class _FakeLink:
+            def __init__(self):
+                self.sent = []
+            def send_feature(self, b):
+                self.sent.append(bytes(b))
+                return 1
+            def close(self):
+                pass
+
+        lnk_s, lnk_t = _FakeLink(), _FakeLink()
+        ctrl = ReactiveLedController(min_interval=0.0)
+        ctrl._auto_links = [(lnk_s, 0x59, 129, "stick"), (lnk_t, 0x59, 129, "throttle")]
+        res = ctrl.update(
+            {"shift_held": True, "active_mode_dial": "Pos 3: DCS"},
+            enabled=True,
+            per_device_leds=True,
+            stick_led_ids="10",
+            throttle_led_ids="0, 2",
+            stecs_dial_led_sync=True,
+            stecs_dial_led_id=2,
+            now=1.0,
+        )
+        self.assertIsNotNone(res)
+        # Stick LED 10 gets shift (cyan 0,7,7); Throttle LED 0 gets shift (0,7,7) AND LED 2 stays mode_dial_3 (7,6,0)!
+        us = unpack_led_entry(lnk_s.sent[-1][8:12])
+        ut0 = unpack_led_entry(lnk_t.sent[-1][8:12])
+        ut2 = unpack_led_entry(lnk_t.sent[-1][12:16])
+        self.assertEqual((us["led_id"], us["r1"], us["g1"], us["b1"]), (10, 0, 7, 7))
+        self.assertEqual((ut0["led_id"], ut0["r1"], ut0["g1"], ut0["b1"]), (0, 0, 7, 7))
+        self.assertEqual((ut2["led_id"], ut2["r1"], ut2["g1"], ut2["b1"]), (2, 7, 6, 0))
+
+        # Paused blinks LED 2 too, and stealth_off turns LED 2 off
+        ctrl.update(
+            {"paused": True, "active_mode_dial": "Pos 3: DCS"},
+            enabled=True,
+            per_device_leds=True,
+            stick_led_ids="10",
+            throttle_led_ids="0, 2",
+            stecs_dial_led_sync=True,
+            stecs_dial_led_id=2,
+            now=2.0,
+        )
+        ut2_p = unpack_led_entry(lnk_t.sent[-1][12:16])
+        self.assertEqual(ut2_p["led_mode"], LED_MODES["fast_blink"])
+        ctrl.update(
+            {},
+            enabled=True,
+            per_device_leds=True,
+            stick_led_ids="10",
+            throttle_led_ids="0",
+            stecs_dial_led_sync=True,
+            stecs_dial_led_id=2,
+            stealth_off=True,
+            now=3.0,
+        )
+        ut2_off = unpack_led_entry(lnk_t.sent[-1][12:16])
+        self.assertEqual((ut2_off["led_id"], ut2_off["led_mode"]), (2, LED_MODES["off"]))
+
+        # 2. extract_palette_from_led_events (prefers LED 10 for idle, maps Mode Dial 1..3 + Shift + A1)
+        patch = extract_palette_from_led_events([
+            {"event_id": 0x01, "led_id": 0, "param1": 0, "r1": 0, "g1": 0, "b1": 3, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+            {"event_id": 0x01, "led_id": 10, "param1": 0, "r1": 0, "g1": 3, "b1": 5, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+            {"event_id": 0x26, "led_id": 2, "param1": 1, "r1": 0, "g1": 4, "b1": 0, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+            {"event_id": 0x26, "led_id": 2, "param1": 2, "r1": 4, "g1": 0, "b1": 0, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+            {"event_id": 0x0D, "led_id": 10, "param1": 0, "r1": 0, "g1": 7, "b1": 7, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+            {"event_id": 0x1E, "led_id": 11, "param1": 0, "r1": 2, "g1": 0, "b1": 0, "r2": 0, "g2": 0, "b2": 0, "led_mode": 1, "color_mode": 0},
+        ])
+        self.assertEqual(patch["idle"]["rgb"], [0, 3, 5])
+        self.assertEqual(patch["mode_dial_1"]["rgb"], [0, 4, 0])
+        self.assertEqual(patch["mode_dial_2"]["rgb"], [4, 0, 0])
+        self.assertEqual(patch["shift"]["rgb"], [0, 7, 7])
+        self.assertEqual(patch["a1_mouse"]["rgb"], [2, 0, 0])
+
+        # 3. inspect_nvram axes_classic fields + UI DOM IDs + tray menu entry
+        buf = bytearray(3072)
+        buf[0:2] = b"\xff\xff"
+        buf[0x330] = 0x80
+        buf[0x331] = 0x09
+        buf[0x332] = 0x05
+        insp = inspect_nvram(bytes(buf))
+        self.assertEqual(insp["axes_classic"][0]["axis_num"], 1)
+        self.assertTrue(insp["axes_classic"][0]["enabled"])
+        self.assertEqual(insp["axes_classic"][0]["mpl"], 9)
+
+        cfg_mod = _load_configurator()
+        for dom_id in (
+            "btn-leds-factory-now",
+            "btn-palette-import-factory",
+            "palette-dial-led-sync",
+            "palette-dial-led-id",
+            "btn-toggle-bridge-service",
+            "tester-shakeout-feedback",
+        ):
+            self.assertIn(f'id="{dom_id}"', cfg_mod.HTML_PAGE)
+        hw_html = (ROOT / "port" / "web_ui.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-zconfig-scan-win"', hw_html)
+        self.assertIn("Decoded NVRAM LED Events @+0x3B8", hw_html)
+        self.assertIn("Restore Factory LEDs", (ROOT / "vkb-tray.py").read_text(encoding="utf-8"))
+
+        # 4. Live HTTP endpoints: import_factory_palette (dry_run), bridge-service (dry_run), hw zconfig/scan-windows
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0316-") as td:
+            old_dir, old_cfg, old_prof, old_pause = (
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH
+            )
+            cfg_mod.CONFIG_DIR = td
+            cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+            cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+            cfg_mod.PAUSE_PATH = os.path.join(td, "paused")
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+                def _post(ep, payload):
+                    req = urllib.request.Request(
+                        base + ep,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    return json.loads(opener.open(req, timeout=5).read().decode("utf-8"))
+
+                r_imp = _post("/api/leds/live", {"action": "import_factory_palette", "dry_run": True})
+                self.assertTrue(r_imp["ok"])
+                self.assertEqual(r_imp["action"], "import_factory_palette")
+                self.assertTrue(r_imp["dry_run"])
+
+                r_svc = _post("/api/setup/bridge-service", {"enable": True, "dry_run": True})
+                self.assertTrue(r_svc["ok"])
+                self.assertIn("WantedBy=default.target", r_svc["unit_text"])
+
+                win_root = os.path.join(td, "win_drive")
+                os.makedirs(os.path.join(win_root, "VKB"), exist_ok=True)
+                with open(os.path.join(win_root, "VKB", "zconfig.ini"), "w") as f:
+                    f.write("[Device]\nType=6\nVID=231D\nPID=012B\n")
+                with open(os.path.join(win_root, "VKB", "_STECS_Unified_v2_20_C.vkb"), "wb") as f:
+                    f.write(b"\x00" * 32)
+                r_win = _post("/api/hw/zconfig/scan-windows", {"root": win_root})
+                self.assertTrue(r_win["mounted"])
+                self.assertEqual(len(r_win["scans"][0]["zconfig_files"]), 1)
+                self.assertIn("Type=6", r_win["scans"][0]["zconfig_files"][0]["text"])
+                self.assertEqual(len(r_win["scans"][0]["vkb_firmware_files"]), 1)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
+                    old_dir, old_cfg, old_prof, old_pause
+                )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

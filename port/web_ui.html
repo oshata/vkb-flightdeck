@@ -1030,6 +1030,7 @@
           <div class="btn-row" style="margin-top:8px;margin-bottom:8px">
             <button type="button" class="btn primary small" id="btn-zconfig-parse">Parse zconfig.ini</button>
             <button type="button" class="btn small" id="btn-zconfig-apply">Parse &amp; Apply Geometry</button>
+            <button type="button" class="btn small" id="btn-zconfig-scan-win">Scan Windows Drive (Read-Only)</button>
           </div>
           <pre id="zconfig-out" class="code">No zconfig.ini parsed yet.</pre>
         </div>
@@ -2662,6 +2663,44 @@
       }
       $("btn-zconfig-parse").addEventListener("click", () => runZconfig(false));
       $("btn-zconfig-apply").addEventListener("click", () => runZconfig(true));
+      $("btn-zconfig-scan-win").addEventListener("click", async () => {
+        try {
+          setStatus("Scanning mounted Windows drive (read-only)…", "ok");
+          const res = await api("/api/zconfig/scan-windows", { method: "POST", body: "{}" });
+          const scans = res.scans || [];
+          const zfiles = scans.flatMap(s => s.zconfig_files || []);
+          const fws = scans.flatMap(s => s.vkb_firmware_files || []);
+          const cfgs = scans.flatMap(s => s.vkb_cfg_files || []);
+          const pcaps = scans.flatMap(s => s.pcap_files || []);
+          const exes = scans.flatMap(s => s.vkbdevcfg_exes || []);
+          if (zfiles.length && zfiles[0].text) {
+            $("zconfig-text").value = zfiles[0].text;
+            await runZconfig(false);
+          }
+          const summaryObj = {
+            mounted: res.mounted,
+            device: res.device,
+            mount_points: res.mount_points,
+            mount_hint: res.mounted ? undefined : res.mount_hint,
+            zconfig_files: zfiles.map(z => ({ path: z.path, device: z.device, cmd_count: z.cmd_count })),
+            vkb_firmware_count: fws.length,
+            vkb_firmware_sample: fws.slice(0, 8),
+            vkbdevcfg_exes: exes,
+            vkb_cfg_files: cfgs,
+            pcap_files: pcaps,
+          };
+          const prefix = zfiles.length ? "\n\n[WINDOWS DRIVE SCAN]\n" : "[WINDOWS DRIVE SCAN]\n";
+          $("zconfig-out").textContent = (zfiles.length ? $("zconfig-out").textContent : "") + prefix + JSON.stringify(summaryObj, null, 2);
+          setStatus(
+            res.mounted
+              ? `Windows scan found ${zfiles.length} zconfig.ini, ${fws.length} .vkb firmware, ${pcaps.length} .pcapng.`
+              : `Windows drive (${res.device}) not mounted — run: ${res.mount_hint}`,
+            res.mounted ? "ok" : "warn"
+          );
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
       $("btn-udev-copy").addEventListener("click", async () => {
         try {
           const res = await api("/api/udev-rules");
@@ -2747,6 +2786,12 @@
           p.textContent = "Header Flags: " + Object.entries(res.flags).map(([k, v]) => `${k}=${v}`).join(", ");
           sum.appendChild(p);
         }
+        if (res.led_header_hex) {
+          const p = document.createElement("div");
+          p.style.fontFamily = "var(--mono)";
+          p.textContent = `LED Header (@+0x3B0): ${res.led_header_hex}`;
+          sum.appendChild(p);
+        }
         if (res.profile_stats) {
           const st = res.profile_stats;
           const p = document.createElement("div");
@@ -2754,10 +2799,78 @@
           p.textContent =
             `Stats: ${st.active_buttons} physical btns | ${st.active_booleans} booleans/axis2btn | ` +
             `${st.active_encoders_pov} encoders/POV | ${st.active_hat_axis2btn} hat/a2b | ` +
+            `${st.active_led_events ?? 0} LED events | ` +
             `${st.active_logical_slots} logical slots | ${Math.round((st.nonzero_ratio || 0) * 100)}% non-zero`;
           sum.appendChild(p);
         }
         wrap.appendChild(sum);
+        if (res.led_events && res.led_events.length) {
+          const box = document.createElement("div");
+          box.className = "finding-box";
+          box.style.marginTop = "8px";
+          const h4l = document.createElement("h4");
+          h4l.textContent = `Decoded NVRAM LED Events @+0x3B8 (${res.led_events.length})`;
+          box.appendChild(h4l);
+          const tbl = document.createElement("table");
+          tbl.style.fontSize = "12px";
+          const thead = document.createElement("thead");
+          const htr = document.createElement("tr");
+          for (const c of ["Slot", "Offset", "LED #", "Colors", "Event", "Param", "Mode", "Raw Hex"]) {
+            const th = document.createElement("th"); th.textContent = c; htr.appendChild(th);
+          }
+          thead.appendChild(htr); tbl.appendChild(thead);
+          const tbody = document.createElement("tbody");
+          const modeLabels = ["off", "constant", "slow_blink", "fast_blink", "ultra_fast"];
+          const mkSw = (r, g, b) => {
+            const sp = document.createElement("span");
+            const c = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
+            sp.style.cssText = `display:inline-block;width:16px;height:12px;border-radius:3px;border:1px solid rgba(255,255,255,0.3);vertical-align:middle;margin-right:4px;background:rgb(${c(r)},${c(g)},${c(b)});`;
+            return sp;
+          };
+          for (const ev of res.led_events) {
+            const tr = document.createElement("tr");
+            const addTxt = txt => { const td = document.createElement("td"); td.className = "mono"; td.textContent = String(txt); tr.appendChild(td); };
+            addTxt(ev.index);
+            addTxt(ev.offset);
+            addTxt(`LED ${ev.led_id}`);
+            const tdCol = document.createElement("td");
+            tdCol.className = "mono";
+            tdCol.appendChild(mkSw(ev.r1, ev.g1, ev.b1));
+            tdCol.appendChild(document.createTextNode(`(${ev.r1},${ev.g1},${ev.b1})`));
+            if (Number(ev.color_mode || 0) > 0) {
+              tdCol.appendChild(document.createTextNode(" ↔ "));
+              tdCol.appendChild(mkSw(ev.r2, ev.g2, ev.b2));
+              tdCol.appendChild(document.createTextNode(`(${ev.r2},${ev.g2},${ev.b2})`));
+            }
+            tr.appendChild(tdCol);
+            addTxt(`0x${Number(ev.event_id).toString(16).padStart(2, "0")} ${ev.event_name || ""}`);
+            addTxt(ev.param1);
+            addTxt(modeLabels[Number(ev.led_mode)] || ev.led_mode);
+            addTxt(ev.raw_hex);
+            tbody.appendChild(tr);
+          }
+          tbl.appendChild(tbody);
+          const tw = document.createElement("div");
+          tw.className = "table-wrapper";
+          tw.style.maxBlockSize = "260px";
+          tw.appendChild(tbl);
+          box.appendChild(tw);
+          wrap.appendChild(box);
+        }
+        if (res.axes_classic && res.axes_classic.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded Axis Descriptors @+0x330 (${res.axes_classic.length})`,
+            ["Axis", "Offset", "Enabled", "Sensor Type", "MPL", "Raw Hex"],
+            res.axes_classic.map(a => [
+              `Axis ${a.axis_num ?? (a.index + 1)}`,
+              a.offset,
+              a.enabled === undefined ? "—" : (a.enabled ? "yes" : "no"),
+              a.sensor_type,
+              a.mpl ?? "—",
+              a.raw_hex,
+            ]),
+          ));
+        }
         if (res.regions && res.regions.length) {
           wrap.appendChild(makeSimpleTable(
             "Verified Next-Gen Sub-Tables",

@@ -1221,6 +1221,21 @@ class WebState:
                 res["state"] = self._state_payload()
         return res
 
+    def scan_windows_drive(self, body: dict) -> dict:
+        """Read-only scan of mounted Windows NTFS drives for zconfig*.ini, .vkb, .cfg, and .pcapng."""
+        import importlib.util
+
+        explicit_root = body.get("root") if isinstance(body, dict) else None
+        dry_run = _parse_bool(body.get("dry_run", False), name="dry_run") if isinstance(body, dict) else False
+        script_path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "scan-windows-vkb.py"
+        if not script_path.is_file():
+            raise ApiError(HTTPStatus.NOT_FOUND, "missing_scanner", "scripts/scan-windows-vkb.py not found")
+        spec = importlib.util.spec_from_file_location("_vkb_win_scan", str(script_path))
+        mod = importlib.util.module_from_spec(spec)
+        assert spec is not None and spec.loader is not None
+        spec.loader.exec_module(mod)
+        return mod.build_windows_scan_report(explicit_root, dry_run=dry_run)
+
     def read_njoy32_profile(self, body: dict) -> dict:
         """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00).
 
@@ -1607,6 +1622,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/captures/analyse": state.analyse_capture_req,
         "/monitor": state.monitor,
         "/zconfig/parse": state.parse_zconfig,
+        "/zconfig/scan-windows": state.scan_windows_drive,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
         "/njoy32/read-profile": state.read_njoy32_profile,
