@@ -729,13 +729,47 @@ def detect_vkb_model(product: int, name: str, slot: str):
     return None
 
 
+def parse_game_watcher_entry(val) -> dict:
+    """Normalize a game_watchers value (legacy profile string or action dict)."""
+    if isinstance(val, dict):
+        led_mode = str(val.get("led_mode") or "").strip().lower()
+        if led_mode not in ("", "reactive", "stealth", "factory"):
+            led_mode = ""
+        return {
+            "profile": str(val.get("profile") or "").strip(),
+            "detent_preset": str(val.get("detent_preset") or "").strip(),
+            "led_mode": led_mode,
+        }
+    return {
+        "profile": str(val or "").strip(),
+        "detent_preset": "",
+        "led_mode": "",
+    }
+
+
+def match_game_watcher_action(cmdlines, watchers):
+    """Return (pattern, action_dict) for the first matching running process cmdline."""
+    if not watchers:
+        return None
+    for pattern, raw_val in watchers.items():
+        pat = (pattern or "").strip().lower()
+        act = parse_game_watcher_entry(raw_val)
+        if not pat or not (act["profile"] or act["detent_preset"] or act["led_mode"]):
+            continue
+        for cmd in cmdlines:
+            if pat in cmd.lower():
+                return pattern, act
+    return None
+
+
 def match_game_watcher(cmdlines, watchers):
     """Return (pattern, profile_name) for the first matching running process cmdline."""
     if not watchers:
         return None
-    for pattern, prof in watchers.items():
+    for pattern, raw_val in watchers.items():
         pat = (pattern or "").strip().lower()
-        pname = (prof or "").strip()
+        act = parse_game_watcher_entry(raw_val)
+        pname = act["profile"]
         if not pat or not pname:
             continue
         for cmd in cmdlines:
@@ -1808,30 +1842,67 @@ class AC8HotasBridge:
                     continue
         except OSError:
             return
-        matched = match_game_watcher(cmdlines, watchers)
+        matched = match_game_watcher_action(cmdlines, watchers)
         if not matched:
             self.active_auto_profile = ""
+            self._active_auto_watcher_key = None
             return
-        pattern, pname = matched
-        if pname == self.active_auto_profile:
-            return
-        prof_path = os.path.join(CONFIG_DIR, "profiles", f"{pname}.json")
-        if not os.path.exists(prof_path):
+        pattern, act = matched
+        pname = act["profile"]
+        det_preset = act["detent_preset"]
+        led_mode = act["led_mode"]
+        wkey = (pattern, pname, det_preset, led_mode)
+        if wkey == getattr(self, "_active_auto_watcher_key", None):
             return
         try:
-            with open(prof_path, "r", encoding="utf-8") as f:
-                new_cfg = json.load(f)
+            new_cfg = None
+            if pname:
+                prof_path = os.path.join(CONFIG_DIR, "profiles", f"{pname}.json")
+                if os.path.exists(prof_path):
+                    with open(prof_path, "r", encoding="utf-8") as f:
+                        new_cfg = json.load(f)
+            if new_cfg is None:
+                if not det_preset and not led_mode:
+                    return
+                new_cfg = json.loads(json.dumps(self.config))
             new_cfg.setdefault("settings", {})["auto_switch"] = True
             if "game_watchers" not in new_cfg:
                 new_cfg["game_watchers"] = dict(watchers)
+            if det_preset:
+                preset_obj = resolve_detent_preset(det_preset, new_cfg)
+                if isinstance(preset_obj, dict):
+                    td = new_cfg.setdefault("throttle_detents", {})
+                    td["enabled"] = True
+                    td["active_preset"] = det_preset
+                    td["zones"] = json.loads(json.dumps(preset_obj.get("zones") or []))
+            if led_mode == "stealth":
+                new_cfg["settings"]["led_stealth_off"] = True
+            elif led_mode == "reactive":
+                new_cfg["settings"]["led_stealth_off"] = False
+                new_cfg["settings"]["reactive_leds"] = True
+            elif led_mode == "factory":
+                new_cfg["settings"]["led_stealth_off"] = False
+                new_cfg["settings"]["reactive_leds"] = False
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(new_cfg, f, indent=2)
-            self.active_auto_profile = pname
+            self.active_auto_profile = pname or pattern
+            self._active_auto_watcher_key = wkey
             self.reload_config()
-            print(f"Auto-switched profile to '{pname}' (matched '{pattern}')")
+            if led_mode == "factory":
+                try:
+                    from port.led import restore_factory_leds_all
+                    restore_factory_leds_all(dry_run=False)
+                except Exception:
+                    pass
+            parts = [p for p in (
+                f"profile='{pname}'" if pname else "",
+                f"detents='{det_preset}'" if det_preset else "",
+                f"leds='{led_mode}'" if led_mode else "",
+            ) if p]
+            print(f"Auto-switched {', '.join(parts)} (matched '{pattern}')")
         except Exception as e:
             if self.debug:
-                print(f"auto_switch failed for {pname}: {e}", file=sys.stderr)
+                print(f"auto_switch failed for {pattern}: {e}", file=sys.stderr)
 
     def _normalized_throttle(self) -> float:
         throttle_axes = getattr(self, "throttle_axes", None) or {}

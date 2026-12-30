@@ -949,7 +949,8 @@ function buildKneeboardDOM(target) {
   target.textContent = "";
   const game = GAMES[currentGameId()];
   const s = cfg.settings || {};
-  const modeLbl = currentOutputMode() === "thrustmaster" ? "Thrustmaster T.Flight HOTAS" : "Xbox 360 + Keyboard";
+  const _om = currentOutputMode();
+  const modeLbl = _om === "thrustmaster" ? "Thrustmaster T.Flight HOTAS" : (_om === "hotas" ? "Combined Virtual HOTAS (32 Btns, 8 Axes)" : "Xbox 360 + Keyboard");
   const hdr = document.createElement("p");
   hdr.style.margin = "0 0 8px";
   hdr.textContent = `Game: ${game.name} | Output: ${modeLbl} | Deadzone: ${Math.round((s.deadzone ?? 0.04)*100)}% | Expo: ${Number(s.expo ?? 1.25).toFixed(2)} | Tempo: ${s.tempo_ms || 300}ms`;
@@ -1007,6 +1008,26 @@ function buildKneeboardDOM(target) {
     }
     if (dev.hat && dev.hat !== "NONE") rows.push(["HAT", dev.hat, "8-way POV"]);
     if (rows.length) makeTable(`${label} Bindings`, ["Input", "Function", "Shift / Tempo"], rows);
+  }
+
+  const dial = cfg.mode_dial || {};
+  if (dial.enabled && dial.slots && typeof dial.slots === "object") {
+    const dialRows = Object.entries(dial.slots).sort((a, b) => Number(a[0]) - Number(b[0])).map(([slot, spec]) => {
+      const target = (spec && (spec.target || spec.profile || spec.detent_preset)) || "—";
+      const kind = (spec && spec.kind) || "profile";
+      return [`Pos ${slot}`, kind, target];
+    });
+    if (dialRows.length) makeTable("STECS 5-Pos Mode Dial", ["Pos", "Type", "Target"], dialRows);
+  }
+
+  const dets = (cfg.throttle_detents && Array.isArray(cfg.throttle_detents.detents)) ? cfg.throttle_detents.detents : [];
+  if (dets.length) {
+    const detRows = dets.map(d => [
+      d.name || "Detent",
+      `${Math.round((Number(d.pos ?? 0)) * 100)}%`,
+      d.action || (d.snap ? "Snap Zone" : "—"),
+    ]);
+    makeTable("Throttle Detents", ["Detent", "Pos", "Trigger / Snap"], detRows);
   }
 
   const macroRows = Object.entries(cfg.macros || {}).map(([n, spec]) => {

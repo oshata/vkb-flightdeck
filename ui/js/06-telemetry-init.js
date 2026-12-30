@@ -410,16 +410,23 @@ setInterval(async () => {
       const grid = document.getElementById("axis-monitor-grid");
       grid.textContent = "";
       let count = 0;
+      const centeredRoles = new Set(["LX", "LY", "TWIST_YAW", "RUDDER_YAW", "RX", "RY", "STRAFE_X", "STRAFE_Y", "STRAFE_Z"]);
+      const globalDz = Number((cfg.settings && cfg.settings.deadzone) ?? 0.04);
       for (const side of ["stick", "throttle", "aux"]) {
         for (const [ax, info] of Object.entries(data.axes_raw[side] || {})) {
           count += 1;
-          const pct = Math.max(0, Math.min(100, Math.round(((info.val - info.min) / Math.max(1, info.max - info.min)) * 100)));
+          const span = Math.max(1, info.max - info.min);
+          const pct = Math.max(0, Math.min(100, Math.round(((info.val - info.min) / span) * 100)));
+          const role = ((cfg[side] && cfg[side].axes) || {})[ax] || "";
+          const roleCurve = (role && cfg.axis_curves && cfg.axis_curves[role]) || null;
+          const dz = Math.max(0, Math.min(0.4, Number((roleCurve && roleCurve.deadzone != null) ? roleCurve.deadzone : globalDz)));
+          const isCentered = role ? centeredRoles.has(role) : (side === "stick");
           const card = document.createElement("div");
           card.className = "axis-card";
           const top = document.createElement("div");
           top.className = "axis-card-top";
           const nameEl = document.createElement("strong");
-          nameEl.textContent = `${side.toUpperCase()} ${ax}`;
+          nameEl.textContent = role && role !== "NONE" ? `${side.toUpperCase()} ${ax} · ${role} (DZ ${Math.round(dz * 100)}%)` : `${side.toUpperCase()} ${ax}`;
           const valEl = document.createElement("span");
           valEl.style.color = "var(--muted)";
           const savedCal = cfg.axis_cal && cfg.axis_cal[side] && cfg.axis_cal[side][ax];
@@ -435,6 +442,31 @@ setInterval(async () => {
           const mid = document.createElement("div");
           mid.className = "axis-meter-mid";
           meter.append(fill, mid);
+          if (dz > 0) {
+            const dzBand = document.createElement("div");
+            dzBand.className = "axis-meter-dz";
+            const dzW = Math.max(1, Math.min(80, dz * 100));
+            const ctrPct = (savedCal && typeof savedCal.center === "number")
+              ? Math.max(0, Math.min(100, ((savedCal.center - info.min) / span) * 100))
+              : 50;
+            if (isCentered) {
+              dzBand.style.left = `${Math.max(0, ctrPct - dzW / 2).toFixed(1)}%`;
+              dzBand.style.width = `${dzW.toFixed(1)}%`;
+            } else {
+              dzBand.style.left = "0%";
+              dzBand.style.width = `${(dzW / 2).toFixed(1)}%`;
+            }
+            dzBand.title = `Deadzone: ${Math.round(dz * 100)}%`;
+            meter.appendChild(dzBand);
+          }
+          if (savedCal && typeof savedCal.center === "number") {
+            const cPct = Math.max(0, Math.min(100, ((savedCal.center - info.min) / span) * 100));
+            const cTick = document.createElement("div");
+            cTick.className = "axis-meter-cal-center";
+            cTick.style.left = `${cPct.toFixed(1)}%`;
+            cTick.title = `Calibrated center: ${savedCal.center} (${Math.round(cPct)}%)`;
+            meter.appendChild(cTick);
+          }
           card.append(top, meter);
           grid.appendChild(card);
         }

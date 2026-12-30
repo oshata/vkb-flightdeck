@@ -527,6 +527,46 @@ def diff_nvram(blob_a: bytes, blob_b: bytes, *, ng: bool = True,
             status = "added" if aa is None else ("removed" if ab is None else "changed")
             axis_diffs.append({"index": idx, "status": status, "a": aa, "b": ab})
 
+    # Hardware-verified 0xFFFF NVRAM tables (+0x040 axes, +0x0C0 curves, +0x140 buttons, +0x3B8 LEDs)
+    hwa_a = {x["axis_num"]: x for x in info_a.get("hw_axes", [])}
+    hwa_b = {x["axis_num"]: x for x in info_b.get("hw_axes", [])}
+    hw_axes_diffs: list[dict] = []
+    for idx in sorted(set(hwa_a) | set(hwa_b)):
+        aa, ab = hwa_a.get(idx), hwa_b.get(idx)
+        if aa != ab:
+            status = "added" if aa is None else ("removed" if ab is None else "changed")
+            hw_axes_diffs.append({"axis_num": idx, "status": status, "a": aa, "b": ab})
+
+    hwb_a = {x["slot"]: x for x in info_a.get("hw_buttons", [])}
+    hwb_b = {x["slot"]: x for x in info_b.get("hw_buttons", [])}
+    hw_buttons_diffs: list[dict] = []
+    for sl in sorted(set(hwb_a) | set(hwb_b)):
+        ba, bb = hwb_a.get(sl), hwb_b.get(sl)
+        if ba != bb:
+            status = "added" if ba is None else ("removed" if bb is None else "changed")
+            hw_buttons_diffs.append({"slot": sl, "status": status, "a": ba, "b": bb})
+
+    led_a = {x["index"]: x for x in info_a.get("led_events", [])}
+    led_b = {x["index"]: x for x in info_b.get("led_events", [])}
+    led_events_diffs: list[dict] = []
+    for idx in sorted(set(led_a) | set(led_b)):
+        la, lb = led_a.get(idx), led_b.get(idx)
+        if la != lb:
+            status = "added" if la is None else ("removed" if lb is None else "changed")
+            led_events_diffs.append({"index": idx, "status": status, "a": la, "b": lb})
+
+    curve_changed_bytes = 0
+    if len(work_a) >= 0x140 and len(work_b) >= 0x140:
+        curve_changed_bytes = sum(
+            1 for x, y in zip(work_a[0x0C0:0x140], work_b[0x0C0:0x140]) if x != y
+        )
+
+    def _fw_tag(blob: bytes) -> str:
+        if len(blob) >= 10 and blob[0:2] == b"\xff\xff":
+            ver = int.from_bytes(blob[8:10], "little")
+            return f"v{(ver >> 12) & 0xF}.{(ver >> 8) & 0xF}{(ver >> 4) & 0xF}.{ver & 0xF:X} (0x{ver:04x})"
+        return ""
+
     return {
         "experimental": True,
         "ng": bool(ng),
@@ -535,11 +575,17 @@ def diff_nvram(blob_a: bytes, blob_b: bytes, *, ng: bool = True,
         "size_a": len(work_a),
         "size_b": len(work_b),
         "diff_count": diff_count,
+        "fw_version_a": _fw_tag(work_a),
+        "fw_version_b": _fw_tag(work_b),
         "byte_diffs": byte_diffs,
         "button_diffs": button_diffs,
         "boolean_diffs": boolean_diffs,
         "region_diffs": region_diffs,
         "axis_diffs": axis_diffs,
+        "hw_axes_diffs": hw_axes_diffs,
+        "hw_buttons_diffs": hw_buttons_diffs,
+        "led_events_diffs": led_events_diffs,
+        "curve_changed_bytes": curve_changed_bytes,
         "summary_a": {k: info_a[k] for k in ("layout", "size", "crc32", "shift_header_ng")},
         "summary_b": {k: info_b[k] for k in ("layout", "size", "crc32", "shift_header_ng")},
     }

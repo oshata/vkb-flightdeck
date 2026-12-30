@@ -380,7 +380,8 @@
         <span>Peak Jitter: <strong id="profiler-jitter" style="color:var(--text);">0.00%</strong></span>
         <span>Suggested Deadzone: <strong id="profiler-rec-dz" style="color:#3fb97a;">2.0%</strong></span>
         <button id="btn-apply-rec-dz" type="button" class="small" title="Apply profiler suggested deadzone to Global Deadzone">Apply Suggested DZ</button>
-        <button id="btn-mon-auto-tune-dz" type="button" class="small" title="Sample 2 seconds of hands-off rest noise &amp; center offset to auto-tune per-axis deadzones">Auto-Tune DZ (2s)</button>
+        <button id="btn-mon-auto-tune-dz" type="button" class="small" title="Sample 2 seconds of hands-off rest noise &amp; center offset across all live axes and auto-tune per-axis deadzones">Auto-Tune All Axes (2s)</button>
+        <span style="color:var(--muted);font-size:10.5px;" title="Green band = active deadzone; amber tick = calibrated center">■ DZ band · ▌ Center</span>
       </div>
       <svg id="profiler-sparkline" width="180" height="28" viewBox="0 0 180 28" style="background:#0d1117;border:1px solid var(--border);border-radius:5px;">
         <polyline id="profiler-spark-line" fill="none" stroke="#4d9de0" stroke-width="1.6" points="0,14 180,14"/>
@@ -419,9 +420,9 @@
   </form>
 </dialog>
 
-<dialog id="watchers-dialog" closedby="any" aria-labelledby="watchers-title" style="--dlg-w: 560px;">
-  <h1 id="watchers-title">Per-Game Auto Profile Switchers</h1>
-  <p>Map a running process name substring to a saved profile. When <strong>Auto Profile Switch</strong> is enabled in Tuning, the bridge loads the matching profile when the game launches.</p>
+<dialog id="watchers-dialog" closedby="any" aria-labelledby="watchers-title" style="--dlg-w: 780px;">
+  <h1 id="watchers-title">Per-Game Auto Profile, Detent &amp; LED Switchers</h1>
+  <p>Map a running process name substring to a saved profile, optional STECS <strong>Detent Preset</strong>, and optional <strong>LED Mode</strong>. When <strong>Auto Profile Switch</strong> is enabled in Tuning, the bridge applies matching actions automatically when the game launches.</p>
   <div id="watchers-list" class="watchers-list"></div>
   <div style="display:flex;gap:8px;align-items:center;">
     <input id="watcher-new-pat" class="dlg-input" type="text" placeholder="Process substring (e.g. DCS.exe)" style="margin-bottom:0;" />
@@ -517,7 +518,7 @@
     <button id="btn-kneeboard-svg" type="button">Download SVG</button>
     <button id="btn-kneeboard-png" type="button">Download PNG</button>
     <button id="btn-kneeboard-download" type="button">Download HTML</button>
-    <button id="btn-kneeboard-print" type="button" class="primary">Print Kneeboard</button>
+    <button id="btn-kneeboard-print" type="button" class="primary">Print / Save PDF</button>
     <button id="kneeboard-close" type="button">Close</button>
   </div>
 </dialog>

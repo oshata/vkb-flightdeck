@@ -920,6 +920,17 @@
             <summary class="muted" style="cursor:pointer;font-size:12px;">Raw Diff JSON</summary>
             <pre id="nvram-diff-out" class="code">No NVRAM diff run yet.</pre>
           </details>
+
+          <h3 style="margin-top:16px;"><span>Compare Live Controller vs. Backup (Read-Only)</span></h3>
+          <p class="hint">Reads your plugged-in VKB controller's 4096 B NVRAM (zero writes) and compares decoded HW axes (<code>+0x040</code>), curves (<code>+0x0C0</code>), button matrix (<code>+0x140</code>), and LED rules (<code>+0x3B8</code>) against any saved <code>.bin</code> or <code>.zip</code> backup.</p>
+          <div class="form-grid">
+            <label class="field">Saved Backup <select id="njoy32-diff-live-backup"></select></label>
+            <label class="field">Or Upload <code>.bin</code> / <code>.zip</code> <input type="file" id="njoy32-diff-live-file" accept=".bin,.cfg,.zip,application/zip,application/octet-stream"></label>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <button type="button" class="btn primary small" id="btn-njoy32-diff-live">Diff Live Controller vs. Backup (Safe)</button>
+          </div>
+          <pre id="njoy32-diff-live-out" class="code">Select a backup or upload a .zip/.bin snapshot, then click Diff Live Controller vs. Backup (Safe).</pre>
         </div>
       </div>
     </section>
@@ -2006,19 +2017,22 @@
         const selNvr = $("nvram-backup");
         const selNvrA = $("nvram-diff-a");
         const selNvrB = $("nvram-diff-b");
+        const selLiveDiff = $("njoy32-diff-live-backup");
         const prevDiff = selDiff.value;
         const prevRes = selRes.value;
         const prevNvr = selNvr ? selNvr.value : "";
         const prevNvrA = selNvrA ? selNvrA.value : "";
         const prevNvrB = selNvrB ? selNvrB.value : "";
+        const prevLiveDiff = selLiveDiff ? selLiveDiff.value : "";
         selDiff.textContent = "";
         selRes.textContent = "";
         if (selNvr) selNvr.textContent = "";
         if (selNvrA) selNvrA.textContent = "";
         if (selNvrB) selNvrB.textContent = "";
+        if (selLiveDiff) selLiveDiff.textContent = "";
 
         if (!res.backups.length) {
-          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB].filter(Boolean)) {
+          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB, selLiveDiff].filter(Boolean)) {
             const opt = document.createElement("option");
             opt.value = "";
             opt.textContent = "(No saved backups — run Offline Demo or upload a file)";
@@ -2033,7 +2047,7 @@
           return;
         }
         for (const b of res.backups) {
-          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB].filter(Boolean)) {
+          for (const sel of [selDiff, selRes, selNvr, selNvrA, selNvrB, selLiveDiff].filter(Boolean)) {
             const opt = document.createElement("option");
             opt.value = b.name;
             opt.textContent = b.name;
@@ -3162,6 +3176,64 @@
           $("nvram-diff-out").textContent = JSON.stringify(res, null, 2);
           setStatus(res.identical ? "NVRAM dumps are identical." : `NVRAM diff: ${res.diff_count} byte(s) changed [Experimental]`, "ok");
         } catch (err) {
+          setStatus(err.message, "err");
+        }
+      });
+
+      let pendingLiveDiffB64 = null;
+      $("njoy32-diff-live-file")?.addEventListener("change", async (ev) => {
+        const f = ev.target.files?.[0];
+        if (!f) { pendingLiveDiffB64 = null; return; }
+        const ab = await f.arrayBuffer();
+        const u8 = new Uint8Array(ab);
+        let bin = "";
+        for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+        pendingLiveDiffB64 = btoa(bin);
+      });
+
+      $("btn-njoy32-diff-live")?.addEventListener("click", async () => {
+        const out = $("njoy32-diff-live-out");
+        try {
+          const body = {};
+          if (pendingLiveDiffB64) body.data_b64 = pendingLiveDiffB64;
+          else if ($("njoy32-diff-live-backup")?.value) body.backup = $("njoy32-diff-live-backup").value;
+          if (!body.data_b64 && !body.backup) {
+            const msg = "Select a saved backup or upload a .bin/.zip backup first.";
+            out.textContent = msg;
+            setStatus(msg, "warn");
+            return;
+          }
+          out.textContent = "Reading live controller NVRAM (read-only, zero writes)…";
+          const res = await api("/api/njoy32/diff-live", {
+            method: "POST",
+            body: JSON.stringify(body),
+          });
+          const lines = [
+            `Controller : ${res.product || "?"} (${res.path || "mock"})`,
+            `Backup     : ${res.backup_member || "backup"}`,
+            `Firmware   : Live ${res.fw_version_a || "?"} vs Backup ${res.fw_version_b || "?"}`,
+            `Status     : ${res.identical ? "IDENTICAL (0 bytes changed)" : `${res.diff_count} byte(s) changed`}`,
+            `Tables     : HW Axes diffs=${(res.hw_axes_diffs || []).length} | Curves=${res.curve_changed_bytes || 0} B | HW Btns diffs=${(res.hw_buttons_diffs || []).length} | LED diffs=${(res.led_events_diffs || []).length}`,
+          ];
+          if ((res.led_events_diffs || []).length) {
+            lines.push("", "LED Rule Changes (+0x3B8):");
+            for (const d of res.led_events_diffs.slice(0, 10)) {
+              lines.push(`  [${d.status}] idx=${d.index} live=${JSON.stringify(d.a)} backup=${JSON.stringify(d.b)}`);
+            }
+          }
+          if ((res.hw_axes_diffs || []).length) {
+            lines.push("", "HW Axis Changes (+0x040):");
+            for (const d of res.hw_axes_diffs.slice(0, 8)) {
+              lines.push(`  [${d.status}] axis=${d.index}`);
+            }
+          }
+          if ((res.hw_buttons_diffs || []).length) {
+            lines.push("", `HW Button Matrix Changes (+0x140): ${res.hw_buttons_diffs.length} slot(s)`);
+          }
+          out.textContent = lines.join("\n");
+          setStatus(res.identical ? "Live controller matches backup (0 diffs)." : `Live vs backup: ${res.diff_count} byte(s) changed.`, "ok");
+        } catch (err) {
+          out.textContent = "Error: " + err.message;
           setStatus(err.message, "err");
         }
       });

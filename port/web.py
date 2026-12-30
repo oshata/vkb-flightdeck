@@ -1642,6 +1642,102 @@ class WebState:
         except Exception as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, "diff_error", str(exc)) from exc
 
+    def njoy32_diff_live(self, body: dict) -> dict:
+        """Read-only comparison of a live connected VKB controller's 4096 B NVRAM against a saved .bin or .zip backup."""
+        import io
+        import os
+        import zipfile
+
+        dry_run = _parse_bool(body.get("dry_run", False), name="dry_run") if isinstance(body, dict) else False
+        raw_backup = self._load_blob(body.get("data_b64"), body.get("backup"), "backup")
+        target_path = (body.get("path") or "").strip() if isinstance(body, dict) else ""
+
+        def _extract_from_zip(zdata: bytes, slug_hint: str = "") -> tuple[bytes, str]:
+            with zipfile.ZipFile(io.BytesIO(zdata), "r") as zf:
+                names = zf.namelist()
+                dec = [n for n in names if n.endswith("_decrypted.bin")]
+                bins = dec or [n for n in names if n.endswith(".bin")]
+                if not bins:
+                    raise ApiError(HTTPStatus.BAD_REQUEST, "empty_zip", "backup ZIP contains no .bin files")
+                pick = bins[0]
+                if slug_hint:
+                    for n in bins:
+                        if slug_hint in n.lower():
+                            pick = n
+                            break
+                return zf.read(pick), pick
+
+        is_zip = raw_backup[:2] == b"PK"
+        if dry_run or os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
+            backup_blob, picked_name = _extract_from_zip(raw_backup) if is_zip else (raw_backup, str(body.get("backup") or "uploaded.bin"))
+            live_blob = bytes(backup_blob)
+            rep = diff_nvram(live_blob, backup_blob, ng=True, rc4_key=None)
+            return {
+                "ok": True,
+                "read_only": True,
+                "dry_run": True,
+                "product": "Offline Mock Controller",
+                "backup_member": picked_name,
+                **rep,
+            }
+
+        try:
+            import hid  # type: ignore
+        except Exception as exc:
+            raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "hid_unavailable", str(exc)) from exc
+
+        chosen = None
+        for d in (hid.enumerate() or []):
+            if int(d.get("vendor_id") or 0) != 0x231D:
+                continue
+            p = d.get("path")
+            p_str = p.decode("utf-8", errors="ignore") if isinstance(p, (bytes, bytearray)) else str(p or "")
+            if not target_path or p_str == target_path:
+                chosen = (d, p, p_str)
+                break
+        if chosen is None:
+            raise ApiError(HTTPStatus.NOT_FOUND, "no_vkb_device", "No connected VKB controller found")
+
+        d, raw_path, p_str = chosen
+        pid = int(d.get("product_id") or 0)
+        name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+        slug = "".join(ch if ch.isalnum() else "_" for ch in name.lower()).strip("_")
+        backup_blob, picked_name = _extract_from_zip(raw_backup, slug_hint=slug) if is_zip else (raw_backup, str(body.get("backup") or "uploaded.bin"))
+
+        geom = probe_hidraw_feature_geometry(raw_path)
+        rid, rsize = geom if geom else (0x59, 129)
+        cfg = Config(vid=0x231D, pid=pid, path=raw_path, report_id=rid, report_size=rsize)
+        with self._lock:
+            lnk = HidLink.open(cfg)
+            try:
+                lnk.drain()
+                cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+                key15 = derive_njoy32_rc4_key(cpuid.data)
+                lnk.drain()
+                prof = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x1000)
+                live_plain = rc4_crypt(prof.data, key15)
+            finally:
+                lnk.close()
+
+        # If backup was a raw encrypted .bin from the same controller, decrypt it with key15 if header != 0xFFFF
+        cmp_backup = backup_blob
+        if len(cmp_backup) >= 10 and cmp_backup[0:2] != b"\xff\xff":
+            cand = rc4_crypt(cmp_backup, key15)
+            if cand[0:2] == b"\xff\xff":
+                cmp_backup = cand
+
+        rep = diff_nvram(live_plain, cmp_backup, ng=True, rc4_key=None)
+        return {
+            "ok": True,
+            "read_only": True,
+            "dry_run": False,
+            "product": name,
+            "path": p_str,
+            "pid_hex": f"0x{pid:04x}",
+            "backup_member": picked_name,
+            **rep,
+        }
+
     def _parse_led_entries(self, body: dict) -> list[bytes]:
         raw_list = body.get("entries")
         if raw_list is None:
@@ -1864,6 +1960,7 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/zconfig/scan-windows": state.scan_windows_drive,
         "/firmware/inspect": state.inspect_firmware_req,
         "/njoy32/health-check": state.njoy32_health_check,
+        "/njoy32/diff-live": state.njoy32_diff_live,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
         "/njoy32/read-profile": state.read_njoy32_profile,

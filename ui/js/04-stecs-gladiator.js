@@ -1,34 +1,92 @@
+function _normWatcherEntry(val) {
+  if (val && typeof val === "object") {
+    return {
+      profile: String(val.profile || "").trim(),
+      detent_preset: String(val.detent_preset || "").trim(),
+      led_mode: String(val.led_mode || "").trim(),
+    };
+  }
+  return { profile: String(val || "").trim(), detent_preset: "", led_mode: "" };
+}
+
+function _packWatcherEntry(obj) {
+  const p = String(obj.profile || "").trim();
+  const d = String(obj.detent_preset || "").trim();
+  const l = String(obj.led_mode || "").trim();
+  if (!d && !l) return p;
+  return { profile: p, detent_preset: d, led_mode: l };
+}
+
 function renderWatchersList() {
   const list = document.getElementById("watchers-list");
   list.textContent = "";
   const entries = Object.entries(watcherDraft || {});
-  for (const [pat, prof] of entries) {
+  const detPresets = Object.keys(typeof getAllDetentPresets === "function" ? getAllDetentPresets() : (typeof BUILTIN_DETENT_PRESETS !== "undefined" ? BUILTIN_DETENT_PRESETS : {}));
+  for (const [pat, rawVal] of entries) {
+    const entry = _normWatcherEntry(rawVal);
     const row = document.createElement("div");
     row.className = "watcher-row";
+    row.style.gridTemplateColumns = "minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(120px, 0.9fr) minmax(110px, 0.85fr) auto";
     const patInp = document.createElement("input");
     patInp.className = "dlg-input";
     patInp.value = pat;
     patInp.readOnly = true;
+
     const sel = document.createElement("select");
     sel.className = "dlg-select";
+    sel.title = "Saved profile to load";
     const off = document.createElement("option");
-    off.value = ""; off.textContent = "(Disabled)";
+    off.value = ""; off.textContent = "(Profile: None)";
     sel.appendChild(off);
-    const opts = [...new Set([...(cachedProfiles || []), ...(prof ? [prof] : [])])];
+    const opts = [...new Set([...(cachedProfiles || []), ...(entry.profile ? [entry.profile] : [])])];
     for (const p of opts) {
       const o = document.createElement("option");
       o.value = p; o.textContent = p;
       sel.appendChild(o);
     }
-    sel.value = prof || "";
-    sel.addEventListener("change", () => { watcherDraft[pat] = sel.value; });
+    sel.value = entry.profile || "";
+
+    const detSel = document.createElement("select");
+    detSel.className = "dlg-select";
+    detSel.title = "Optional STECS detent preset to apply on launch";
+    const detOff = document.createElement("option");
+    detOff.value = ""; detOff.textContent = "(Detents: Keep)";
+    detSel.appendChild(detOff);
+    for (const dk of [...new Set([...detPresets, ...(entry.detent_preset ? [entry.detent_preset] : [])])]) {
+      const o = document.createElement("option");
+      o.value = dk; o.textContent = dk;
+      detSel.appendChild(o);
+    }
+    detSel.value = entry.detent_preset || "";
+
+    const ledSel = document.createElement("select");
+    ledSel.className = "dlg-select";
+    ledSel.title = "Optional LED mode to apply on launch (RAM-only)";
+    for (const [lv, ll] of [["", "(LEDs: Keep)"], ["reactive", "LEDs: Reactive"], ["stealth", "LEDs: Stealth Off"], ["factory", "LEDs: Factory"]]) {
+      const o = document.createElement("option");
+      o.value = lv; o.textContent = ll;
+      ledSel.appendChild(o);
+    }
+    ledSel.value = entry.led_mode || "";
+
+    const sync = () => {
+      watcherDraft[pat] = _packWatcherEntry({
+        profile: sel.value,
+        detent_preset: detSel.value,
+        led_mode: ledSel.value,
+      });
+    };
+    sel.addEventListener("change", sync);
+    detSel.addEventListener("change", sync);
+    ledSel.addEventListener("change", sync);
+
     const del = document.createElement("button");
     del.type = "button";
     del.className = "small danger-text";
     del.textContent = "×";
     del.title = `Remove ${pat}`;
     del.addEventListener("click", () => { delete watcherDraft[pat]; renderWatchersList(); });
-    row.append(patInp, sel, del);
+    row.append(patInp, sel, detSel, ledSel, del);
     list.appendChild(row);
   }
 }

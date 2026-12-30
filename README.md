@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-178%20passing-3fb97a?style=flat-square" alt="178 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-179%20passing-3fb97a?style=flat-square" alt="179 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -80,7 +80,7 @@ python3 vkb-ac8-configurator.py --backup-nvram-zip ~/vkb-nvram-backup.zip --json
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
 - **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a hands-free **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) with confirmation chimes & green completion flash, system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`, including read-only controller firmware & NVRAM health).
 - **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
-- **Axis EMA Smoothing, 1-Click Suggested Deadzone & 2-Second Auto-Calibrator:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, **Apply Suggested DZ**, and a 1-click **Auto-Tune DZ (2s)** hands-off rest-noise & center-drift calibrator.
+- **Axis EMA Smoothing, Live Deadzone Overlays & 2-Second All-Axes Auto-Calibrator:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, **Apply Suggested DZ**, live deadzone-band & calibrated-center overlays on every Axis Monitor bar, and a 1-click **Auto-Tune All Axes (2s)** hands-off rest-noise & center-drift calibrator.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
 - **Automatic Config Snapshot History ("Time Machine") & Diff Previews:** Auto-keeps up to 30 timestamped snapshots before every save, import, library load, or reset, with field-level diff previews before applying snapshots, library profiles, or external imports.
 - **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded VKB diagrams with **Dark (Screen) / Light (Print Ink-Saver)** theme, **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, **Game Labels / Raw Codes**, **Swap L/R**, and **+ Aux** panel switchers (SVG & 2× PNG export).
@@ -110,8 +110,8 @@ python3 vkb-ac8-configurator.py --backup-nvram-zip ~/vkb-nvram-backup.zip --json
 
 ### Quality of Life
 - **In-game OSD alerts & optional audio cues:** Desktop notifications and subtle PipeWire chimes for Mode Dial, Detents, Shift, A1 Mode, and Pause.
-- **Auto profile switching** when a configured game launches, plus **Bundle Pack** export/import for sharing setups.
-- **Live conflict detector**, per-axis **Calibration Wizard**, and printable **Kneeboard Cheat Sheet**.
+- **Auto profile, detent & LED switching** when a configured game launches (Game Watchers support per-game Profile + STECS Detent Preset + Reactive/Stealth/Factory LED Mode), plus **Bundle Pack** export/import for sharing setups.
+- **Live conflict detector**, per-axis **Calibration Wizard**, and 1-click **Print / Save PDF** single-page landscape **Kneeboard Cheat Sheet** (including Stick, Throttle, Mode Dial, Detents, and Macros).
 - **Grab mode & pause combo:** Hide raw VKB devices from Proton, and hold `SYS + START` (`B1 + B2`) 1s in-game to pause.
 
 ## Screenshots

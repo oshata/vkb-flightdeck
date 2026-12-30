@@ -4523,6 +4523,102 @@ class HotasBridgeModeTests(unittest.TestCase):
                 self.assertTrue(man["read_only"])
                 self.assertTrue(man["dry_run"])
 
+    def test_v0320_all_axes_autotune_watchers_live_diff_and_print_kneeboard(self):
+        """v0.3.20: Axis Monitor DZ overlay, Watcher detent/LED actions, Live-vs-Backup NVRAM diff, Print PDF Kneeboard."""
+        import base64
+        import io
+        import zipfile
+        from port.nvram import diff_nvram
+
+        # 1. Watcher entry parsing & rich action matching (backwards-compatible with string entries)
+        h_spec = importlib.util.spec_from_file_location("vkb_ac8_hotas_v0320", ROOT / "vkb-ac8-hotas.py")
+        hotas_mod = importlib.util.module_from_spec(h_spec)
+        assert h_spec.loader is not None
+        h_spec.loader.exec_module(hotas_mod)
+
+        legacy = hotas_mod.parse_game_watcher_entry("my-dcs")
+        self.assertEqual(legacy, {"profile": "my-dcs", "detent_preset": "", "led_mode": ""})
+        rich = hotas_mod.parse_game_watcher_entry({"profile": "elite", "detent_preset": "Space 6DoF (50% Center)", "led_mode": "stealth"})
+        self.assertEqual(rich["detent_preset"], "Space 6DoF (50% Center)")
+        self.assertEqual(rich["led_mode"], "stealth")
+        watchers = {
+            "DCS.exe": "dcs-prof",
+            "EliteDangerous64.exe": {"profile": "", "detent_preset": "Space 6DoF (50% Center)", "led_mode": "reactive"},
+        }
+        m_act = hotas_mod.match_game_watcher_action(["/bin/wine EliteDangerous64.exe"], watchers)
+        self.assertIsNotNone(m_act)
+        self.assertEqual(m_act[0], "EliteDangerous64.exe")
+        self.assertEqual(m_act[1]["led_mode"], "reactive")
+        # Legacy match_game_watcher still works for string profile entries
+        self.assertEqual(hotas_mod.match_game_watcher(["DCS.exe"], watchers), ("DCS.exe", "dcs-prof"))
+
+        # 2. Enriched diff_nvram compares 0xFFFF HW axes, curves, HW buttons, LEDs
+        a = bytearray(4096)
+        a[0:2] = b"\xff\xff"
+        a[8:10] = (0x220C).to_bytes(2, "little")
+        a[0x040:0x048] = bytes([0xB1, 0x05, 0x02, 0x00, 0x20, 0x01, 0x00, 0x00])
+        a[0x0C0:0x140] = bytes([0x80] * 128)
+        a[0x140:0x142] = bytes([0x9C, 0x00])
+        a[0x3B8:0x3BE] = bytes([0x0A, 0x10, 0x00, 0x10, 0x40, 0x0A])
+        b = bytearray(a)
+        b[0x0C5] = 0x90
+        b[0x140] = 0x9D
+        b[0x3B8] = 0x02
+        drep = diff_nvram(bytes(a), bytes(b), ng=True)
+        self.assertFalse(drep["identical"])
+        self.assertEqual(drep["curve_changed_bytes"], 1)
+        self.assertGreaterEqual(len(drep["hw_buttons_diffs"]), 1)
+        self.assertGreaterEqual(len(drep["led_events_diffs"]), 1)
+        self.assertIn("v2.20.C", drep["fw_version_a"])
+
+        # 3. POST /api/hw/njoy32/diff-live (dry_run=1 with uploaded .zip backup)
+        cfg_mod = _load_configurator()
+        for needle in (
+            "Auto-Tune All Axes (2s)",
+            "Print / Save PDF",
+            "Per-Game Auto Profile, Detent &amp; LED Switchers",
+        ):
+            self.assertIn(needle, cfg_mod.HTML_PAGE)
+        css_txt = (ROOT / "ui" / "configurator.css").read_text(encoding="utf-8")
+        self.assertIn(".axis-meter-dz", css_txt)
+        self.assertIn("@page { size: landscape;", css_txt)
+        hw_html = (ROOT / "port" / "web_ui.html").read_text(encoding="utf-8")
+        self.assertIn('id="btn-njoy32-diff-live"', hw_html)
+
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as zf:
+            zf.writestr("mock_decrypted.bin", bytes(a))
+        z_b64 = base64.b64encode(zbuf.getvalue()).decode("ascii")
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0320-") as td:
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                req = urllib.request.Request(
+                    base + "/api/hw/njoy32/diff-live",
+                    data=json.dumps({"data_b64": z_b64, "dry_run": True}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                res = json.loads(opener.open(req, timeout=5).read().decode("utf-8"))
+                self.assertTrue(res["ok"])
+                self.assertTrue(res["read_only"])
+                self.assertTrue(res["identical"])
+                self.assertEqual(res["backup_member"], "mock_decrypted.bin")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

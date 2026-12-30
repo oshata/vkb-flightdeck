@@ -3,6 +3,14 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.20] - 2026-12-30
+
+### Added
+- **All-Axes `Auto-Tune All Axes (2s)` + Live Deadzone & Center Overlay in Axis Monitor** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/06-telemetry-init.js`): upgraded Axis Monitor bars with translucent green deadzone-band overlays (`.axis-meter-dz`), amber calibrated center ticks (`.axis-meter-cal-center`), role + active DZ labels, and a 1-click **Auto-Tune All Axes (2s)** button.
+- **Hardware Bench: Compare Live Controller vs. Saved `.zip`/`.bin` Backup (Read-Only)** (`port/nvram.py`, `port/web.py`, `port/web_ui.html`): enriched `diff_nvram()` with hardware-verified `0xFFFF` table diffs (`+0x040` HW axes, `+0x0C0` curves, `+0x140` HW button matrix, `+0x3B8` LED rules, and firmware version tags), added `POST /api/hw/njoy32/diff-live` supporting both `.bin` and multi-controller `.zip` backups, and added a 1-click **Diff Live Controller vs. Backup (Safe)** card in Hardware Bench Tab 2 (zero writes).
+- **Per-Game Watcher Actions (Auto-Apply Detent Preset & LED Mode on Launch)** (`vkb-ac8-hotas.py`, `ui/configurator.html`, `ui/js/04-stecs-gladiator.js`): extended Game Watchers with backwards-compatible per-game `detent_preset` and `led_mode` (`Reactive`, `Stealth Off`, `Factory`) actions so launching a watched sim can automatically apply your profile, STECS detent preset, and RAM LED mode together.
+- **1-Click Printable Single-Page Landscape Kneeboard (`Print / Save PDF`)** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/05-tools-modals.js`): added `@page { size: landscape; }` dense 3-column print layout, STECS 5-Position Mode Dial & Throttle Detent summary cards in `buildKneeboardDOM()`, and **Print / Save PDF** in the Kneeboard dialog.
+
 ## [0.3.19] - 2026-12-30
 
 ### Added

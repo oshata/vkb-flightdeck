@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.19"
+APP_VERSION = "0.3.20"
 
 
 def _resolve_icon_path(filename):
