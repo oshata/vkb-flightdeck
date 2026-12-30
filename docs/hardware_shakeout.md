@@ -21,7 +21,8 @@ Use this quick 5-minute guide once your **Gladiator EVO** and **STECS Mini** are
 | `(0, 0, 7)` | `constant` | Pure Blue | Verified Blue on both Gladiator EVO R & STECS Mini |
 | `(7, 4, 0)` | `fast_blink` | Amber fast blink | Verified Amber/Red on both sticks; fixed 24-bit `led_mode` bits `18..20` in `v0.3.14` |
 
-- [ ] Enable **Reactive LEDs `[Exp]`** in Tuning and verify Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial `1–5` transitions.
+- [x] Decoded `+0x3B0`/`+0x3B8` hardware NVRAM LED event table (`port/nvram.py`), verified live read-only **Restore Factory LEDs** (`scripts/led-watch-test.py --factory-restore`) and **Import Factory Palette** across both controllers (importing 6 factory states including two-color Shift), and added **Independent STECS Mode Dial LED (`#2`) Sync** + **Per-Device Routing**.
+- [x] Scanned mounted Windows drive (`/dev/sda3`, `0470EC5170EC4ACE`) read-only via `scripts/scan-windows-vkb.py`: parsed `VKBDevCfg-C_v0.93.89/zconfig.ini` (`Type=6`, `PID=012B`, `Version=2199`) and all 54 official `.vkb` firmware headers (`port/firmware_vkb.py`) comparing Gladiator EVO R (`v2.20.C`, up to date) and STECS Mini (`v2.19.9` vs `_STECS_Unified_v2_20_C.vkb`).
 
 ## 3. Bridge Feel, Profiler & Overlay
 - [x] Verified all 3 virtual output modes spawn real Linux kernel devices cleanly with both VKB controllers connected: `Microsoft X-Box 360 pad` (`uinput`), `Thrustmaster T.Flight Hotas 4` (`/dev/uhid`), and `VKB FlightDeck Combined HOTAS` (`0x231d:0xf001`, `uinput`) with `EVIOCGRAB` active (`grabbed=True`) and zero self-capture (`aux=""`).

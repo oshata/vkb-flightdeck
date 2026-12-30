@@ -1236,6 +1236,140 @@ class WebState:
         spec.loader.exec_module(mod)
         return mod.build_windows_scan_report(explicit_root, dry_run=dry_run)
 
+    def inspect_firmware_req(self, body: dict) -> dict:
+        """Read-only .vkb firmware header parser (uploaded base64 or mounted Windows drive scan)."""
+        from .firmware_vkb import parse_vkb_firmware_bytes
+
+        if isinstance(body, dict) and body.get("data_b64"):
+            raw = _decode_b64(str(body["data_b64"]))
+            fname = str(body.get("name") or "uploaded.vkb").strip() or "uploaded.vkb"
+            try:
+                parsed = parse_vkb_firmware_bytes(raw, filename=fname)
+            except ValueError as exc:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "invalid_vkb_firmware", str(exc)) from exc
+            return {"ok": True, "read_only": True, "bundles": [parsed]}
+        rep = self.scan_windows_drive(body if isinstance(body, dict) else {})
+        bundles: list[dict] = []
+        for sc in rep.get("scans") or []:
+            bundles.extend(sc.get("vkb_firmware_parsed") or [])
+        return {
+            "ok": True,
+            "read_only": True,
+            "mounted": bool(rep.get("mounted")),
+            "mount_points": list(rep.get("mount_points") or []),
+            "mount_hint": str(rep.get("mount_hint") or ""),
+            "bundles": bundles,
+        }
+
+    def njoy32_health_check(self, body: dict) -> dict:
+        """Strictly read-only controller health & firmware version comparison (zero writes)."""
+        import os
+        from .firmware_vkb import compare_controller_firmware, match_firmware_for_device
+
+        dry_run = _parse_bool(body.get("dry_run", False), name="dry_run") if isinstance(body, dict) else False
+        if dry_run or os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1":
+            return {
+                "ok": True,
+                "read_only": True,
+                "dry_run": True,
+                "controllers": [],
+                "windows_bundles_count": 0,
+            }
+        win_bundles: list[dict] = []
+        try:
+            win_rep = self.scan_windows_drive({"root": body.get("root")} if isinstance(body, dict) else {})
+            for sc in win_rep.get("scans") or []:
+                win_bundles.extend(sc.get("vkb_firmware_parsed") or [])
+        except Exception:
+            win_bundles = []
+
+        try:
+            import hid  # type: ignore
+        except Exception:
+            return {
+                "ok": True,
+                "read_only": True,
+                "dry_run": False,
+                "controllers": [],
+                "windows_bundles_count": len(win_bundles),
+            }
+
+        raw_devs = hid.enumerate() or []
+        seen_paths: set = set()
+        controllers: list[dict] = []
+        with self._lock:
+            for d in raw_devs:
+                if int(d.get("vendor_id") or 0) != 0x231D:
+                    continue
+                path = d.get("path")
+                if path in seen_paths:
+                    continue
+                seen_paths.add(path)
+                pid = int(d.get("product_id") or 0)
+                name = str(d.get("product_string") or f"0x231d:0x{pid:04x}").strip()
+                geom = probe_hidraw_feature_geometry(path)
+                rid, rsize = geom if geom else (0x59, 129)
+                cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+                lnk = None
+                try:
+                    lnk = HidLink.open(cfg)
+                    polls_ok = 0
+                    for _ in range(2):
+                        if lnk.get_feature(rsize):
+                            polls_ok += 1
+                    lnk.drain()
+                    cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+                    key15 = derive_njoy32_rc4_key(cpuid.data)
+                    lnk.drain()
+                    prof = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x0C00)
+                    plain = rc4_crypt(prof.data, key15)
+                    insp = inspect_nvram(prof.data, ng=True, rc4_key=key15)
+                    ver_u16 = int.from_bytes(plain[8:10], "little") if len(plain) >= 10 and plain[0:2] == b"\xff\xff" else 0
+                    led_evts = insp.get("led_events") or []
+                    led_sum = ", ".join(
+                        f"LED {e['led_id']} ({e['r1']},{e['g1']},{e['b1']}) {e['event_name']}"
+                        for e in led_evts[:4]
+                    )
+                    matched = match_firmware_for_device(pid, name, win_bundles)
+                    fw_cmp = compare_controller_firmware(ver_u16, matched)
+                    controllers.append({
+                        "product": name,
+                        "pid_hex": f"0x{pid:04x}",
+                        "path": path.decode("utf-8", errors="replace") if isinstance(path, bytes) else str(path),
+                        "report_id": rid,
+                        "report_size": rsize,
+                        "polls_ok": polls_ok,
+                        "crc_ok": bool(prof.crc_ok),
+                        "fw_version": insp.get("fw_version") or fw_cmp.get("live_version_str") or "",
+                        "fw_version_u16": ver_u16,
+                        "active_buttons": len(insp.get("buttons_ng") or []),
+                        "active_booleans": len(insp.get("booleans_ng") or []),
+                        "active_encoders_pov": len(insp.get("encoders_pov_ng") or []),
+                        "led_events_count": len(led_evts),
+                        "led_summary": led_sum,
+                        "firmware_comparison": fw_cmp,
+                    })
+                except Exception as exc:
+                    controllers.append({
+                        "product": name,
+                        "pid_hex": f"0x{pid:04x}",
+                        "path": path.decode("utf-8", errors="replace") if isinstance(path, bytes) else str(path),
+                        "error": str(exc),
+                    })
+                finally:
+                    if lnk is not None:
+                        try:
+                            lnk.close()
+                        except Exception:
+                            pass
+        return {
+            "ok": True,
+            "read_only": True,
+            "dry_run": False,
+            "controllers": controllers,
+            "windows_bundles_count": len(win_bundles),
+        }
+
     def read_njoy32_profile(self, body: dict) -> dict:
         """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00).
 
@@ -1623,6 +1757,8 @@ def handle_api_post(handler: BaseHTTPRequestHandler, state: WebState, *,
         "/monitor": state.monitor,
         "/zconfig/parse": state.parse_zconfig,
         "/zconfig/scan-windows": state.scan_windows_drive,
+        "/firmware/inspect": state.inspect_firmware_req,
+        "/njoy32/health-check": state.njoy32_health_check,
         "/nvram/inspect": state.inspect_nvram_req,
         "/nvram/diff": state.diff_nvram_req,
         "/njoy32/read-profile": state.read_njoy32_profile,

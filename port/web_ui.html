@@ -740,6 +740,18 @@
 
         <div class="card">
           <h2>
+            <span>Read-Only <code>.vkb</code> Firmware Bundle Inspector</span>
+            <button type="button" class="btn small primary" id="btn-vkb-fw-scan">Scan Windows .vkb Bundles &amp; Compare (Read-Only)</button>
+          </h2>
+          <p class="hint">100% read-only header &amp; version inspection — FlightDeck never enters bootloader mode or flashes firmware. Upload any <code>.vkb</code> file or compare connected controllers against bundles on your mounted Windows drive.</p>
+          <div class="form-grid" style="margin-bottom:8px;">
+            <label class="field">Inspect local <code>.vkb</code> file <input type="file" id="vkb-fw-file" accept=".vkb"></label>
+          </div>
+          <div id="vkb-fw-results" class="hint">Click <strong>Scan Windows .vkb Bundles &amp; Compare</strong> or choose a <code>.vkb</code> file above.</div>
+        </div>
+
+        <div class="card">
+          <h2>
             <span>Offline Mock Device (<code>port.mock.MockLink</code>)</span>
             <button type="button" class="btn small" id="mock-reset-btn">Reset Mock Memory</button>
           </h2>
@@ -1541,9 +1553,31 @@
               });
             }
           }
+          try {
+            const hc = await api("/api/njoy32/health-check", { method: "POST", body: "{}" });
+            for (const c of hc.controllers || []) {
+              if (c.error) continue;
+              items.push({
+                level: "ok",
+                text: `PASS  ${c.product} NVRAM — FW ${c.fw_version || "unknown"}, Profile CRC-16=${c.crc_ok}, ${c.active_buttons} physical btns (+0x800), ${c.active_booleans} booleans (+0x470), ${c.led_events_count} LED rule(s) (+0x3B8${c.led_summary ? ": " + c.led_summary : ""}).`,
+              });
+              const fc = c.firmware_comparison || {};
+              if (fc.status === "up_to_date") {
+                items.push({
+                  level: "ok",
+                  text: `INFO  ${c.product} firmware ${fc.live_version_str} is UP TO DATE with ${fc.bundle_filename} (${fc.bundle_date}).`,
+                });
+              } else if (fc.status === "update_available_on_disk") {
+                items.push({
+                  level: "warn",
+                  text: `INFO  ${c.product} is on ${fc.live_version_str} — newer bundle ${fc.bundle_filename} (${fc.bundle_version_str}, ${fc.bundle_date}) found on Windows drive (read-only check).`,
+                });
+              }
+            }
+          } catch { /* non-fatal on mock/non-NJoy32 */ }
           items.push({
             level: "info",
-            text: "INFO  To play games, switch to the Gladiator EVO R or STECS Mini tab above and click Start Bridge. Live on-device Backup/Restore needs cmd_* values from a Windows zconfig.ini.",
+            text: "INFO  To play games, switch to the Gladiator EVO R or STECS Mini tab above and click Start Bridge.",
           });
           selectTab($("tab-devices"));
           renderGuidedResults("Read-Only Hardware Check (No Writes Sent)", items);
@@ -1834,6 +1868,85 @@
 
       $("chk-show-all-hid").addEventListener("change", () => renderDevicesTable());
       $("scan-btn").addEventListener("click", () => scanDevices(false));
+
+      function renderVkbFirmwareResults(bundles, controllers) {
+        const host = $("vkb-fw-results");
+        if (!host) return;
+        host.textContent = "";
+        if (controllers && controllers.length) {
+          host.appendChild(makeSimpleTable(
+            `Connected Controller Firmware Comparison (${controllers.length})`,
+            ["Controller", "Live FW", "Matched .vkb Bundle", "Bundle FW / Date", "Status"],
+            controllers.map(c => {
+              const fc = c.firmware_comparison || {};
+              const stLabel = fc.status === "up_to_date"
+                ? "UP TO DATE"
+                : (fc.status === "update_available_on_disk" ? "NEWER ON DISK" : (fc.status === "newer_on_device" ? "NEWER ON DEVICE" : "NO BUNDLE"));
+              return [
+                c.product || c.pid_hex,
+                c.fw_version || c.error || "—",
+                fc.bundle_filename || "—",
+                fc.bundle_version_str ? `${fc.bundle_version_str} (${fc.bundle_date || ""})` : "—",
+                stLabel,
+              ];
+            }),
+          ));
+        }
+        if (bundles && bundles.length) {
+          host.appendChild(makeSimpleTable(
+            `Parsed .vkb Firmware Bundles (${bundles.length}, Read-Only)`,
+            ["File", "Family", "MCU", "Version", "Build Date", "Size", "SHA-256"],
+            bundles.slice(0, 60).map(b => [
+              b.filename,
+              b.family_tag,
+              b.mcu_gen,
+              `${b.version_str} (${b.version_hex})`,
+              `${b.build_date} ${b.build_time}`.trim(),
+              `${b.size} B`,
+              String(b.sha256 || "").slice(0, 12) + "…",
+            ]),
+          ));
+        } else {
+          const p = document.createElement("div");
+          p.textContent = "No .vkb firmware bundles found (mount your Windows drive or upload a .vkb file above).";
+          host.appendChild(p);
+        }
+      }
+
+      $("vkb-fw-file")?.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        try {
+          const b64 = await readFileToB64(e);
+          const res = await api("/api/firmware/inspect", {
+            method: "POST",
+            body: JSON.stringify({ name: f.name, data_b64: b64 }),
+          });
+          renderVkbFirmwareResults(res.bundles || [], []);
+          setStatus(`Parsed .vkb firmware header for ${f.name} (read-only).`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        }
+        e.target.value = "";
+      });
+
+      $("btn-vkb-fw-scan")?.addEventListener("click", async () => {
+        const btn = $("btn-vkb-fw-scan");
+        btn.disabled = true;
+        try {
+          setStatus("Scanning .vkb bundles & reading controller firmware versions (read-only)…", "ok");
+          const [fwRes, hcRes] = await Promise.all([
+            api("/api/firmware/inspect", { method: "POST", body: "{}" }),
+            api("/api/njoy32/health-check", { method: "POST", body: "{}" }).catch(() => ({ controllers: [] })),
+          ]);
+          renderVkbFirmwareResults(fwRes.bundles || [], hcRes.controllers || []);
+          setStatus(`Inspected ${(fwRes.bundles || []).length} .vkb bundle(s) across ${(hcRes.controllers || []).length} controller(s).`, "ok");
+        } catch (err) {
+          setStatus(err.message, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
 
       $("mock-partial-ack").addEventListener("change", async (e) => {
         try {

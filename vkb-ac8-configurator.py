@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.16"
+APP_VERSION = "0.3.17"
 
 
 def _resolve_icon_path(filename):
@@ -1727,6 +1727,7 @@ class Handler(BaseHTTPRequestHandler):
                 payload["paused"] = os.path.exists(PAUSE_PATH)
                 payload["sim_active"] = now < sim_override_until
                 payload["axes_active"] = axes_out
+                _enrich_mode_dial_hud_fields(payload, load_config())
                 self._json(200, payload)
         elif hw_handle_get(self, self.server.hw_state, prefix="/api/hw"):
             return
@@ -2284,6 +2285,99 @@ def cli_get_status(host="127.0.0.1", port=47892):
     }
 
 
+def _enrich_mode_dial_hud_fields(payload, cfg):
+    """Attach resolved mode_dial_slot (1..5) and mode_dial_rgb ([r,g,b] 0..7) for /hud pill tinting."""
+    from port.led import normalize_reactive_rules, resolve_mode_dial_slot
+
+    slot = resolve_mode_dial_slot(payload)
+    payload["mode_dial_slot"] = slot
+    if slot and 1 <= slot <= 5:
+        rules = normalize_reactive_rules((cfg or {}).get("reactive_led_palette"))
+        spec = rules.get(f"mode_dial_{slot}") or {}
+        rgb = spec.get("rgb") or (0, 7, 0)
+        payload["mode_dial_rgb"] = [int(rgb[0]), int(rgb[1]), int(rgb[2])]
+    else:
+        payload["mode_dial_rgb"] = None
+
+
+def cli_control_leds(spec, *, dry_run=False):
+    """Headless RAM-only LED control: 'off', 'factory', 'idle', or '<ids>:<r>,<g>,<b>[:<mode>]'."""
+    from port.led import (
+        LED_MODES,
+        build_led_test_report,
+        normalize_reactive_rules,
+        pack_led_entry,
+        parse_led_ids,
+        restore_factory_leds_from_nvram,
+        send_ram_leds_to_hardware,
+    )
+
+    raw = str(spec or "").strip()
+    low = raw.lower()
+    effective_dry = bool(dry_run) or (os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1")
+    if low == "factory":
+        hw_res = (
+            {"devices_updated": 0, "devices": [], "restored": {}}
+            if effective_dry
+            else restore_factory_leds_from_nvram()
+        )
+        return {"ok": True, "ram_only": True, "action": "factory", "dry_run": bool(dry_run), **hw_res}
+
+    if low in ("off", "stealth"):
+        ids = [0, 1, 2, 10, 11]
+        rgb = (0, 0, 0)
+        mode_name = "off"
+        action = "off"
+    elif low == "idle":
+        cfg_now = load_config()
+        ids = parse_led_ids(cfg_now.get("settings", {}).get("reactive_led_ids"), default=(0, 10))
+        rules = normalize_reactive_rules(cfg_now.get("reactive_led_palette"))
+        idle = rules.get("idle") or {"rgb": (0, 1, 4), "mode": "constant"}
+        rgb = tuple(int(c) for c in idle.get("rgb", (0, 1, 4)))
+        mode_name = str(idle.get("mode", "constant"))
+        action = "idle"
+    elif ":" in raw:
+        parts = raw.split(":")
+        if len(parts) not in (2, 3):
+            raise ValueError("Invalid --leds spec. Use 'off', 'factory', 'idle', or '<ids>:<r>,<g>,<b>[:<mode>]'")
+        ids = parse_led_ids(parts[0], default=())
+        if not ids:
+            raise ValueError(f"No valid LED IDs in {parts[0]!r}")
+        rgb_parts = [p.strip() for p in parts[1].split(",")]
+        if len(rgb_parts) != 3:
+            raise ValueError("RGB must have 3 comma-separated ints 0..7 (e.g. '7,0,0')")
+        try:
+            rgb = tuple(max(0, min(7, int(p))) for p in rgb_parts)
+        except ValueError as exc:
+            raise ValueError("RGB channels must be integers 0..7") from exc
+        mode_name = parts[2].strip().lower() if len(parts) == 3 and parts[2].strip() else "constant"
+        if mode_name not in LED_MODES:
+            raise ValueError(f"Unknown LED mode {mode_name!r}; expected one of: {', '.join(LED_MODES)}")
+        action = "set"
+    else:
+        raise ValueError(
+            f"Unknown --leds spec {raw!r}. Use 'off', 'factory', 'idle', or '<ids>:<r>,<g>,<b>[:<mode>]'"
+        )
+
+    lm = LED_MODES[mode_name]
+    entries = [pack_led_entry(lid, rgb[0], rgb[1], rgb[2], color_mode=0, led_mode=lm) for lid in ids]
+    rep = build_led_test_report(entries, report_id=0x59, report_size=129, nonce=(0x11, 0x22))
+    crc = rep[3] | (rep[4] << 8)
+    hw_res = {"devices_updated": 0, "devices": []} if effective_dry else send_ram_leds_to_hardware(entries)
+    return {
+        "ok": True,
+        "ram_only": True,
+        "action": action,
+        "led_ids": ids,
+        "rgb": list(rgb),
+        "mode": mode_name,
+        "crc_hex": f"0x{crc:04x}",
+        "dry_run": bool(dry_run),
+        "devices_updated": int(hw_res.get("devices_updated", 0)),
+        "devices": list(hw_res.get("devices", [])),
+    }
+
+
 def cli_switch_profile(name):
     """Load saved profile `name` and apply it as the active config (triggers bridge hot-reload)."""
     safe = safe_profile_name(name)
@@ -2319,9 +2413,29 @@ def main(argv=None):
                     help="list saved FlightDeck profile names and exit")
     ap.add_argument("--switch-profile", metavar="NAME",
                     help="headlessly activate a saved profile (triggers live bridge hot-reload) and exit")
+    ap.add_argument("--leds", metavar="SPEC",
+                    help="RAM-only LED control: 'off', 'factory', 'idle', or '<ids>:<r>,<g>,<b>[:<mode>]' (zero flash writes)")
+    ap.add_argument("--leds-dry-run", action="store_true",
+                    help="preview --leds frame without sending USB HID reports")
     ap.add_argument("--json", action="store_true",
-                    help="emit machine-readable JSON for --status, --list-profiles, or --switch-profile")
+                    help="emit machine-readable JSON for --status, --list-profiles, --switch-profile, or --leds")
     args = ap.parse_args(argv)
+
+    if args.leds is not None:
+        try:
+            res = cli_control_leds(args.leds, dry_run=args.leds_dry_run)
+        except ValueError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
+            else:
+                print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            dry_tag = " [dry-run]" if res.get("dry_run") else ""
+            print(f"LEDs ({res['action']}{dry_tag}): updated {res.get('devices_updated', 0)} controller(s)")
+        return 0
 
     if args.list_profiles:
         names = list_profiles()
@@ -2470,4 +2584,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

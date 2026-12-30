@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-175%20passing-3fb97a?style=flat-square" alt="175 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-176%20passing-3fb97a?style=flat-square" alt="176 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -86,10 +86,10 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Custom Game Labels, Markdown/Reddit Export & `?` Cheatsheet:** Override action names for any custom sim (`Custom Labels…`), copy formatted Reddit/Discord Markdown tables alongside `VKB1:…` share codes, press `?` for a quick shortcuts reference, and watch a live input dot inside the Multi-Point Custom Curve Editor.
 - **Cross-Desktop Linux Tray & Packaging Recipes:** `vkb-tray.py` auto-selects `AyatanaAppIndicator3`, `AppIndicator3`, or `Gtk.StatusIcon` (with `--check-env`), OSD notifications fall back to `gdbus` when `notify-send` is missing, plus `scripts/install-linux.sh` and reference recipes in [`packaging/`](packaging/README.md).
 - **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
-- **Headless CLI Status & Profile Switcher:** Run `--status`, `--list-profiles`, and `--switch-profile <name>` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
+- **Headless CLI Status, Profile & LED Control:** Run `--status`, `--list-profiles`, `--switch-profile <name>`, and `--leds off | factory | idle | "<ids>:<r>,<g>,<b>[:<mode>]"` (with optional `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).
 - **Reactive Cockpit LEDs, Independent STECS Mode Dial Sync, Two-Color Modes & Factory Palette Import:** Hardware-verified RAM-only LED driver (`0xA5 0x0A`, zero flash writes) with **Per-Device Stick vs. Throttle** targeting (`10` vs `0, 2`), **Independent STECS Mode Dial LED (`LED 2`) Sync**, an interactive **Identify My LEDs (`0–31`)** scanner, **Two-Color Alternating (`Color 1 ↔ 2` / `Color 1 + 2`)** rules, live hardware **Test** previews, 1-click **Stealth (All LEDs Off)** & **Restore Factory LEDs** in Tuning/Palette/Tray, and 1-click read-only NVRAM (`+0x3B8`) **Import Factory Palette**.
-- **Second-Monitor / OBS Telemetry HUD (`/hud`) & URL Builder:** Standalone overlay (`?transparent=1`, `?compact=1`, `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, `?scale=`) plus an interactive **OBS / HUD Overlay Builder** modal with live preview showing stick crosshair, throttle needle, detents, Mode Dial, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
+- **Second-Monitor / OBS Telemetry HUD (`/hud`) & URL Builder:** Standalone overlay (`?transparent=1`, `?compact=1`, `?hide_top=1`, `?hide_trim=1`, `?hide_ann=1`, `?scale=`) plus an interactive **OBS / HUD Overlay Builder** modal with live preview showing stick crosshair, throttle needle, detents, RGB-synced Mode Dial badge, Trim, active buttons, and **Cockpit Annunciators** (incl. `BRK` and aircraft name).
 - **True Sim Telemetry Sync (Elite + Star Citizen + DCS + X-Plane + MSFS):** Reads Elite Dangerous `Status.json`, Star Citizen `Game.log`, X-Plane binary `DATA` UDP, DCS World `Export.lua` UDP, and an optional MSFS SimConnect UDP bridge script (`/api/sim-telemetry/msfs-bridge`) to drive `/hud` annunciators and sim-synced Reactive Cockpit LEDs.
 - **Community Profile Library & In-App Browser:** Searchable browser with 8 curated starter profiles across Arcade, Combat Sim, Space Sim, and Civilian setups — preserves your personal `pdf_slots`, calibration, watchers, and Mode Dial mappings.
 - **Axis Jitter & Polling-Rate (Hz) Profiler:** Real-time polling rate, peak jitter %, suggested deadzone, and live sparkline inside Axis Monitor & Tester.
@@ -172,7 +172,7 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 175 tests passing
+python3 -m unittest discover -s tests -q   # 176 tests passing
 ```
 
 #### Project Layout
@@ -183,10 +183,10 @@ python3 -m unittest discover -s tests -q   # 175 tests passing
 | `ui/` | Split frontend assets (`configurator.html`, `configurator.css`, `ui/js/01-*.js`..`06-*.js`) |
 | `vkb-ac8-hotas.py` | `evdev` → `uinput` (Xbox + Keyboard + Mouse) / `uhid` (T.Flight Hotas 4) daemon |
 | `vkb-tray.py` | KDE Plasma / AppIndicator3 system tray applet |
-| `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `led`, `sim_export`, `sim_import`, `sim_telemetry`, `simulator`, `snapshots`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
+| `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `firmware_vkb`, `led`, `sim_export`, `sim_import`, `sim_telemetry`, `simulator`, `snapshots`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `hardware_shakeout.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `update-appimage.sh`, `install-linux.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `led-watch-test.py`, `scan-windows-vkb.py`, `vkb-capture-helper.sh` |
-| `tests/` | 175 offline unit & integration tests |
+| `tests/` | 176 offline unit & integration tests |
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development & safety guidelines.
 

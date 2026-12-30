@@ -10,7 +10,7 @@
   - Parameter size is driven by `DAT_00f08dd4` (commonly `0x400` = 1024 B fallback in `ShortCMD_X` @ `0x4117xx` when `DAT_00f081a4 == 0`), stored around in-memory base `0xf08de8`.
   - Reads (`sub_411e40.c`) and writes (`sub_41015c.c`) run in-place XOR encryption (`FUN_004e9a58`, logged as `"SYS_Encode"`) when `DAT_00f0897b != 0`, keyed by a 16-byte (`0x10`) CPUID-derived buffer `DAT_00f08b5e` populated by `ReadCPUID_N_times` (which requests `0x78` = 120 bytes via Engine B and checks CRC-32 via `FUN_004e9468`).
 - **Next-Gen NVRAM (`DAT_00f081a3 != 0` — Gladiator EVO / STECS / GNX / BlackBox Mk3):**
-  - `sub_41015c.c` explicitly clears `DAT_00f0897b = 0` — **profile blocks are NOT RC4-encrypted** on NG controllers.
+  - **Hardware-Verified Update (`2026-12-30` on real Gladiator EVO R `v2.20.C` & STECS Mini `v2.19.9`):** On live `RID=0x59` NJoy32 `Type=6` reads (`cmd=0x02`, `3072 B`), wire payloads **are** `SYS_Encode` RC4-encrypted using the 15-byte per-device key derived from `cmd_READ_CPUID` (`0x0B`, `120 B`) bytes `[0x58:0x68]` RC4-encrypted with the 13-byte master key `f9 14 62 a0 d2 6c 8d 4e 88 c6 b0 4c 29` (`0x411050` / `0x41107c`). Decrypting yields a `0xFFFF`-headed `3072 B` plaintext block with the little-endian BCD firmware version at `+0x008..+0x009` (`0x220C` = `v2.20.C`, `0x2199` = `v2.19.9`).
 
 ## 2. Cryptographic Routine (`sub_4e9a58.c`)
 
@@ -40,6 +40,9 @@ When reading or writing on Next-Gen hardware:
 | `+0x270` | `0xf0c858` | var (6 B/entry) | Encoders / POV-to-Buttons records (`[+0] & 7` mode, `[+4] & 0x7F` base button index) | **A** (layout) / **C** (fields) |
 | `+0x2B9..+0x2BF` | `0xf0c8a1..0xf0c8a7` | `7` | Trim / SubShift / Global Shift header (`+0x2B9 >> 1` base btn, `+0x2BB & 1` enable, `+0x2BD` secondary mode) | **A** |
 | `+0x2C0` | `0xf0c8a8` | var | HAT / Axis2Btn mapping table (`+0x2C1 >> 1` target button) | **A** |
+| `+0x330..+0x3AF` | `0xf09118` | `0x80` (128 B) | **8 × 16-byte Axis Descriptors** (`rec[0] & 0x80` enabled, `rec[1] & 0x0F` MPL, `rec[2] & 0x1F` sensor type) — present in `0xFFFF`-headed `3072 B` NG dumps too | **A (HW verified)** |
+| `+0x3B0..+0x3B7` | — | `8` | **Hardware LED Brightness Header** (`0c 40 40 00 ...` on Gladiator EVO R, `0c 7f 7f 00 ...` on STECS Mini) | **A (HW verified)** |
+| `+0x3B8..+0x477` | — | `0xC0` (192 B) | **32 × 6-byte Hardware LED Event Table**: `[u24_0, u24_1, u24_2, event_id, param1, led_id_flags]` where `u24` uses the exact 24-bit bitfield in §5 (`event_id`: `0x01`=Zero/Always On, `0x04`=Sys/Cal Fault, `0x0D`=Shift Active, `0x1E`=POV/Ministick Mode, `0x26`=Rotary Mode Dial `param1=1..5`; `led_id = rec[5] & 0x7F`). Verified physical IDs: Gladiator EVO R (`0`=Base Blue, `10`=Grip Top RGB, `11`=Grip Red A1), STECS Mini (`0`=Base Status, `2`=Rotary Mode Dial RGB, `12`=Aux RGB). | **A (HW verified)** |
 | `+0x470` | `0xf0ca58` | `stride = 8` | Boolean / Virtual Switch / Axis-to-Button records: `rec[3]` = target button (`0xFF` = unused), `u16_le(rec[5:7]) & 0x7C0` = function code (`!= 0` active; `0x340` multi-step), `rec[5] & 2` = virtual layer, `(rec[6] & 0x78) >> 3` = span | **A** |
 | `+0x6C0..+0x7BF` | `0xf0cca8` | `0x100` (256 B) | Auxiliary / Macro table copied via `DAT_00f08ddc = 0x100` ↔ `0xf0f648` | **A** (layout) / **C** (fields) |
 | `+0x800..+0x97F` | `0xf0cde8` | `0x180` (384 B) | **128 × 3-byte Physical Button Mapping Table** (`0xf0f2e8`): `opcode = b0 >> 3` (`0` std, `3` logical btn/shift/tempo, `4`/`0x0C` two-slot consuming `idx + 1`), `submode = b0 & 7`, `param = b1 & 0x7F`, `flags = b2` | **A** |
@@ -72,3 +75,18 @@ RAM-only (zero flash writes). Disassembled directly from `VKBDevCfg-C.exe` v0.93
     - `u24` bits `9..11`: `r2` (`0..7`), bits `12..14`: `g2` (`0..7`), bits `15..17`: `b2` (`0..7`)
     - `u24` bits `18..20`: `led_mode` (`0=off, 1=constant, 2=slow_blink, 3=fast_blink, 4=ultra_fast`)
     - `u24` bits `21..23`: `color_mode` (`0=color1, 1=color2, 2=color1/2, 3=color1+2, 4=color1-2`)
+
+## 6. `.vkb` Firmware Container Header Layout (`0x00..0x4F`, Grade A — Verified across 54 Official VKB Bundles)
+
+Read-only parser implemented in `port/firmware_vkb.py` (FlightDeck never enters bootloader mode or flashes firmware). Verified across all 54 official `.vkb` files in `VKBDevCfg-C_v0.93.89/v2_20_C/`:
+
+| Offset | Size | Field | Observed Examples |
+| --- | --- | --- | --- |
+| `0x00..0x0A` | `11 B` | ASCII device / MCU family tag | `GLADIATORG4`, `S_TECS G4  `, `NXT MODULE `, `GLADIATOR  `, `Black_Mamba` |
+| `0x0B` | `1 B` | Copyright marker | `0xA9` (`©`) |
+| `0x0C..0x0F` | `4 B` | Null-terminated vendor tag | `NXT\0` or `VKB\0` |
+| `0x10..0x11` | `2 B` | Little-endian BCD firmware version (matches NVRAM `+0x008`) | `0x220C` → `v2.20.C` |
+| `0x12..0x1D` | `12 B` | Null-terminated ASCII build date | `Mar 26 2026`, `Jan  9 2026` |
+| `0x1E..0x27` | `10 B` | Null-terminated ASCII build time | `23:22:57`, `19:33:43` |
+| `0x28..0x4F` | `40 B` | Null-terminated copyright / URL | `(c) Alex Oz 2012 www.vkb-pro.com` |
+| `0x50..EOF` | var | Encrypted firmware payload (16-byte aligned) | `82,528 B` (`_Gladiator_EVO_v2_20_C.vkb`), `84,704 B` (`_STECS_Unified_v2_20_C.vkb`) |

@@ -1421,3 +1421,20 @@ Recovered with `tools/slot_loader.py EXE disasm/text.asm 0xf07740 0xf07820`
 `tools/pe_read.py EXE --dwords START END`. This turns every **B** API label in
 §9 into **A** and closes §6 item 6 (reply direction) and the
 `GetFeature` vs `GetInputReport` question: see §9.
+
+### 11.3 Hardware-verified Linux `RID=0x59` summary (`2026-12-30`)
+
+Verified read-only on real **Gladiator EVO R (`0x231d:0x0200`, `v2.20.C`)** and
+**STECS Mini (`0x231d:0x012b`, `v2.19.9`)** controllers plus Windows
+`VKBDevCfg-C_v0.93.89/zconfig.ini` (`[Device] Type=6`, `Read_Delay1=0`,
+`Read_Delay2=0`, `PartialWrite=0`):
+
+- Feature report geometry on Linux `hidraw`: `ReportID=0x59`, `FeatureReportLen=129 B`.
+- NJoy32 `Type=6` read-only commands confirmed live with `CRC-16/MODBUS ok=True`:
+  `cmd_READ_CPUID=0x0B` (`120 B`) and `cmd_READ_PARAM=0x02` (`3072 B`), with
+  in-memory `SYS_Encode` RC4 decryption (`port/nvram.py`) recovering `+0x008`
+  BCD firmware version, `+0x330` axes, `+0x3B0/+0x3B8` hardware LED event table,
+  `+0x470` booleans, and `+0x800` physical buttons (see `docs/profile_layout.md`).
+- RAM-only LED control (`0xA5 0x0A`, `ProfileIDChange` @ `0x423954`, zero flash
+  writes) confirmed visually on both controllers using the exact contiguous
+  24-bit entry bitfield from `0x436881..0x43694a` (`port/led.py`).

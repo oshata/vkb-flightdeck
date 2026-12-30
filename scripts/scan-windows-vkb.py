@@ -34,12 +34,14 @@ def _find_mounted_roots(explicit_root: str | None = None) -> tuple[list[pathlib.
 
 def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 8) -> dict:
     from port.capture import parse_usbpcap_bytes
+    from port.firmware_vkb import parse_vkb_firmware_bytes
     from port.zconfig import parse_zconfig_ini
 
     zconfigs: list[dict] = []
     pcaps: list[dict] = []
     cfgs: list[str] = []
     fw_files: list[str] = []
+    fw_parsed: list[dict] = []
     exes: list[dict] = []
     base_parts = len(root.parts)
 
@@ -80,6 +82,12 @@ def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 8) -> dict:
                 cfgs.append(str(fpath))
             elif low.endswith(".vkb"):
                 fw_files.append(str(fpath))
+                try:
+                    info = parse_vkb_firmware_bytes(fpath.read_bytes(), filename=fpath.name)
+                    info["path"] = str(fpath)
+                    fw_parsed.append(info)
+                except Exception:
+                    pass
             elif low.startswith("vkbdevcfg") and low.endswith(".exe"):
                 try:
                     exes.append({"path": str(fpath), "size": fpath.stat().st_size})
@@ -91,6 +99,7 @@ def scan_windows_vkb_artifacts(root: pathlib.Path, max_depth: int = 8) -> dict:
         "pcap_files": pcaps,
         "vkb_cfg_files": cfgs,
         "vkb_firmware_files": sorted(fw_files),
+        "vkb_firmware_parsed": sorted(fw_parsed, key=lambda x: (x.get("family_tag", ""), x.get("filename", ""))),
         "vkbdevcfg_exes": exes,
     }
 

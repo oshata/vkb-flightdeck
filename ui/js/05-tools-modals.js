@@ -1838,10 +1838,13 @@ let bridgeServiceInstalled = false;
 
 function updateSetupCliCommands() {
   const prof = document.getElementById("setup-cli-profile")?.value || "my-profile";
+  const ledSpec = document.getElementById("setup-cli-leds-mode")?.value || "off";
   const swEl = document.getElementById("setup-cli-switch-cmd");
   const stEl = document.getElementById("setup-cli-status-cmd");
+  const ldEl = document.getElementById("setup-cli-leds-cmd");
   if (swEl) swEl.value = `${setupCliPrefix} --switch-profile "${prof}"`;
   if (stEl) stEl.value = `${setupCliPrefix} --status --json`;
+  if (ldEl) ldEl.value = `${setupCliPrefix} --leds "${ledSpec}"`;
 }
 
 async function refreshSetupStatus() {
@@ -1982,6 +1985,15 @@ document.getElementById("mig-import-file")?.addEventListener("change", async (e)
   }
 });
 document.getElementById("setup-cli-profile")?.addEventListener("change", updateSetupCliCommands);
+document.getElementById("setup-cli-leds-mode")?.addEventListener("change", updateSetupCliCommands);
+document.getElementById("btn-copy-cli-leds")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("setup-cli-leds-cmd").value || "");
+    showToast("Copied --leds CLI command!");
+  } catch {
+    showToast("Copy failed — select command manually.", true);
+  }
+});
 document.getElementById("btn-copy-cli-switch")?.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(document.getElementById("setup-cli-switch-cmd").value || "");

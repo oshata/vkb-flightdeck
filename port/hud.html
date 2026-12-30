@@ -282,10 +282,24 @@
         conn.className = "pill " + (d.bridge_running ? "ok" : "warn");
 
         document.getElementById("hud-mode").textContent = String(d.output_mode || "xbox").toUpperCase();
-        const dial = d.active_mode_dial || "";
+        const dial = d.active_mode_dial || (d.mode_dial_slot ? `Pos ${d.mode_dial_slot}` : "");
         const dialEl = document.getElementById("hud-dial");
         dialEl.textContent = dial ? `DIAL: ${dial}` : "DIAL: —";
         dialEl.classList.toggle("on", Boolean(dial));
+        if (dial && Array.isArray(d.mode_dial_rgb) && d.mode_dial_rgb.length === 3) {
+          const ch = v => Math.round((Math.max(0, Math.min(7, Number(v || 0))) / 7) * 255);
+          const r = ch(d.mode_dial_rgb[0]);
+          const g = ch(d.mode_dial_rgb[1]);
+          const b = ch(d.mode_dial_rgb[2]);
+          const fgR = Math.max(85, r), fgG = Math.max(85, g), fgB = Math.max(85, b);
+          dialEl.style.borderColor = `rgb(${fgR}, ${fgG}, ${fgB})`;
+          dialEl.style.color = `rgb(${fgR}, ${fgG}, ${fgB})`;
+          dialEl.style.background = `rgba(${r}, ${g}, ${b}, 0.22)`;
+        } else {
+          dialEl.style.borderColor = "";
+          dialEl.style.color = "";
+          dialEl.style.background = "";
+        }
 
         const a1 = String(d.a1_mode || (d.a1_hat_mode ? "hat" : "analog")).toUpperCase();
         const a1El = document.getElementById("hud-a1");

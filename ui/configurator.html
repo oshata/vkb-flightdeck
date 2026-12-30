@@ -976,6 +976,16 @@
         <input id="setup-cli-status-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11px;" />
         <button id="btn-copy-cli-status" type="button" class="small">Copy Status</button>
       </div>
+      <div style="display:grid;grid-template-columns:150px 1fr auto;gap:6px;align-items:center;">
+        <select id="setup-cli-leds-mode" class="bar-sel" aria-label="LED CLI preset" style="height:28px;font-size:11px;">
+          <option value="off">Stealth (LEDs Off)</option>
+          <option value="factory">Restore Factory LEDs</option>
+          <option value="idle">Profile Idle LEDs</option>
+          <option value="10:7,0,0:fast_blink">Red Alert Blink</option>
+        </select>
+        <input id="setup-cli-leds-cmd" type="text" readonly class="dlg-input" style="margin-bottom:0;font-family:var(--mono);font-size:11px;" />
+        <button id="btn-copy-cli-leds" type="button" class="small">Copy LEDs</button>
+      </div>
     </div>
     <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel);display:grid;gap:7px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -1301,6 +1311,7 @@
         <code>--status --json</code><span>Print live bridge, game, coverage, and profile JSON</span>
         <code>--list-profiles</code><span>List all saved profile names</span>
         <code>--switch-profile X</code><span>Activate saved profile X and trigger bridge hot-reload</span>
+        <code>--leds off|factory|idle</code><span>RAM-only cockpit LED blackout, factory NVRAM restore, or custom RGB</span>
       </div>
     </div>
   </div>

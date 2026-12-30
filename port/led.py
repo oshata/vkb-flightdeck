@@ -415,18 +415,38 @@ def restore_factory_leds_from_nvram(
     return {"devices_updated": len(updated_names), "devices": updated_names, "restored": restored}
 
 
+def resolve_mode_dial_slot(state: dict) -> int | None:
+    """Resolve active STECS Mode Dial slot (1..5) from active_mode_dial text or latched B3..B7."""
+    import re
+
+    st = state or {}
+    dial_txt = str(st.get("active_mode_dial") or "")
+    m = re.search(r"([1-5])", dial_txt)
+    if m:
+        return int(m.group(1))
+    held_thr = None
+    held = st.get("held")
+    if isinstance(held, dict):
+        held_thr = held.get("throttle")
+    if held_thr is None:
+        held_thr = st.get("held_throttle")
+    if isinstance(held_thr, (list, tuple, set)):
+        for b in held_thr:
+            bs = str(b).strip()
+            if bs in ("3", "4", "5", "6", "7"):
+                return int(bs) - 2
+    return None
+
+
 def compute_mode_dial_led_entry(
     state: dict,
     rules: dict | None = None,
     dial_led_id: int = 2,
 ) -> bytes:
     """Compute the 4-byte LED entry for the STECS Mode Dial LED (default LED #2)."""
-    import re
-
     tbl = rules or DEFAULT_REACTIVE_RULES
-    dial_txt = str((state or {}).get("active_mode_dial") or "")
-    m = re.search(r"([1-5])", dial_txt)
-    key = f"mode_dial_{m.group(1)}" if m else "mode_dial_1"
+    slot = resolve_mode_dial_slot(state)
+    key = f"mode_dial_{slot}" if slot else "mode_dial_1"
     spec = tbl.get(key) or DEFAULT_REACTIVE_RULES.get(key) or DEFAULT_REACTIVE_RULES["mode_dial_1"]
     r, g, b = spec.get("rgb", (0, 7, 0))
     r2, g2, b2 = spec.get("rgb2", (0, 0, 0))
@@ -578,9 +598,9 @@ def compute_reactive_led_entries(
     elif a1_mode == "mouse":
         key = "a1_mouse"
     else:
-        m = re.search(r"([1-5])", dial_txt)
-        if m:
-            key = f"mode_dial_{m.group(1)}"
+        slot = resolve_mode_dial_slot(st)
+        if slot:
+            key = f"mode_dial_{slot}"
         else:
             key = "idle"
 

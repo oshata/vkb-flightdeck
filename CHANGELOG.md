@@ -3,6 +3,15 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.17] - 2026-12-30
+
+### Added
+- **Read-Only `.vkb` Firmware Bundle Inspector & Live Controller Version Comparison** (`port/firmware_vkb.py`, `scripts/scan-windows-vkb.py`, `port/web.py`, `port/web_ui.html`): pure-stdlib read-only parser for official VKB `.vkb` firmware headers (`0x00..0x4F`: device/MCU family tag, `0xA9` marker, BCD firmware version matching NVRAM `+0x008`, build date/time, payload size, SHA-256/CRC-32) — verified across all 54 official `.vkb` files on your mounted Windows drive, with a **Read-Only `.vkb` Firmware Bundle Inspector** card in Hardware Bench Tab 1 comparing live controller firmware against bundles on disk (zero bootloader/flashing).
+- **Richer 1-Click "Check My VKB Hardware (Safe)" NVRAM & Firmware Report** (`POST /api/hw/njoy32/health-check`, `port/web.py`, `port/web_ui.html`): one read-only click now reports each plugged-in VKB controller's exact firmware version (`v2.20.C` / `v2.19.9`), `CRC-16/MODBUS` status, decoded `+0x800` physical buttons, `+0x470` booleans, `+0x3B8` hardware LED rules, and `.vkb` firmware comparison (`UP TO DATE` on Gladiator EVO R vs. `NEWER ON DISK` on STECS Mini).
+- **Headless CLI LED Control (`--leds`) & Setup Shortcuts** (`vkb-ac8-configurator.py`, `ui/configurator.html`, `ui/js/05-tools-modals.js`): added `--leds off | factory | idle | "<ids>:<r>,<g>,<b>[:<mode>]"` (plus `--leds-dry-run` and `--json`, and fixed `sys.exit(main())` exit code propagation) with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates** and `?` Shortcuts.
+- **Synced `/hud` Mode Dial Pill Color with STECS Mode Dial LED Palette** (`port/led.py`, `vkb-ac8-hotas.py`, `vkb-ac8-configurator.py`, `port/hud.html`): detects the active Mode Dial position from `active_mode_dial` or latched physical STECS buttons `B3`–`B7`, exposing `mode_dial_slot` + `mode_dial_rgb` in `/api/last-input` so the `/hud` **DIAL** badge glows in the exact color of your physical STECS Mode Dial LED.
+- **Updated Reverse-Engineering Spec Documentation** ([docs/profile_layout.md](docs/profile_layout.md), [docs/protocol_spec.md](docs/protocol_spec.md), [docs/hardware_shakeout.md](docs/hardware_shakeout.md)): documented hardware-verified `SYS_Encode` RC4 decryption on `RID=0x59`, `+0x330` axes, `+0x3B0/+0x3B8` LED tables, Gladiator/STECS LED ID maps, Windows `zconfig.ini` `Type=6` findings, and the `.vkb` firmware container header format.
+
 ## [0.3.16] - 2026-12-30
 
 ### Added

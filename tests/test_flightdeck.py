@@ -4188,6 +4188,146 @@ class HotasBridgeModeTests(unittest.TestCase):
                     old_dir, old_cfg, old_prof, old_pause
                 )
 
+    def test_v0317_firmware_vkb_health_check_cli_leds_and_hud_dial_rgb(self):
+        """v0.3.17: Read-only .vkb parser/comparator, health-check API, --leds CLI, and /hud Mode Dial RGB."""
+        import base64
+        import subprocess
+        import sys
+        from port.firmware_vkb import (
+            compare_controller_firmware,
+            format_vkb_bcd_version,
+            match_firmware_for_device,
+            parse_vkb_firmware_bytes,
+        )
+        from port.led import resolve_mode_dial_slot
+
+        def _make_vkb(family: bytes, vendor: bytes, ver_u16: int, date_s: bytes, time_s: bytes) -> bytes:
+            hdr = bytearray(0x50)
+            hdr[0x00:0x0B] = family.ljust(11, b" ")[:11]
+            hdr[0x0B] = 0xA9
+            hdr[0x0C:0x0F] = vendor.ljust(3, b"\x00")[:3]
+            hdr[0x10:0x12] = int(ver_u16).to_bytes(2, "little")
+            hdr[0x12:0x12 + len(date_s)] = date_s
+            hdr[0x1E:0x1E + len(time_s)] = time_s
+            copy_s = b"(c) Alex Oz 2012 www.vkb-pro.com"
+            hdr[0x28:0x28 + len(copy_s)] = copy_s
+            return bytes(hdr) + (b"\xAB" * 64)
+
+        # 1. .vkb parser, matcher, and version comparator
+        self.assertEqual(format_vkb_bcd_version(0x220C), "v2.20.C")
+        self.assertEqual(format_vkb_bcd_version(0x2199), "v2.19.9")
+        b_evo = parse_vkb_firmware_bytes(
+            _make_vkb(b"GLADIATORG4", b"NXT", 0x220C, b"Mar 26 2026", b"23:22:57"),
+            filename="_Gladiator_EVO_v2_20_C.vkb",
+        )
+        b_stecs = parse_vkb_firmware_bytes(
+            _make_vkb(b"S_TECS G4", b"VKB", 0x220C, b"Jan  9 2026", b"19:33:43"),
+            filename="_STECS_Unified_v2_20_C.vkb",
+        )
+        self.assertEqual(b_evo["mcu_gen"], "STM32G4")
+        self.assertEqual(b_evo["version_str"], "v2.20.C")
+        self.assertEqual(b_stecs["family_tag"], "S_TECS G4")
+        self.assertEqual(b_stecs["payload_size"], 64)
+
+        m_evo = match_firmware_for_device(0x0200, "VKBsim Gladiator EVO R", [b_evo, b_stecs])
+        m_stecs = match_firmware_for_device(0x012B, "S-TECS MODERN THROTTLE MINI", [b_evo, b_stecs])
+        self.assertEqual(m_evo["filename"], "_Gladiator_EVO_v2_20_C.vkb")
+        self.assertEqual(m_stecs["filename"], "_STECS_Unified_v2_20_C.vkb")
+        self.assertEqual(compare_controller_firmware(0x220C, m_evo)["status"], "up_to_date")
+        self.assertEqual(compare_controller_firmware(0x2199, m_stecs)["status"], "update_available_on_disk")
+
+        # 2. resolve_mode_dial_slot from active_mode_dial AND latched STECS B3..B7
+        self.assertEqual(resolve_mode_dial_slot({"active_mode_dial": "Pos 4: Elite"}), 4)
+        self.assertEqual(resolve_mode_dial_slot({"held": {"throttle": ["5"]}}), 3)
+        self.assertIsNone(resolve_mode_dial_slot({"held": {"throttle": ["1"]}}))
+
+        # 3. Headless CLI --leds
+        cfg_script = str(ROOT / "vkb-ac8-configurator.py")
+        env = dict(os.environ, VKB_FLIGHTDECK_NO_LIVE_HID="1")
+        for spec, expect_action in (("off", "off"), ("factory", "factory"), ("10:7,0,0:fast_blink", "set")):
+            p = subprocess.run(
+                [sys.executable, cfg_script, "--leds", spec, "--leds-dry-run", "--json"],
+                capture_output=True, text=True, timeout=15, env=env,
+            )
+            self.assertEqual(p.returncode, 0, p.stderr)
+            d = json.loads(p.stdout)
+            self.assertTrue(d["ok"])
+            self.assertEqual(d["action"], expect_action)
+        p_bad = subprocess.run(
+            [sys.executable, cfg_script, "--leds", "bogus_spec", "--leds-dry-run", "--json"],
+            capture_output=True, text=True, timeout=15, env=env,
+        )
+        self.assertEqual(p_bad.returncode, 2)
+
+        # 4. DOM IDs + HTTP /api/hw/firmware/inspect, /api/hw/njoy32/health-check, and /api/last-input mode_dial_rgb
+        cfg_mod = _load_configurator()
+        for dom_id in ("setup-cli-leds-mode", "setup-cli-leds-cmd", "btn-copy-cli-leds"):
+            self.assertIn(f'id="{dom_id}"', cfg_mod.HTML_PAGE)
+        hw_html = (ROOT / "port" / "web_ui.html").read_text(encoding="utf-8")
+        for dom_id in ("vkb-fw-file", "btn-vkb-fw-scan", "vkb-fw-results"):
+            self.assertIn(f'id="{dom_id}"', hw_html)
+        self.assertIn("mode_dial_rgb", (ROOT / "port" / "hud.html").read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0317-") as td:
+            old_dir, old_cfg, old_prof, old_pause = (
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH
+            )
+            cfg_mod.CONFIG_DIR = td
+            cfg_mod.CONFIG_PATH = os.path.join(td, "bindings.json")
+            cfg_mod.PROFILES_DIR = os.path.join(td, "profiles")
+            cfg_mod.PAUSE_PATH = os.path.join(td, "paused")
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+                def _post(ep, payload):
+                    req = urllib.request.Request(
+                        base + ep,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    return json.loads(opener.open(req, timeout=5).read().decode("utf-8"))
+
+                raw_vkb = _make_vkb(b"S_TECS G4", b"VKB", 0x220C, b"Jan  9 2026", b"19:33:43")
+                r_fw = _post("/api/hw/firmware/inspect", {
+                    "name": "_STECS_Unified_v2_20_C.vkb",
+                    "data_b64": base64.b64encode(raw_vkb).decode("ascii"),
+                })
+                self.assertTrue(r_fw["ok"])
+                self.assertEqual(r_fw["bundles"][0]["version_str"], "v2.20.C")
+
+                r_hc = _post("/api/hw/njoy32/health-check", {"dry_run": True})
+                self.assertTrue(r_hc["ok"])
+                self.assertTrue(r_hc["read_only"])
+
+                with cfg_mod.last_input_lock:
+                    old_held_t = list(cfg_mod.last_input["held"]["throttle"])
+                    cfg_mod.last_input["held"]["throttle"] = ["4"]  # Mode Dial Pos 2
+                try:
+                    li = json.loads(opener.open(base + "/api/last-input", timeout=5).read().decode("utf-8"))
+                    self.assertEqual(li["mode_dial_slot"], 2)
+                    self.assertEqual(li["mode_dial_rgb"], [0, 3, 7])
+                finally:
+                    with cfg_mod.last_input_lock:
+                        cfg_mod.last_input["held"]["throttle"] = old_held_t
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+                cfg_mod.CONFIG_DIR, cfg_mod.CONFIG_PATH, cfg_mod.PROFILES_DIR, cfg_mod.PAUSE_PATH = (
+                    old_dir, old_cfg, old_prof, old_pause
+                )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

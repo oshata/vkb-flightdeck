@@ -1510,6 +1510,7 @@ class AC8HotasBridge:
             "a1_mode": getattr(self, "a1_mode", "hat" if getattr(self, "a1_hat_mode", False) else "analog"),
             "a1_hat_mode": bool(getattr(self, "a1_hat_mode", False)),
             "active_mode_dial": getattr(self, "active_mode_dial", ""),
+            "held": dict(getattr(self, "held_btns", {})),
             "sim_telemetry": dict(getattr(self, "sim_telemetry", {})),
         }
         try:
