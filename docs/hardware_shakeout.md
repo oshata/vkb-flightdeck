@@ -3,26 +3,29 @@
 Use this quick 5-minute guide once your **Gladiator EVO** and **STECS Mini** are plugged in (and optionally after capturing a short Windows USBPcap write trace).
 
 ## 1. Safe Read-Only Check & Plugged-In Screenshot
-- [ ] Open **Hardware Bench `[Experimental]` → Check My VKB Hardware (Safe)** and confirm both controllers report `PASS` on `/dev/hidraw*`.
-- [ ] Confirm **Read Live Profile (Safe)** still reads `3072 B` with `CRC-16/MODBUS ok=True` on both devices.
-- [ ] Capture a fresh plugged-in Hardware Bench screenshot into `docs/screenshots/hardware-bench.png`.
+- [x] Open **Hardware Bench `[Experimental]` → Check My VKB Hardware (Safe)** and confirm both controllers report `PASS` on `/dev/hidraw*` — verified `2026-12-30` on **STECS Mini** (`/dev/hidraw20`, `0x231d:0x012b`, `RID 0x59 · 129 B`) and **Gladiator EVO R** (`/dev/hidraw21`, `0x231d:0x0200`, `RID 0x59 · 129 B`), `6/6 PASS` in `/api/diagnostics`.
+- [x] Confirm **Read Live Profile (Safe)** still reads `3072 B` with `CRC-16/MODBUS ok=True` on both devices — verified `2026-12-30` with `SYS_Encode` RC4 decryption:
+  - **STECS Mini (`/dev/hidraw20`):** `CPUID=120 B crc=True`, `Profile=3072 B crc=True`, `FW=v2.19.9 (0x2199)`, `layout=nextgen_profile_3072` (`ng_table_6c0`, `ng_table_800`, `ng_table_9e0`).
+  - **Gladiator EVO R (`/dev/hidraw21`):** `CPUID=120 B crc=True`, `Profile=3072 B crc=True`, `FW=v2.20.C (0x220c)`, `layout=nextgen_profile_3072` (`ng_table_6c0`, `ng_table_800`, `ng_table_9e0`).
+- [x] Capture a fresh plugged-in Hardware Bench screenshot into `docs/screenshots/hardware-bench.png` (and `docs/screenshots/side-by-side.png` with live STECS `Mode 1 B3` highlight).
 
 ## 2. RAM-Only RGB LED Lab (`0xA5 0x0A`) Bitfield Verification
 *Zero NVRAM/flash writes — all changes vanish on replug.*
-- [ ] Open **Hardware Bench → Raw & Config `[Experimental]` → Live RGB LED Lab**.
-- [ ] Test LED IDs (try `10`, `11`, `0`, `1`) with pure channels to confirm the `byte1`/`byte2`/`byte3` layout in `port/led.py`:
+- [x] Verified dual-controller RAM-only `0xA5 0x0A` fan-out (`devices_updated=2`, `ram_only=True`, `RID 0x59 / 129 B`) across both `/dev/hidraw20` and `/dev/hidraw21` (`shift` cyan, `mode_dial_1` green, `idle` dim blue).
+- [ ] Visually confirm LED colors on your desk for pure channels (`led_id=10`, `11`, `0`, `1`) in **Hardware Bench → Raw & Config `[Experimental]` → Live RGB LED Lab**:
 
 | Test RGB `(r1,g1,b1)` | Mode | Expected Color | Observed Color / Notes |
 | --- | --- | --- | --- |
-| `(7, 0, 0)` | `constant` | Pure Red | _TBD on hardware_ |
-| `(0, 7, 0)` | `constant` | Pure Green | _TBD on hardware_ |
-| `(0, 0, 7)` | `constant` | Pure Blue | _TBD on hardware_ |
-| `(7, 4, 0)` | `fast_blink` | Amber fast blink | _TBD on hardware_ |
+| `(7, 0, 0)` | `constant` | Pure Red | _Confirm visually on desk_ |
+| `(0, 7, 0)` | `constant` | Pure Green | _Confirm visually on desk_ |
+| `(0, 0, 7)` | `constant` | Pure Blue | _Confirm visually on desk_ |
+| `(7, 4, 0)` | `fast_blink` | Amber fast blink | _Confirm visually on desk_ |
 
 - [ ] Enable **Reactive LEDs `[Exp]`** in Tuning and verify Pause, Shift, Afterburner detent, A1 Mouse mode, and Mode Dial `1–5` transitions.
 
 ## 3. Bridge Feel, Profiler & Overlay
-- [ ] Open **Axis Monitor** and **Tester** — record real hall-sensor polling rate (**Hz**), peak **Jitter %**, and suggested deadzone for Gladiator `ABS_X`/`ABS_Y` and STECS `ABS_X`/`ABS_Y`.
+- [x] Verified all 3 virtual output modes spawn real Linux kernel devices cleanly with both VKB controllers connected: `Microsoft X-Box 360 pad` (`uinput`), `Thrustmaster T.Flight Hotas 4` (`/dev/uhid`), and `VKB FlightDeck Combined HOTAS` (`0x231d:0xf001`, `uinput`) with `EVIOCGRAB` active (`grabbed=True`) and zero self-capture (`aux=""`).
+- [ ] Open **Axis Monitor** and **Tester** — move stick & throttle to record real hall-sensor polling rate (**Hz**), peak **Jitter %**, and suggested deadzone for Gladiator `ABS_X`/`ABS_Y` and STECS `ABS_X`/`ABS_Y`.
 - [ ] Test **A1 Ministick 3-way toggle** (`analog → hat → mouse → analog`) and tune `mouse_speed`.
 - [ ] Test **Software Trim** (`TRIM_PITCH_UP/DOWN/RESET`), **Axis Bands**, and **Button Ramps** (`RAMP_1_INC/DEC/RESET`).
 - [ ] Open `http://127.0.0.1:47892/hud?transparent=1` in a browser or OBS Browser Source while moving stick & throttle.

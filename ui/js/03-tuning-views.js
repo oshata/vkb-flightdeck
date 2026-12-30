@@ -471,6 +471,10 @@ async function load() {
   setDirty(false);
   updateArmBanner();
   renderAll();
+  const viewParam = new URLSearchParams(window.location.search).get("view");
+  if (viewParam && ["stick", "throttle", "aux", "both", "hw"].includes(viewParam)) {
+    setViewMode(viewParam);
+  }
   refreshProfiles();
   const modalParam = new URLSearchParams(window.location.search).get("modal");
   if (modalParam === "tester") openTesterModal();

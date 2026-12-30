@@ -228,6 +228,7 @@ class ReactiveLedController:
     ) -> None:
         self._link = link
         self._owns_link = False
+        self._auto_links: list[tuple[object, int, int]] = []
         self._report_id = int(report_id)
         self._report_size = int(report_size)
         self._min_interval = float(min_interval)
@@ -235,30 +236,50 @@ class ReactiveLedController:
         self._last_sent_at: float = 0.0
         self.last_state: str = ""
 
-    def _ensure_link(self):
+    def _close_auto_links(self) -> None:
+        for lnk, _, _ in self._auto_links:
+            try:
+                lnk.close()
+            except Exception:
+                pass
+        self._auto_links = []
+
+    def _ensure_links(self) -> list[tuple[object, int, int]]:
         if self._link is not None:
-            return self._link
+            return [(self._link, self._report_id, self._report_size)]
+        if self._auto_links:
+            return self._auto_links
         try:
             import hid  # type: ignore
             from .config import Config
             from .hid_link import HidLink, probe_hidraw_feature_geometry
 
             raw = hid.enumerate() or []
+            seen_paths: set = set()
+            opened: list[tuple[object, int, int]] = []
             for d in raw:
                 if int(d.get("vendor_id") or 0) == 0x231D:
-                    pid = int(d.get("product_id") or 0)
                     path = d.get("path")
+                    if path in seen_paths:
+                        continue
+                    seen_paths.add(path)
+                    pid = int(d.get("product_id") or 0)
                     geom = probe_hidraw_feature_geometry(path)
                     rid, rsize = geom if geom else (self._report_id, self._report_size)
                     cfg = Config(vid=0x231D, pid=pid, report_id=rid, report_size=rsize, path=path)
-                    self._link = HidLink.open(cfg)
-                    self._report_id = rid
-                    self._report_size = rsize
-                    self._owns_link = True
-                    return self._link
+                    try:
+                        hlink = HidLink.open(cfg)
+                        opened.append((hlink, rid, rsize))
+                    except Exception:
+                        continue
+            self._auto_links = opened
+            return self._auto_links
         except Exception:
-            return None
-        return None
+            return []
+
+    def _ensure_link(self):
+        links = self._ensure_links()
+        return links[0][0] if links else None
 
     def update(
         self,
@@ -280,23 +301,34 @@ class ReactiveLedController:
             return None
         if self._last_sent_at > 0.0 and (t - self._last_sent_at) < self._min_interval:
             return None
-        link = self._ensure_link()
-        if link is None:
+        links = self._ensure_links()
+        if not links:
             return None
-        try:
-            from .config import Config
+        from .config import Config
 
-            cfg = Config(report_id=self._report_id, report_size=self._report_size)
-            res = send_led_test(link, cfg, entries)
-            res["reactive_state"] = name
-            self._last_entries = list(entries)
-            self._last_sent_at = t
-            self.last_state = name
-            return res
-        except Exception:
+        last_res = None
+        ok_count = 0
+        had_error = False
+        for lnk, rid, rsize in list(links):
+            try:
+                cfg = Config(report_id=rid, report_size=rsize)
+                last_res = send_led_test(lnk, cfg, entries)
+                ok_count += 1
+            except Exception:
+                had_error = True
+        if had_error and self._link is None:
+            self._close_auto_links()
+        if ok_count == 0 or last_res is None:
             return None
+        last_res["reactive_state"] = name
+        last_res["devices_updated"] = ok_count
+        self._last_entries = list(entries)
+        self._last_sent_at = t
+        self.last_state = name
+        return last_res
 
     def close(self) -> None:
+        self._close_auto_links()
         if self._owns_link and self._link is not None:
             try:
                 self._link.close()

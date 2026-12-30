@@ -35,6 +35,11 @@ import evdev
 from evdev import ecodes, AbsInfo, UInput
 
 VKB_VENDOR = 0x231D
+VIRTUAL_HOTAS_PID = 0xF001
+
+
+def _is_virtual_flightdeck_device(vendor: int, product: int, name: str = "") -> bool:
+    return int(product or 0) == VIRTUAL_HOTAS_PID or "flightdeck" in (name or "").lower()
 STICK_PIDS = {0x0200, 0x0201, 0x0126, 0x0127, 0x0116, 0x0117, 0x0112, 0x0113, 0x0114, 0x0115}  # Gladiator EVO / Gunfighter / SCG / MCG
 LEFT_STICK_PIDS = {0x0201}  # Gladiator EVO SCG Left / Omni Throttle
 THROTTLE_PIDS = {0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130, 0x0131, 0x0132, 0x0133}  # STECS / THQ / SEM
@@ -639,6 +644,8 @@ def load_or_create_config():
 
 def detect_vkb_model(product: int, name: str, slot: str):
     """Best-effort FlightDeck model ID from USB PID, product string, and assigned slot."""
+    if _is_virtual_flightdeck_device(VKB_VENDOR, product, name):
+        return None
     lname = (name or "").lower()
     padded = f" {lname} "
     if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
@@ -658,7 +665,7 @@ def detect_vkb_model(product: int, name: str, slot: str):
         if any(k in lname for k in ("max", "standard", "stem", "atem")):
             return "stecs_max"
         return "stecs_mini"
-    if ("ota" in lname) or ("omni" in lname) or (" ot " in padded):
+    if (" ota " in padded) or ("-ota" in lname) or ("ota-" in lname) or ("omni" in lname) or (" ot " in padded):
         return "ota_left_stick" if slot == "stick" else "ota_left"
     is_f14 = ("f-14" in lname) or ("f14" in lname) or ("tomcat" in lname)
     is_kg12 = ("kg12" in lname) or ("wwii" in lname) or ("ww2" in lname)
@@ -701,7 +708,7 @@ def classify_vkb_device(
     have_aux: bool = False,
 ):
     """Map a VKB HID device into 'stick', 'throttle', or 'aux' (or None if not VKB / full)."""
-    if vendor != VKB_VENDOR:
+    if vendor != VKB_VENDOR or _is_virtual_flightdeck_device(vendor, product, name):
         return None
     lname = (name or "").lower()
 
@@ -709,7 +716,7 @@ def classify_vkb_device(
         return "aux" if not have_aux else None
 
     padded = f" {lname} "
-    is_ota = ("ota" in lname) or ("omni" in lname) or (" ot " in padded)
+    is_ota = (" ota " in padded) or ("-ota" in lname) or ("ota-" in lname) or ("omni" in lname) or (" ot " in padded)
     is_throttle = (product in THROTTLE_PIDS) or is_ota or any(
         k in lname for k in ("stecs", "throttle", "thq", "sem", "fsm")
     )
@@ -747,6 +754,29 @@ def _vkb_sort_key(dev):
     return (0, dev.path)
 
 
+def _list_vkb_sysfs_events():
+    """Return set of physical /dev/input/event* paths for VKB (0x231d, excluding virtual 0xf001)."""
+    import glob
+    out = set()
+    for vp in glob.glob("/sys/class/input/event*/device/id/vendor"):
+        try:
+            with open(vp, "r", encoding="utf-8") as fh:
+                if fh.read().strip().lower() != "231d":
+                    continue
+            pp = os.path.join(os.path.dirname(vp), "product")
+            try:
+                with open(pp, "r", encoding="utf-8") as pfh:
+                    if pfh.read().strip().lower() == "f001":
+                        continue
+            except OSError:
+                pass
+            ev_name = vp.split("/")[4]
+            out.add(f"/dev/input/{ev_name}")
+        except OSError:
+            continue
+    return out
+
+
 def find_vkb_devices():
     candidates = []
     for path in evdev.list_devices():
@@ -754,7 +784,9 @@ def find_vkb_devices():
             dev = evdev.InputDevice(path)
         except Exception:
             continue
-        if dev.info.vendor == VKB_VENDOR:
+        if dev.info.vendor == VKB_VENDOR and not _is_virtual_flightdeck_device(
+            dev.info.vendor, dev.info.product, dev.name
+        ):
             candidates.append(dev)
         else:
             dev.close()
@@ -2806,6 +2838,7 @@ class AC8HotasBridge:
 
         try:
             while True:
+                known_vkb_events = _list_vkb_sysfs_events()
                 sel = self._register_devices()
                 if sel is None:
                     self.check_reload()
@@ -2823,6 +2856,7 @@ class AC8HotasBridge:
                     print(f"  Aux/Ped : {self.aux.name} ({self.aux.path})")
 
                 last_hb = 0.0
+                last_hotplug_chk = time.monotonic()
                 try:
                     while True:
                         self.check_reload()
@@ -2853,6 +2887,11 @@ class AC8HotasBridge:
                         if changed or now - last_hb >= 0.4:
                             self.emit_telemetry()
                             last_hb = now
+                        if now - last_hotplug_chk >= 1.5:
+                            last_hotplug_chk = now
+                            if _list_vkb_sysfs_events() != known_vkb_events:
+                                print("VKB USB topology changed — re-scanning controllers...", file=sys.stderr)
+                                raise RuntimeError("hotplug")
                 except RuntimeError:
                     self._close_devices(sel)
                     time.sleep(1.0)

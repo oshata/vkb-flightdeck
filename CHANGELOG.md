@@ -3,6 +3,17 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.12] - Unreleased (`main`)
+
+### Fixed
+- **Combined Virtual HOTAS Self-Capture (`0x231D:0xF001`)** (`vkb-ac8-configurator.py`, `vkb-ac8-hotas.py`): excluded FlightDeck's own `VKB FlightDeck Combined HOTAS` virtual `uinput` device (`PID 0xF001`) from `classify_vkb_device()`, `detect_vkb_model()`, `find_vkb_devices()`, `input_listener()`, `_list_vkb_sysfs_events()`, and `/api/diagnostics` so the bridge never opens or `EVIOCGRAB`s its own virtual output device into the `aux` slot. Also tightened Omni Throttle (`ota`) model matching so the substring `"ota"` inside `"hotas"` no longer mis-detects as `ota_left`.
+- **Staggered USB Hotplug Detection** (`vkb-ac8-configurator.py`, `vkb-ac8-hotas.py`): added zero-fd sysfs polling (`_list_vkb_sysfs_events()` every 1.5 s) so plugging in a second or third VKB controller after the first is picked up automatically without unplugging the first controller or disturbing `EVIOCGRAB`.
+- **Multi-Controller Reactive Cockpit LED Fan-Out** (`port/led.py`): `ReactiveLedController` now sends RAM-only `0xA5 0x0A` state updates to all connected `0x231D` VKB controllers (both Gladiator EVO R and STECS Mini) instead of only the first enumerated HID interface.
+
+### Added
+- **URL `?view=` Deep-Link Parameter** (`ui/js/03-tuning-views.js`): supports `?view=stick|throttle|aux|both|hw` on load.
+- **Live Hardware Shakeout Verified (`2026-12-30`):** verified dual-controller detection, `6/6 PASS` diagnostics, read-only NJoy32 `Type=6` `CPUID` (`120 B`) + `3072 B` `CRC-16/MODBUS ok=True` + `SYS_Encode` RC4 decryption on both STECS Mini (`FW v2.19.9`) and Gladiator EVO R (`FW v2.20.C`), all 3 virtual output modes (`Xbox 360`, `T.Flight Hotas 4 /dev/uhid`, `Combined Virtual HOTAS`) with `EVIOCGRAB`, and dual-device RAM-only `0xA5 0x0A` LED fan-out.
+
 ## [0.3.11] - 2026-12-26
 
 ### Added

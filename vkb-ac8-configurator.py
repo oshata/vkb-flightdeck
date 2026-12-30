@@ -26,6 +26,11 @@ import evdev
 from evdev import ecodes
 
 VKB_VENDOR = 0x231D
+VIRTUAL_HOTAS_PID = 0xF001
+
+
+def _is_virtual_flightdeck_device(vendor: int, product: int, name: str = "") -> bool:
+    return int(product or 0) == VIRTUAL_HOTAS_PID or "flightdeck" in (name or "").lower()
 STICK_PIDS = {0x0200, 0x0201, 0x0126, 0x0127, 0x0116, 0x0117, 0x0112, 0x0113, 0x0114, 0x0115}
 LEFT_STICK_PIDS = {0x0201}
 THROTTLE_PIDS = {0x012B, 0x012C, 0x012D, 0x012E, 0x012F, 0x0130, 0x0131, 0x0132, 0x0133}
@@ -62,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.11"
+APP_VERSION = "0.3.12"
 
 
 def _resolve_icon_path(filename):
@@ -615,7 +620,9 @@ def run_system_diagnostics(cfg):
         for p in evdev.list_devices():
             try:
                 d = evdev.InputDevice(p)
-                if getattr(d.info, "vendor", 0) == 0x231D:
+                if getattr(d.info, "vendor", 0) == 0x231D and not _is_virtual_flightdeck_device(
+                    d.info.vendor, getattr(d.info, "product", 0), d.name
+                ):
                     vkb_devs.append(f"{d.name} ({p})")
                 d.close()
             except Exception:
@@ -1068,6 +1075,8 @@ def telemetry_listener():
 
 def detect_vkb_model(product: int, name: str, slot: str):
     """Best-effort FlightDeck model ID from USB PID, product string, and assigned slot."""
+    if _is_virtual_flightdeck_device(VKB_VENDOR, product, name):
+        return None
     lname = (name or "").lower()
     padded = f" {lname} "
     if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
@@ -1087,7 +1096,7 @@ def detect_vkb_model(product: int, name: str, slot: str):
         if any(k in lname for k in ("max", "standard", "stem", "atem")):
             return "stecs_max"
         return "stecs_mini"
-    if ("ota" in lname) or ("omni" in lname) or (" ot " in padded):
+    if (" ota " in padded) or ("-ota" in lname) or ("ota-" in lname) or ("omni" in lname) or (" ot " in padded):
         return "ota_left_stick" if slot == "stick" else "ota_left"
     is_f14 = ("f-14" in lname) or ("f14" in lname) or ("tomcat" in lname)
     is_kg12 = ("kg12" in lname) or ("wwii" in lname) or ("ww2" in lname)
@@ -1114,13 +1123,13 @@ def classify_vkb_device(
     have_throttle: bool = False,
     have_aux: bool = False,
 ):
-    if vendor != VKB_VENDOR:
+    if vendor != VKB_VENDOR or _is_virtual_flightdeck_device(vendor, product, name):
         return None
     lname = (name or "").lower()
     if product in PEDAL_PIDS or "rudder" in lname or "trudder" in lname:
         return "aux" if not have_aux else None
     padded = f" {lname} "
-    is_ota = ("ota" in lname) or ("omni" in lname) or (" ot " in padded)
+    is_ota = (" ota " in padded) or ("-ota" in lname) or ("ota-" in lname) or ("omni" in lname) or (" ot " in padded)
     is_throttle = (product in THROTTLE_PIDS) or is_ota or any(
         k in lname for k in ("stecs", "throttle", "thq", "sem", "fsm")
     )
@@ -1156,6 +1165,29 @@ def _vkb_sort_key(dev):
     return (0, dev.path)
 
 
+def _list_vkb_sysfs_events():
+    """Return set of physical /dev/input/event* paths for VKB (0x231d, excluding virtual 0xf001)."""
+    import glob
+    out = set()
+    for vp in glob.glob("/sys/class/input/event*/device/id/vendor"):
+        try:
+            with open(vp, "r", encoding="utf-8") as fh:
+                if fh.read().strip().lower() != "231d":
+                    continue
+            pp = os.path.join(os.path.dirname(vp), "product")
+            try:
+                with open(pp, "r", encoding="utf-8") as pfh:
+                    if pfh.read().strip().lower() == "f001":
+                        continue
+            except OSError:
+                pass
+            ev_name = vp.split("/")[4]
+            out.add(f"/dev/input/{ev_name}")
+        except OSError:
+            continue
+    return out
+
+
 def input_listener():
     global last_input
     while True:
@@ -1163,6 +1195,7 @@ def input_listener():
             time.sleep(0.5)
             continue
 
+        known_vkb_events = _list_vkb_sysfs_events()
         sel = selectors.DefaultSelector()
         candidates = []
         for path in evdev.list_devices():
@@ -1170,7 +1203,9 @@ def input_listener():
                 d = evdev.InputDevice(path)
             except Exception:
                 continue
-            if d.info.vendor == VKB_VENDOR:
+            if d.info.vendor == VKB_VENDOR and not _is_virtual_flightdeck_device(
+                d.info.vendor, d.info.product, d.name
+            ):
                 candidates.append(d)
             else:
                 d.close()
@@ -1222,6 +1257,7 @@ def input_listener():
             continue
 
         try:
+            last_hotplug_chk = time.monotonic()
             while time.monotonic() - telemetry_last_seen >= 1.2:
                 for key, _ in sel.select(timeout=0.5):
                     try:
@@ -1278,6 +1314,11 @@ def input_listener():
                                                 }
                     except OSError:
                         raise RuntimeError("disconnected")
+                now_hp = time.monotonic()
+                if now_hp - last_hotplug_chk >= 1.5:
+                    last_hotplug_chk = now_hp
+                    if _list_vkb_sysfs_events() != known_vkb_events:
+                        raise RuntimeError("hotplug")
         except RuntimeError:
             pass
         finally:

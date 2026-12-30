@@ -3541,6 +3541,86 @@ class HotasBridgeModeTests(unittest.TestCase):
         self.assertIn("fd-js-errors", (ROOT / "port" / "hud.html").read_text(encoding="utf-8"))
         self.assertTrue((ROOT / "scripts" / "smoke-browser.py").is_file())
 
+    def test_v0312_staggered_hotplug_multidevice_leds_and_view_param(self):
+        """v0.3.12: Sysfs VKB hotplug detection, multi-device ReactiveLedController fan-out, and ?view= param."""
+        import io
+        import sys
+        import types
+        from unittest import mock
+        from port.led import ReactiveLedController
+
+        cfg_mod = _load_configurator()
+
+        # 1. _list_vkb_sysfs_events() returns only physical VID 231d event paths (excluding virtual 0xF001)
+        fake_paths = [
+            "/sys/class/input/event257/device/id/vendor",
+            "/sys/class/input/event258/device/id/vendor",
+            "/sys/class/input/event259/device/id/vendor",
+            "/sys/class/input/event12/device/id/vendor",
+        ]
+        fake_contents = {
+            fake_paths[0]: "231d\n",
+            "/sys/class/input/event257/device/id/product": "012b\n",
+            fake_paths[1]: "231D\n",
+            "/sys/class/input/event258/device/id/product": "0200\n",
+            fake_paths[2]: "231d\n",
+            "/sys/class/input/event259/device/id/product": "f001\n",
+            fake_paths[3]: "046d\n",
+            "/sys/class/input/event12/device/id/product": "4024\n",
+        }
+        with mock.patch("glob.glob", return_value=fake_paths), \
+             mock.patch("builtins.open", side_effect=lambda p, *a, **kw: io.StringIO(fake_contents[p])):
+            self.assertEqual(cfg_mod._list_vkb_sysfs_events(), {"/dev/input/event257", "/dev/input/event258"})
+            self.assertEqual(self.hotas_mod._list_vkb_sysfs_events(), {"/dev/input/event257", "/dev/input/event258"})
+
+        # Exclude FlightDeck's own Combined Virtual HOTAS (0x231D:0xF001) and avoid matching 'ota' inside 'hotas'
+        for mod in (cfg_mod, self.hotas_mod):
+            self.assertIsNone(mod.classify_vkb_device(0x231D, 0xF001, "VKB FlightDeck Combined HOTAS"))
+            self.assertIsNone(mod.detect_vkb_model(0xF001, "VKB FlightDeck Combined HOTAS", "aux"))
+            self.assertNotEqual(mod.detect_vkb_model(0x0200, "Some Generic HOTAS", "aux"), "ota_left")
+
+        # 2. ReactiveLedController multi-device fan-out across two 0x231D controllers
+        class _FakeLink:
+            def __init__(self, path):
+                self.path = path
+                self.sent = []
+                self.closed = False
+            def send_feature(self, buf):
+                self.sent.append(bytes(buf))
+                return 1
+            def close(self):
+                self.closed = True
+
+        opened_links = []
+        def _fake_open(cfg):
+            lnk = _FakeLink(cfg.path)
+            opened_links.append(lnk)
+            return lnk
+
+        fake_hid = types.SimpleNamespace(
+            enumerate=lambda: [
+                {"vendor_id": 0x231D, "product_id": 0x012B, "path": b"/dev/hidraw20"},
+                {"vendor_id": 0x231D, "product_id": 0x0200, "path": b"/dev/hidraw21"},
+                {"vendor_id": 0x046D, "product_id": 0x4024, "path": b"/dev/hidraw19"},
+            ]
+        )
+        with mock.patch.dict(sys.modules, {"hid": fake_hid}), \
+             mock.patch("port.hid_link.HidLink.open", side_effect=_fake_open), \
+             mock.patch("port.hid_link.probe_hidraw_feature_geometry", return_value=(0x59, 129)):
+            ctrl = ReactiveLedController(min_interval=0.0)
+            res = ctrl.update({"shift_held": True}, enabled=True, now=1.0)
+            self.assertIsNotNone(res)
+            self.assertEqual(res["devices_updated"], 2)
+            self.assertEqual(len(opened_links), 2)
+            self.assertEqual(len(opened_links[0].sent), 1)
+            self.assertEqual(len(opened_links[1].sent), 1)
+            ctrl.close()
+            self.assertTrue(opened_links[0].closed)
+            self.assertTrue(opened_links[1].closed)
+
+        # 3. ?view= query param support in HTML_PAGE
+        self.assertIn('new URLSearchParams(window.location.search).get("view")', cfg_mod.HTML_PAGE)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
