@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-179%20passing-3fb97a?style=flat-square" alt="179 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-180%20passing-3fb97a?style=flat-square" alt="180 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -23,7 +23,7 @@
 
 1. **Download & run:** Grab `VKB-FlightDeck-x86_64.AppImage` from [**GitHub Releases**](https://github.com/oshata/vkb-flightdeck/releases/latest), make it executable, and double-click it.
 2. **Map & play:** Pick a game preset, tweak your buttons visually, and click **Start Bridge** (then **Save & Apply**).
-3. **Optional — Steam auto-launch:** Open **Tools ▾ → Copy Steam Launch Option** and paste it into your game's Steam Launch Options:
+3. **Optional — Steam auto-launch:** Open **Help ▾ → Copy Steam Launch Option** and paste it into your game's Steam Launch Options:
    ```bash
    "/path/to/VKB-FlightDeck-x86_64.AppImage" --steam-launch %command%
    ```
@@ -86,6 +86,7 @@ python3 vkb-ac8-configurator.py --backup-nvram-zip ~/vkb-nvram-backup.zip --json
 - **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded VKB diagrams with **Dark (Screen) / Light (Print Ink-Saver)** theme, **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, **Game Labels / Raw Codes**, **Swap L/R**, and **+ Aux** panel switchers (SVG & 2× PNG export).
 - **Custom Game Labels, Markdown/Reddit Export & `?` Cheatsheet:** Override action names for any custom sim (`Custom Labels…`), copy formatted Reddit/Discord Markdown tables alongside `VKB1:…` share codes, press `?` for a quick shortcuts reference, and watch a live input dot inside the Multi-Point Custom Curve Editor.
 - **Cross-Desktop Linux Tray & Packaging Recipes:** `vkb-tray.py` auto-selects `AyatanaAppIndicator3`, `AppIndicator3`, or `Gtk.StatusIcon` (with `--check-env`), OSD notifications fall back to `gdbus` when `notify-send` is missing, plus `scripts/install-linux.sh` and reference recipes in [`packaging/`](packaging/README.md).
+- **Clean `File ▾` / `Controls ▾` / `Help ▾` Menus & About Dialog:** Replaced the single long `Tools ▾` dropdown with three categorized menus, plus **Help ▾ → About VKB FlightDeck…** showing version, runtime, OS/Python info, license/links, live read-only connected VKB hardware & firmware, and 1-click **Copy System Info**.
 - **Binding Coverage & Dead-Button Auditor:** Live toolbar health pill, Stick/Throttle button & axis coverage bars, missing essential sim actions with 1-click **Auto-Assign** onto free controls, clickable unbound physical control chips, and 1-click **Keep B# · Clear Dupes** overlap cleanup.
 - **Headless CLI Status, Profile, LED & Read-Only NVRAM Backup Control:** Run `--status`, `--list-profiles`, `--switch-profile <name>`, `--leds off | factory | idle | "<ids>:<r>,<g>,<b>[:<mode>]"`, and `--backup-nvram-zip <out.zip>` (with optional `--dry-run` / `--json`) from the AppImage or source — with copy-ready Stream Deck / desktop hotkey snippets inside **Linux Desktop Setup & Updates**.
 - **Software Trim, Live Curve Dot & OpenTrack UDP:** Bindable `TRIM_PITCH/ROLL/YAW/RESET` actions, a live moving dot on the Tuning curve graph, and an optional OpenTrack 6DoF UDP head-tracking bridge (`<6d`).

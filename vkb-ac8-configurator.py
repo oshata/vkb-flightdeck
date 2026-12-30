@@ -67,7 +67,7 @@ def _compute_build_id():
 
 
 APP_BUILD_ID = _compute_build_id()
-APP_VERSION = "0.3.20"
+APP_VERSION = "0.3.21"
 
 
 def _resolve_icon_path(filename):
@@ -1576,11 +1576,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/diagrams":
             self._json(200, load_diagram_boxes())
         elif path == "/api/meta":
+            import platform as _plat
             appimage = os.environ.get("APPIMAGE")
-            if appimage:
-                self._json(200, {"launch_cmd": f'"{appimage}" --steam-launch %command%', "appimage": True, "build_id": APP_BUILD_ID, "version": APP_VERSION})
-            else:
-                self._json(200, {"launch_cmd": f'"{LAUNCH_SCRIPT}" %command%', "appimage": False, "build_id": APP_BUILD_ID, "version": APP_VERSION})
+            meta_payload = {
+                "launch_cmd": f'"{appimage}" --steam-launch %command%' if appimage else f'"{LAUNCH_SCRIPT}" %command%',
+                "appimage": bool(appimage),
+                "build_id": APP_BUILD_ID,
+                "version": APP_VERSION,
+                "python_version": _plat.python_version(),
+                "platform": f"{_plat.system()} {_plat.release()} ({_plat.machine()})",
+                "license": "MIT",
+                "repo_url": "https://github.com/oshata/vkb-flightdeck",
+            }
+            self._json(200, meta_payload)
         elif path == "/api/update-check":
             self._json(200, check_github_update())
         elif path == "/api/setup/status":

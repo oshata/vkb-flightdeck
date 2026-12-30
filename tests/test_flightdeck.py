@@ -4619,6 +4619,52 @@ class HotasBridgeModeTests(unittest.TestCase):
                 srv.server_close()
                 t.join(timeout=2)
 
+    def test_v0321_file_controls_help_menus_and_about_dialog(self):
+        """v0.3.21: split File/Controls/Help menus, About dialog DOM, and enriched /api/meta."""
+        cfg_mod = _load_configurator()
+        for dom_id in (
+            "btn-file",
+            "file-menu",
+            "btn-tools",
+            "tools-menu",
+            "btn-help",
+            "help-menu",
+            "btn-about",
+            "about-dialog",
+            "about-version-pill",
+            "about-hw-list",
+            "about-copy-info",
+        ):
+            self.assertIn(f'id="{dom_id}"', cfg_mod.HTML_PAGE)
+
+        css_txt = (ROOT / "ui" / "configurator.css").read_text(encoding="utf-8")
+        for needle in ("--file-btn", "--tools-btn", "--help-btn", ".menu-trigger"):
+            self.assertIn(needle, css_txt)
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0321-") as td:
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                meta = json.loads(opener.open(base + "/api/meta", timeout=5).read().decode("utf-8"))
+                self.assertEqual(meta["version"], "0.3.21")
+                self.assertEqual(meta["license"], "MIT")
+                self.assertTrue(meta.get("python_version"))
+                self.assertTrue(meta.get("platform"))
+                self.assertEqual(meta["repo_url"], "https://github.com/oshata/vkb-flightdeck")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

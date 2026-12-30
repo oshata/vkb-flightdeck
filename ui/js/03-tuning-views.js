@@ -499,6 +499,7 @@ async function load() {
   else if (modalParam === "shortcuts") openShortcutsModal();
   else if (modalParam === "custom-labels") openCustomLabelsModal();
   else if (modalParam === "obs-hud") openObsHudModal();
+  else if (modalParam === "about") openAboutModal();
   else if (modalParam === "kneeboard") {
     buildKneeboardDOM(document.getElementById("kneeboard-body"));
     setKneeboardViewMode("table");
@@ -1214,15 +1215,22 @@ document.addEventListener("keydown", (e) => {
 document.getElementById("btn-undo").addEventListener("click", performUndo);
 document.getElementById("btn-redo").addEventListener("click", performRedo);
 
-const toolsBtn = document.getElementById("btn-tools");
-const toolsPop = document.getElementById("tools-menu");
+const MENU_POPOVERS = [
+  ["btn-file", "file-menu"],
+  ["btn-tools", "tools-menu"],
+  ["btn-help", "help-menu"],
+].map(([btnId, popId]) => ({
+  btn: document.getElementById(btnId),
+  pop: document.getElementById(popId),
+})).filter(x => x.btn && x.pop);
+
 const supportsAnchorPos = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("position-area", "block-end");
 
-function positionToolsPopover() {
-  if (!toolsBtn || !toolsPop || supportsAnchorPos) return;
-  if (!toolsPop.matches(":popover-open")) return;
-  const rect = toolsBtn.getBoundingClientRect();
-  const menuRect = toolsPop.getBoundingClientRect();
+function positionMenuPopover(btn, pop) {
+  if (!btn || !pop || supportsAnchorPos) return;
+  if (!pop.matches(":popover-open")) return;
+  const rect = btn.getBoundingClientRect();
+  const menuRect = pop.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const gap = 6;
@@ -1234,49 +1242,57 @@ function positionToolsPopover() {
   } else {
     top = Math.max(8, Math.min(top, vh - menuRect.height - 8));
   }
-  toolsPop.style.left = `${Math.round(left)}px`;
-  toolsPop.style.top = `${Math.round(top)}px`;
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function positionOpenMenuPopovers() {
+  for (const { btn, pop } of MENU_POPOVERS) {
+    if (pop.matches(":popover-open")) positionMenuPopover(btn, pop);
+  }
 }
 
 function closeToolsPopover() {
-  if (toolsPop && toolsPop.matches(":popover-open")) toolsPop.hidePopover();
+  for (const { pop } of MENU_POPOVERS) {
+    if (pop.matches(":popover-open")) pop.hidePopover();
+  }
 }
 
-function getToolsMenuItems() {
-  if (!toolsPop) return [];
-  return [...toolsPop.querySelectorAll(".menu-item")].filter(el => !el.disabled && el.offsetParent !== null);
+function getMenuItems(pop) {
+  if (!pop) return [];
+  return [...pop.querySelectorAll(".menu-item")].filter(el => !el.disabled && el.offsetParent !== null);
 }
 
-if (toolsBtn && toolsPop) {
-  toolsPop.addEventListener("toggle", (e) => {
+for (const { btn, pop } of MENU_POPOVERS) {
+  pop.addEventListener("toggle", (e) => {
     const isOpen = e.newState === "open";
-    toolsBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
     if (isOpen) {
-      positionToolsPopover();
+      positionMenuPopover(btn, pop);
       if (!supportsAnchorPos) {
-        window.addEventListener("resize", positionToolsPopover, { passive: true });
-        window.addEventListener("scroll", positionToolsPopover, { passive: true });
+        window.addEventListener("resize", positionOpenMenuPopovers, { passive: true });
+        window.addEventListener("scroll", positionOpenMenuPopovers, { passive: true });
       }
-    } else if (!supportsAnchorPos) {
-      window.removeEventListener("resize", positionToolsPopover);
-      window.removeEventListener("scroll", positionToolsPopover);
+    } else if (!supportsAnchorPos && !MENU_POPOVERS.some(x => x.pop.matches(":popover-open"))) {
+      window.removeEventListener("resize", positionOpenMenuPopovers);
+      window.removeEventListener("scroll", positionOpenMenuPopovers);
     }
   });
-  toolsBtn.addEventListener("keydown", (e) => {
+  btn.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (!toolsPop.matches(":popover-open")) toolsPop.showPopover();
-      const items = getToolsMenuItems();
+      if (!pop.matches(":popover-open")) pop.showPopover();
+      const items = getMenuItems(pop);
       if (items.length) items[0].focus({ preventScroll: true });
     }
   });
-  toolsPop.addEventListener("keydown", (e) => {
+  pop.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
       closeToolsPopover();
       return;
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-    const items = getToolsMenuItems();
+    const items = getMenuItems(pop);
     if (!items.length) return;
     e.preventDefault();
     const idx = items.indexOf(document.activeElement);

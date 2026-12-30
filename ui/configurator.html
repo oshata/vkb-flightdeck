@@ -37,51 +37,67 @@
 
     <div class="actions">
       <select id="profile-select" class="bar-sel" aria-label="Load profile"><option value="">Load Profile…</option></select>
-      <button id="btn-tools" type="button" popovertarget="tools-menu" aria-haspopup="menu" aria-expanded="false">Tools <span class="chev" aria-hidden="true">▾</span></button>
-      <div id="tools-menu" popover="auto" class="menu-popover" role="menu" aria-label="FlightDeck tools">
+
+      <button id="btn-file" type="button" class="menu-trigger" popovertarget="file-menu" aria-haspopup="menu" aria-expanded="false">File <span class="chev" aria-hidden="true">▾</span></button>
+      <div id="file-menu" popover="auto" class="menu-popover" role="menu" aria-label="File menu">
         <div class="menu-heading">Profiles</div>
-        <button id="btn-profile-library" type="button" class="menu-item" role="menuitem">Community Profile Library…</button>
-        <button id="btn-external-import" type="button" class="menu-item" role="menuitem">Import Gremlin / Elite / DCS…</button>
-        <button id="btn-snapshots" type="button" class="menu-item" role="menuitem">Config History (Time Machine)…</button>
         <button id="btn-save-profile" type="button" class="menu-item" role="menuitem">Save Profile…</button>
         <button id="btn-del-profile" type="button" class="menu-item" role="menuitem">Delete Profile…</button>
+        <button id="btn-profile-library" type="button" class="menu-item" role="menuitem">Community Profile Library…</button>
+        <button id="btn-profile-diff" type="button" class="menu-item" role="menuitem">Compare / Diff Profiles…</button>
+        <button id="btn-snapshots" type="button" class="menu-item" role="menuitem">Config History (Time Machine)…</button>
+        <hr class="menu-sep" aria-hidden="true" />
+        <div class="menu-heading">Import / Export &amp; Print</div>
         <button id="btn-export" type="button" class="menu-item" role="menuitem">Export JSON</button>
         <button id="btn-import" type="button" class="menu-item" role="menuitem">Import JSON…</button>
+        <button id="btn-external-import" type="button" class="menu-item" role="menuitem">Import Gremlin / Elite / DCS…</button>
+        <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
+        <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
         <button id="btn-bundle-export" type="button" class="menu-item" role="menuitem">Export Bundle Pack…</button>
         <button id="btn-bundle-import" type="button" class="menu-item" role="menuitem">Import Bundle Pack…</button>
         <button id="btn-menu-migration" type="button" class="menu-item" role="menuitem">Full Machine Backup (.zip)…</button>
-        <input id="bundle-import-file" type="file" accept=".json,application/json" style="display:none;" />
+        <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
+        <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
         <hr class="menu-sep" aria-hidden="true" />
-        <div class="menu-heading">Bridge &amp; Game</div>
-        <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
-        <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
-        <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
-        <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
+        <button id="btn-quit" type="button" class="menu-item danger-text" role="menuitem">Quit FlightDeck</button>
+      </div>
+
+      <button id="btn-tools" type="button" class="menu-trigger" popovertarget="tools-menu" aria-haspopup="menu" aria-expanded="false">Controls <span class="chev" aria-hidden="true">▾</span></button>
+      <div id="tools-menu" popover="auto" class="menu-popover" role="menu" aria-label="Controls and bridge tools">
+        <div class="menu-heading">Hardware &amp; Curves</div>
         <button id="btn-detents" type="button" class="menu-item" role="menuitem">Throttle Detents…</button>
         <button id="btn-mode-dial" type="button" class="menu-item" role="menuitem">STECS Mode Dial (5-Pos)…</button>
         <button id="btn-roller-encoders" type="button" class="menu-item" role="menuitem">STECS Roller &amp; Encoders…</button>
         <button id="btn-gladiator-base" type="button" class="menu-item" role="menuitem">Gladiator Base &amp; A1…</button>
+        <button id="btn-axis-bands" type="button" class="menu-item" role="menuitem">Axis Bands &amp; Button Ramps…</button>
+        <button id="btn-tempo-macros" type="button" class="menu-item" role="menuitem">Tempo &amp; Macros…</button>
+        <hr class="menu-sep" aria-hidden="true" />
+        <div class="menu-heading">Bridge, LEDs &amp; HUD</div>
+        <button id="btn-pause" type="button" class="menu-item" role="menuitem">Pause Virtual Pad</button>
+        <button id="btn-watchers" type="button" class="menu-item" role="menuitem">Game Watchers…</button>
+        <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
+        <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
+        <button id="btn-obs-hud" type="button" class="menu-item" role="menuitem">OBS / HUD Overlay Builder…</button>
+        <hr class="menu-sep" aria-hidden="true" />
+        <div class="menu-heading">Inspect &amp; Reset</div>
         <button id="btn-tester" type="button" class="menu-item" role="menuitem">Virtual Tester &amp; Diagnostics…</button>
         <button id="btn-binding-matrix" type="button" class="menu-item" role="menuitem">Binding Search &amp; Matrix (Ctrl+K)…</button>
         <button id="btn-audit" type="button" class="menu-item" role="menuitem">Binding Coverage Auditor…</button>
-        <button id="btn-open-hud" type="button" class="menu-item" role="menuitem">Open Telemetry HUD (/hud)</button>
-        <button id="btn-obs-hud" type="button" class="menu-item" role="menuitem">OBS / HUD Overlay Builder…</button>
-        <button id="btn-menu-led-palette" type="button" class="menu-item" role="menuitem">Reactive LED Palette…</button>
-        <button id="btn-sim-export" type="button" class="menu-item" role="menuitem">Export Sim Bindings…</button>
-        <button id="btn-share-code" type="button" class="menu-item" role="menuitem">Profile Share Code…</button>
-        <button id="btn-profile-diff" type="button" class="menu-item" role="menuitem">Compare / Diff Profiles…</button>
-        <button id="btn-axis-bands" type="button" class="menu-item" role="menuitem">Axis Bands &amp; Button Ramps…</button>
-        <button id="btn-kneeboard" type="button" class="menu-item" role="menuitem">Kneeboard Cheat Sheet…</button>
-        <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
-        <button id="btn-wizard" type="button" class="menu-item" role="menuitem">Quick Setup Wizard…</button>
-        <button id="btn-shortcuts" type="button" class="menu-item" role="menuitem">Keyboard Shortcuts (?)…</button>
-        <button id="btn-print" type="button" class="menu-item" role="menuitem">Print / Export PDF</button>
-        <hr class="menu-sep" aria-hidden="true" />
-        <div class="menu-heading">Reset &amp; App</div>
         <button id="btn-clear" type="button" class="menu-item danger-text" role="menuitem">Clear All Bindings…</button>
         <button id="btn-reset" type="button" class="menu-item danger-text" role="menuitem">Reset Defaults…</button>
-        <button id="btn-quit" type="button" class="menu-item danger-text" role="menuitem">Quit FlightDeck</button>
       </div>
+
+      <button id="btn-help" type="button" class="menu-trigger" popovertarget="help-menu" aria-haspopup="menu" aria-expanded="false">Help <span class="chev" aria-hidden="true">▾</span></button>
+      <div id="help-menu" popover="auto" class="menu-popover" role="menu" aria-label="Help and about">
+        <button id="btn-wizard" type="button" class="menu-item" role="menuitem">Quick Setup Wizard…</button>
+        <button id="btn-setup-updates" type="button" class="menu-item" role="menuitem">Setup &amp; Updates…</button>
+        <button id="btn-steam" type="button" class="menu-item" role="menuitem">Copy Steam Launch Option</button>
+        <button id="btn-shortcuts" type="button" class="menu-item" role="menuitem">Keyboard Shortcuts (?)…</button>
+        <hr class="menu-sep" aria-hidden="true" />
+        <button id="btn-about" type="button" class="menu-item" role="menuitem">About VKB FlightDeck…</button>
+      </div>
+
+      <input id="bundle-import-file" type="file" accept=".json,application/json" style="display:none;" />
       <input id="import-file" type="file" accept=".json,application/json" style="display:none;" />
       <button id="btn-save" type="button" class="primary" title="Save &amp; Apply (Ctrl+S)">
         <span class="dirty-dot" aria-hidden="true"></span>
@@ -1410,6 +1426,47 @@
   </div>
   <div class="dlg-actions">
     <button id="obs-hud-close" type="button" class="primary">Close</button>
+  </div>
+</dialog>
+
+<dialog id="about-dialog" closedby="any" aria-labelledby="about-title" style="--dlg-w: 580px;">
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
+    <img src="/icon.png" alt="VKB FlightDeck" width="48" height="48" style="border-radius:10px;border:1px solid var(--border);flex:none;" />
+    <div style="min-width:0;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h1 id="about-title" style="margin:0;">VKB FlightDeck</h1>
+        <span id="about-version-pill" class="pill on">v0.3.21</span>
+      </div>
+      <p style="margin:3px 0 0;font-size:12px;color:var(--muted);">Visual HOTAS / HOSAS configurator, Linux &amp; Proton controller bridge, and NJoy32 USB HID bench for VKB-Sim hardware.</p>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;font-size:12px;">
+    <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);">
+      <div style="font:700 10px/1.2 var(--mono);text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Build &amp; Runtime</div>
+      <div id="about-build-info" style="font-family:var(--mono);font-size:11.5px;color:var(--text);">Loading…</div>
+    </div>
+    <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);">
+      <div style="font:700 10px/1.2 var(--mono);text-transform:uppercase;color:var(--muted);margin-bottom:4px;">License &amp; Links</div>
+      <div style="font-size:11.5px;color:var(--text);">MIT License &bull; Open Source</div>
+      <div style="display:flex;gap:10px;margin-top:4px;font-size:11.5px;">
+        <a href="https://github.com/oshata/vkb-flightdeck" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">GitHub Repo</a>
+        <a href="https://github.com/oshata/vkb-flightdeck/releases" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">Releases</a>
+      </div>
+    </div>
+  </div>
+  <div style="border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--panel);margin-bottom:12px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <span style="font:700 10.5px/1.2 var(--mono);text-transform:uppercase;color:var(--accent);">Connected VKB Hardware &amp; Firmware (Read-Only)</span>
+      <button id="about-refresh-hw" type="button" class="small">Check Hardware (Safe)</button>
+    </div>
+    <div id="about-hw-list" style="font:11.5px/1.45 var(--mono);color:var(--muted);">Click "Check Hardware (Safe)" or wait for read-only scan…</div>
+  </div>
+  <div class="dlg-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button id="about-check-updates" type="button" class="small">Check for Updates…</button>
+      <button id="about-copy-info" type="button" class="small">Copy System Info</button>
+    </div>
+    <button id="about-close" type="button" class="primary">Close</button>
   </div>
 </dialog>
 

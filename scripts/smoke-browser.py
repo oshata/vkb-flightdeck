@@ -94,6 +94,7 @@ def main() -> int:
             ("/?modal=shortcuts", [r'<dialog[^>]*id="shortcuts-dialog"[^>]*open']),
             ("/?modal=obs-hud", [r'<dialog[^>]*id="obs-hud-dialog"[^>]*open', r'id="obs-hud-url"']),
             ("/?modal=led-palette", [r'<dialog[^>]*id="led-palette-dialog"[^>]*open', r'id="btn-palette-all-off"']),
+            ("/?modal=about", [r'<dialog[^>]*id="about-dialog"[^>]*open', r'id="about-version-pill"']),
             ("/hud", [r'id="ann-gear"', r'id="ann-brk"', r'id="hud-stick-dot"']),
         ]
         try:

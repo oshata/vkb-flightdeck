@@ -2809,3 +2809,102 @@ document.getElementById("obs-hud-close")?.addEventListener("click", () => {
   document.getElementById("obs-hud-dialog")?.close();
 });
 
+// ---------------------------------------------------------------------------
+// About VKB FlightDeck Dialog
+// ---------------------------------------------------------------------------
+let _aboutLastMeta = null;
+let _aboutLastHw = null;
+
+async function refreshAboutHardware() {
+  const list = document.getElementById("about-hw-list");
+  if (!list) return;
+  list.textContent = "Scanning connected VKB controllers (read-only, zero writes)…";
+  try {
+    const res = await fetch("/api/hw/njoy32/health-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const d = await res.json();
+    _aboutLastHw = d;
+    const ctrls = d.controllers || [];
+    if (!ctrls.length) {
+      list.textContent = d.dry_run
+        ? "Offline / test mode (live USB scan disabled)."
+        : "No VKB controllers currently detected over hidraw.";
+      return;
+    }
+    list.textContent = "";
+    for (const c of ctrls) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid rgba(148,163,184,0.12);";
+      const left = document.createElement("span");
+      left.style.color = "var(--text)";
+      left.textContent = `${c.product || "VKB Controller"} (${c.path || "?"})`;
+      const right = document.createElement("span");
+      const fw = c.fw_version || "FW ?";
+      const cmp = c.fw_compare && c.fw_compare.status ? ` · ${c.fw_compare.status.replace(/_/g, " ").toUpperCase()}` : "";
+      right.style.color = (c.fw_compare && c.fw_compare.status === "newer_on_disk") ? "#f59e0b" : "#3fb97a";
+      right.textContent = `${fw}${cmp}`;
+      row.append(left, right);
+      list.appendChild(row);
+    }
+  } catch (e) {
+    list.textContent = "Hardware check skipped: " + e.message;
+  }
+}
+
+async function openAboutModal() {
+  closeToolsPopover();
+  const dlg = document.getElementById("about-dialog");
+  if (!dlg) return;
+  dlg.showModal();
+  const pill = document.getElementById("about-version-pill");
+  const info = document.getElementById("about-build-info");
+  try {
+    const res = await fetch("/api/meta");
+    if (res.ok) {
+      const m = await res.json();
+      _aboutLastMeta = m;
+      if (pill) pill.textContent = `v${m.version || "?"}`;
+      if (info) {
+        const runtime = m.appimage ? "AppImage" : "Python Source";
+        info.textContent = `v${m.version || "?"} (${(m.build_id || "").slice(0, 8) || "dev"}) · ${runtime}\nPython ${m.python_version || "?"} · ${m.platform || "Linux"}`;
+        info.style.whiteSpace = "pre-line";
+      }
+    }
+  } catch {
+    if (info) info.textContent = "Could not load /api/meta.";
+  }
+  refreshAboutHardware();
+}
+
+document.getElementById("btn-about")?.addEventListener("click", openAboutModal);
+document.getElementById("about-refresh-hw")?.addEventListener("click", refreshAboutHardware);
+document.getElementById("about-close")?.addEventListener("click", () => {
+  document.getElementById("about-dialog")?.close();
+});
+document.getElementById("about-check-updates")?.addEventListener("click", () => {
+  document.getElementById("about-dialog")?.close();
+  if (typeof openSetupModal === "function") openSetupModal();
+});
+document.getElementById("about-copy-info")?.addEventListener("click", async () => {
+  const m = _aboutLastMeta || {};
+  const ctrls = (_aboutLastHw && _aboutLastHw.controllers) || [];
+  const hwLines = ctrls.length
+    ? ctrls.map(c => `- ${c.product || "VKB"} (${c.pid_hex || "?"}) FW ${c.fw_version || "?"}`)
+    : ["- None detected"];
+  const txt = [
+    `VKB FlightDeck v${m.version || "?"} (${m.appimage ? "AppImage" : "Source"}, build ${(m.build_id || "").slice(0, 8)})`,
+    `Platform: ${m.platform || "Linux"} | Python ${m.python_version || "?"}`,
+    "Connected VKB Hardware:",
+    ...hwLines,
+  ].join("\n");
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast("Copied system & hardware summary!");
+  } catch {
+    showToast("Copy failed — clipboard unavailable.", true);
+  }
+});
+

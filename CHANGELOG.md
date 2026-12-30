@@ -3,6 +3,12 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.21] - 2026-12-30
+
+### Added
+- **Split Top-Bar Menus (`File ▾`, `Controls ▾`, `Help ▾`)** (`ui/configurator.html`, `ui/configurator.css`, `ui/js/03-tuning-views.js`): replaced the long single `Tools ▾` dropdown with three concise, categorized native popover menus — **File ▾** (Profiles, Import/Export, Print/PDF, Quit), **Controls ▾** (Hardware & Curves, Bridge/LEDs/HUD, Inspect & Reset), and **Help ▾** (Quick Setup Wizard, Setup & Updates, Steam Launch Option, Keyboard Shortcuts, About) — with anchor positioning, fallback placement, and full keyboard arrow/Home/End/Tab navigation on all three.
+- **About VKB FlightDeck Dialog** (`#about-dialog`, `/?modal=about`, `ui/configurator.html`, `ui/js/05-tools-modals.js`, `vkb-ac8-configurator.py`): displays app version & build ID, AppImage vs. Source runtime, Python/OS version, MIT license & GitHub links, a live read-only **Connected VKB Hardware & Firmware** scan (`POST /api/hw/njoy32/health-check`), **Check for Updates…**, and 1-click **Copy System Info**. Enriched `GET /api/meta` with `python_version`, `platform`, `license`, and `repo_url`.
+
 ## [0.3.20] - 2026-12-30
 
 ### Added
