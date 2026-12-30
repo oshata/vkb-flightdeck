@@ -325,6 +325,7 @@
             <option value="hover">6DoF Fine Hover</option>
           </select>
           <button id="btn-curve-points" type="button" class="small" title="Edit multi-point custom curve for this axis">Custom Points…</button>
+          <button id="btn-auto-tune-dz" type="button" class="small" title="Keep hands off stick &amp; throttle for 2 seconds to measure rest noise &amp; center drift and auto-apply per-axis deadzones">Auto-Tune DZ (2s)</button>
           <button id="btn-curve-reset" type="button" class="small" title="Reset per-axis override to Global Default">Reset Axis</button>
         </div>
       </div>
@@ -370,6 +371,7 @@
         <span>Peak Jitter: <strong id="profiler-jitter" style="color:var(--text);">0.00%</strong></span>
         <span>Suggested Deadzone: <strong id="profiler-rec-dz" style="color:#3fb97a;">2.0%</strong></span>
         <button id="btn-apply-rec-dz" type="button" class="small" title="Apply profiler suggested deadzone to Global Deadzone">Apply Suggested DZ</button>
+        <button id="btn-mon-auto-tune-dz" type="button" class="small" title="Sample 2 seconds of hands-off rest noise &amp; center offset to auto-tune per-axis deadzones">Auto-Tune DZ (2s)</button>
       </div>
       <svg id="profiler-sparkline" width="180" height="28" viewBox="0 0 180 28" style="background:#0d1117;border:1px solid var(--border);border-radius:5px;">
         <polyline id="profiler-spark-line" fill="none" stroke="#4d9de0" stroke-width="1.6" points="0,14 180,14"/>

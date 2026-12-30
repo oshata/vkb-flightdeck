@@ -527,6 +527,26 @@ def step_button_ramp(cur: float, direction: int, rate: float, dt: float) -> floa
     return max(0.0, min(1.0, float(cur) + float(direction) * spd * max(0.0, min(0.1, float(dt)))))
 
 
+def compute_hands_off_deadzone(samples, lo: int, hi: int, *, centered: bool = True) -> dict:
+    """Compute recommended deadzone & calibrated center from a hands-off rest sample window."""
+    vals = [float(v) for v in (samples or [])]
+    if not vals:
+        return {"peak_to_peak_pct": 0.0, "center_drift_pct": 0.0, "recommended_dz": 0.02, "suggested_center": None}
+    span = max(1.0, float(hi - lo))
+    p2p_frac = (max(vals) - min(vals)) / span
+    avg = sum(vals) / len(vals)
+    mid = (float(lo) + float(hi)) / 2.0
+    drift_frac = (abs(avg - mid) / (span / 2.0)) if centered else 0.0
+    dz_raw = p2p_frac * 2.5 + (drift_frac * 0.5 if drift_frac <= 0.05 else 0.0)
+    rec_dz = round(max(0.02, min(0.15, dz_raw)), 2)
+    return {
+        "peak_to_peak_pct": round(p2p_frac * 100.0, 2),
+        "center_drift_pct": round(drift_frac * 100.0, 2),
+        "recommended_dz": rec_dz,
+        "suggested_center": int(round(avg)) if centered else None,
+    }
+
+
 def compute_axis_profiler_stats(samples, lo: int, hi: int) -> dict:
     """Compute polling rate (Hz), raw span, detrended sensor jitter %, and suggested deadzone."""
     if not samples:

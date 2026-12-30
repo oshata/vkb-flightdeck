@@ -3,6 +3,14 @@
 All notable changes to **VKB FlightDeck** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.3.18] - 2026-12-30
+
+### Added
+- **Hardware-Verified `0xFFFF` NVRAM Decoders (`+0x040` Axes, `+0x0C0` Curves, `+0x140` Button Matrix)** (`port/nvram.py`, `port/web.py`, `port/web_ui.html`, `docs/profile_layout.md`): decodes the 8 × 8 B hardware axis config (`+0x040`) + calibration (`+0x080`) records, 128 B response curve table (`+0x0C0`), and 2-byte physical-to-logical button matrix (`+0x140..+0x27F`) from live `0xFFFF`-headed NVRAM dumps — verified live on **Gladiator EVO R** (`8` HW axes, `34` HW button slots, `5` LED rules) and **STECS Mini** (`8` HW axes, `32` HW button slots, `6` LED rules).
+- **1-Click "Backup All Controllers (`.zip`, Safe)" (Read-Only)** (`GET /api/hw/njoy32/backup-all.zip`, `port/web.py`, `port/web_ui.html`): captures raw + decrypted `4096 B` (`0x1000`) NVRAM snapshots, full inspection JSONs, and SHA-256 manifests for every connected VKB controller in one downloadable `.zip` (never writing CPUID or RC4 keys to disk) — verified live (`14.5 KiB` archive with both Gladiator EVO R & STECS Mini, `CRC-16 ok=True`).
+- **Dark-Mode Hardware Bench Embed Polish** (`port/web_ui.html`): defaults embedded/standalone Hardware Bench to FlightDeck's dark cockpit palette (`html[data-theme="dark"]`, `?theme=light` still supported) and fixes the `.vkb` file-picker label wrapping in Tab 1.
+- **Hands-Off 2-Second Noise & Center Auto-Calibrator** (`vkb-ac8-hotas.py` `compute_hands_off_deadzone()`, `ui/configurator.html`, `ui/js/03-tuning-views.js`): added **Auto-Tune DZ (2s)** buttons in Tuning and Axis Monitor that sample live rest jitter & center offset for 2 seconds and automatically apply clean per-axis deadzones and centered calibration offsets.
+
 ## [0.3.17] - 2026-12-30
 
 ### Added

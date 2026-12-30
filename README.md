@@ -6,7 +6,7 @@
     <a href="https://github.com/oshata/vkb-flightdeck/releases/latest"><img src="https://img.shields.io/github/v/release/oshata/vkb-flightdeck?style=flat-square&color=4d9de0" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3fb97a?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20SteamOS%20%7C%20Proton-232833?style=flat-square" alt="Linux / SteamOS / Proton" />
-    <img src="https://img.shields.io/badge/tests-176%20passing-3fb97a?style=flat-square" alt="176 offline tests passing" />
+    <img src="https://img.shields.io/badge/tests-177%20passing-3fb97a?style=flat-square" alt="177 offline tests passing" />
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> &bull;
@@ -79,7 +79,7 @@ python3 vkb-ac8-configurator.py --switch-profile my-dcs-profile
 - **Deep tuning:** Shift layer, short/long-press **Tempo**, multi-key macros, per-axis curves, custom curve editor, and **Gladiator EVO Base & A1 Ministick** 3-way toggle (Analog ↔ POV Hat ↔ Cockpit Mouse Cursor `REL_X`/`REL_Y` + clicks).
 - **Offline Input Simulator & Live Virtual Tester:** Drag virtual Stick/Twist/Aux/Throttle sliders, click an 8-way POV pad, step button ramps (`+150ms`), toggle synthetic `/hud` cockpit annunciators (`GEAR`/`FLAPS`/`HPTS`/`FA-OFF`/`AB`/`BRK`/`WARN` + aircraft name), and load curated presets right inside **Tester** to live-drive curves, detents, bands, Shift, Reactive LEDs, and `/hud` while unplugged — plus a hands-free **Live Physical Controls Shakeout** checklist (`Stick X/Y`, `Throttle`, `Mode Dial`, `Detent`, `A1 Toggle`) with confirmation chimes & green completion flash, system/Steam Input diagnostics, and a 1-click redacted **Bug-Report ZIP** (`/api/diagnostics/bundle`).
 - **Binding Search & Complete Matrix (`Ctrl+K`) + `SHIFT_TOGGLE`:** Filter every binding across Stick, Throttle, Aux, Normal/Shift layers, Tempo, Detents, and Macros with **Game Labels / Raw Codes** toggle and click-to-jump diagram highlighting, plus sticky toggle Shift layer support.
-- **Axis EMA Smoothing & 1-Click Suggested Deadzone:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, plus **Apply Suggested DZ** buttons powered by the live Hz/jitter profiler.
+- **Axis EMA Smoothing, 1-Click Suggested Deadzone & 2-Second Auto-Calibrator:** Optional low-pass smoothing slider (`0–85%`, global or per-axis) for noisy sensors, **Apply Suggested DZ**, and a 1-click **Auto-Tune DZ (2s)** hands-off rest-noise & center-drift calibrator.
 - **Joystick Gremlin / Elite / DCS Profile Importer:** Migrate existing Windows `.xml`, `.binds`, or `.diff.lua` profiles directly into FlightDeck without overwriting your personal slot mappings or calibration.
 - **Automatic Config Snapshot History ("Time Machine") & Diff Previews:** Auto-keeps up to 30 timestamped snapshots before every save, import, library load, or reset, with field-level diff previews before applying snapshots, library profiles, or external imports.
 - **Interactive Kneeboard Diagram Overlay:** Toggle between table view and standalone base64-embedded VKB diagrams with **Dark (Screen) / Light (Print Ink-Saver)** theme, **Side-by-Side / Stick Only / Throttle Only**, **Normal / Shift / Both Layers**, **Game Labels / Raw Codes**, **Swap L/R**, and **+ Aux** panel switchers (SVG & 2× PNG export).
@@ -166,13 +166,13 @@ Built into the **Hardware Bench `[Experimental]`** tab is an open-source, Linux-
 #### Verified Read-Only Hardware Findings
 - Linux `hidraw` Feature report geometry auto-detection (`RID=0x59 / 129 B`).
 - `NJoy32 Type=6` commands verified read-only: `0x02` (Read Profile `3072 B`, `CRC-16/MODBUS ok=True`) and `0x0B` (Read CPUID `120 B`).
-- Automatic `SYS_Encode` RC4 decryption, firmware version decoding, and read-only sub-table inspection (`+0x270` Encoders/POV, `+0x3B0/+0x3B8` LED Brightness & 32 × 6 B LED Event Table, `+0x470` Booleans/Axis2Btn, `+0x800` Physical Buttons, `+0x9E0` Logical Slots) verified on **STECS Mini (`v2.19.9`)** and **Gladiator EVO R (`v2.20.C`)**.
+- Automatic `SYS_Encode` RC4 decryption, firmware version decoding, 1-click **Backup All Controllers (`.zip`, Safe)** (`4096 B` raw + decrypted), and read-only sub-table inspection (`+0x040/+0x080` HW Axes & Cal, `+0x0C0` Curves, `+0x140` HW Button Matrix, `+0x3B0/+0x3B8` LED Brightness & 32 × 6 B LED Event Table) verified on **STECS Mini (`v2.19.9`)** and **Gladiator EVO R (`v2.20.C`)**.
 - udev rule `70-vkb-flightdeck.rules` ordered before systemd's `73-seat-late.rules` so `uaccess` applies cleanly to both stick and throttle.
 
 #### Offline Tests
 
 ```bash
-python3 -m unittest discover -s tests -q   # 176 tests passing
+python3 -m unittest discover -s tests -q   # 177 tests passing
 ```
 
 #### Project Layout
@@ -186,7 +186,7 @@ python3 -m unittest discover -s tests -q   # 176 tests passing
 | `port/` | Stdlib-only protocol & sim helpers (`hid_link`, `block_io`, `short_cmd`, `capture`, `replay`, `mock`, `cli`, `web`, `zconfig`, `nvram`, `firmware_vkb`, `led`, `sim_export`, `sim_import`, `sim_telemetry`, `simulator`, `snapshots`, `diagnostics_bundle`, `profile_library`, `share`, `steam_discovery`, `hud.html`) |
 | `docs/` | `protocol_spec.md`, `profile_layout.md`, `capture_checklist.md`, `hardware_shakeout.md`, `index.html`, `screenshots/` |
 | `scripts/` | `build-appimage.sh`, `update-appimage.sh`, `install-linux.sh`, `install-desktop.sh`, `install-udev-rules.sh`, `led-watch-test.py`, `scan-windows-vkb.py`, `vkb-capture-helper.sh` |
-| `tests/` | 176 offline unit & integration tests |
+| `tests/` | 177 offline unit & integration tests |
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development & safety guidelines.
 

@@ -4328,6 +4328,101 @@ class HotasBridgeModeTests(unittest.TestCase):
                     old_dir, old_cfg, old_prof, old_pause
                 )
 
+    def test_v0318_hw_nvram_decoders_backup_zip_dark_bench_and_autotune(self):
+        """v0.3.18: 0xFFFF HW NVRAM decoders (+0x040/+0x0C0/+0x140), backup-all ZIP, dark bench, & 2s auto-calibrator."""
+        import io
+        import zipfile
+        from port.nvram import (
+            decode_njoy32_hw_axes,
+            decode_njoy32_hw_buttons,
+            inspect_njoy32_curve_table,
+            inspect_nvram,
+        )
+
+        # 1. Synthetic 0xFFFF-headed 4096 B NVRAM dump
+        buf = bytearray(4096)
+        buf[0:2] = b"\xff\xff"
+        buf[8:10] = (0x220C).to_bytes(2, "little")
+        buf[0x040:0x048] = bytes([0x0A, 0x00, 0x00, 0x00, 0xB1, 0x01, 0x0C, 0x1E])
+        buf[0x080:0x088] = bytes([0x6E, 0x6D, 0xB5, 0x19, 0x93, 0xC9, 0x64, 0x08])
+        buf[0x0C0:0x110] = b"\x80" * 80
+        buf[0x140:0x144] = bytes([0x9C, 0x1C, 0x9D, 0x1D])
+        buf[0x200:0x204] = bytes([0x80, 0xFF, 0x81, 0xFF])
+
+        axes = decode_njoy32_hw_axes(bytes(buf))
+        self.assertEqual(len(axes), 8)
+        self.assertTrue(axes[0]["active"])
+        self.assertEqual(axes[0]["axis_id_tag"], "0xb1")
+        self.assertEqual(axes[0]["resolution_bits"], 12)
+        self.assertFalse(axes[1]["active"])
+
+        btns = decode_njoy32_hw_buttons(bytes(buf))
+        self.assertEqual(len(btns), 4)
+        self.assertEqual(btns[0]["logical_btn"], 29)  # (0x9C & 0x7F) + 1
+        self.assertEqual(btns[2]["logical_btn"], 1)   # (0x80 & 0x7F) + 1
+
+        curves = inspect_njoy32_curve_table(bytes(buf))
+        self.assertEqual(curves["linear_bytes"], 80)
+        self.assertTrue(curves["is_linear_default"])
+
+        insp = inspect_nvram(bytes(buf))
+        self.assertEqual(insp["profile_stats"]["active_hw_axes"], 1)
+        self.assertEqual(insp["profile_stats"]["active_hw_buttons"], 4)
+
+        # 2. compute_hands_off_deadzone
+        h_spec = importlib.util.spec_from_file_location("vkb_ac8_hotas_v0318", ROOT / "vkb-ac8-hotas.py")
+        hotas_mod = importlib.util.module_from_spec(h_spec)
+        assert h_spec.loader is not None
+        h_spec.loader.exec_module(hotas_mod)
+        quiet = hotas_mod.compute_hands_off_deadzone([2047, 2048, 2048, 2049], 0, 4095, centered=True)
+        self.assertEqual(quiet["recommended_dz"], 0.02)
+        self.assertEqual(quiet["suggested_center"], 2048)
+
+        noisy = hotas_mod.compute_hands_off_deadzone([1960, 2120, 2000, 2100], 0, 4095, centered=True)
+        self.assertGreater(noisy["recommended_dz"], 0.05)
+
+        off_center = hotas_mod.compute_hands_off_deadzone([2140, 2142, 2138, 2140], 0, 4095, centered=True)
+        self.assertEqual(off_center["suggested_center"], 2140)
+        self.assertGreater(off_center["center_drift_pct"], 3.0)
+
+        # 3. DOM IDs + GET /api/hw/njoy32/backup-all.zip?dry_run=1
+        cfg_mod = _load_configurator()
+        for dom_id in ("btn-auto-tune-dz", "btn-mon-auto-tune-dz"):
+            self.assertIn(f'id="{dom_id}"', cfg_mod.HTML_PAGE)
+        hw_html = (ROOT / "port" / "web_ui.html").read_text(encoding="utf-8")
+        for needle in (
+            'id="btn-guided-backup-all-zip"',
+            'html[data-theme="dark"]',
+            "Decoded Hardware Axes @+0x040",
+            "Decoded Hardware Button Matrix @+0x140",
+        ):
+            self.assertIn(needle, hw_html)
+
+        with tempfile.TemporaryDirectory(prefix="vkb-fd-v0318-") as td:
+            hw_st = cfg_mod.HwWebState(
+                cfg_mod.HwConfig(),
+                mode="mock",
+                captures_dir=os.path.join(td, "captures"),
+                backups_dir=os.path.join(td, "backups"),
+            )
+            srv = cfg_mod.create_server("127.0.0.1", 0, hw_state=hw_st)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                zraw = opener.open(base + "/api/hw/njoy32/backup-all.zip?dry_run=1", timeout=5).read()
+                with zipfile.ZipFile(io.BytesIO(zraw), "r") as zf:
+                    self.assertIn("manifest.json", zf.namelist())
+                    man = json.loads(zf.read("manifest.json").decode("utf-8"))
+                    self.assertEqual(man["format"], "vkb-flightdeck-nvram-backup")
+                    self.assertTrue(man["read_only"])
+                    self.assertTrue(man["dry_run"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

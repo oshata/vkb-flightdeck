@@ -82,6 +82,22 @@
       scrollbar-width: thin;
     }
 
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: var(--bg-dark);
+      --panel: var(--panel-dark);
+      --panel2: var(--panel2-dark);
+      --line: var(--line-dark);
+      --fg: var(--fg-dark);
+      --dim: var(--dim-dark);
+      --acc: var(--acc-dark);
+      --ok: var(--ok-dark);
+      --warn: var(--warn-dark);
+      --err: var(--err-dark);
+      --scroll-track: #111317;
+      --scroll-thumb: #394152;
+    }
+
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body {
@@ -685,6 +701,7 @@
       <div class="btn-row">
         <button type="button" class="btn primary" id="btn-guided-hw-check">Check My VKB Hardware (Safe)</button>
         <button type="button" class="btn" id="btn-guided-read-profile">Read Live Profile (Safe)</button>
+        <a class="btn" id="btn-guided-backup-all-zip" href="#" download>Backup All Controllers (.zip, Safe)</a>
         <button type="button" class="btn" id="btn-guided-mock-demo">Run 1-Click Offline Demo (Safe)</button>
         <button type="button" class="btn" id="btn-guided-open-backup">Open Backup &amp; File Inspector</button>
       </div>
@@ -744,8 +761,11 @@
             <button type="button" class="btn small primary" id="btn-vkb-fw-scan">Scan Windows .vkb Bundles &amp; Compare (Read-Only)</button>
           </h2>
           <p class="hint">100% read-only header &amp; version inspection — FlightDeck never enters bootloader mode or flashes firmware. Upload any <code>.vkb</code> file or compare connected controllers against bundles on your mounted Windows drive.</p>
-          <div class="form-grid" style="margin-bottom:8px;">
-            <label class="field">Inspect local <code>.vkb</code> file <input type="file" id="vkb-fw-file" accept=".vkb"></label>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);white-space:nowrap;">
+              <span>Inspect local <code>.vkb</code> file:</span>
+              <input type="file" id="vkb-fw-file" accept=".vkb" style="max-width:340px;">
+            </label>
           </div>
           <div id="vkb-fw-results" class="hint">Click <strong>Scan Windows .vkb Bundles &amp; Compare</strong> or choose a <code>.vkb</code> file above.</div>
         </div>
@@ -1180,12 +1200,17 @@
       const $ = (id) => document.getElementById(id);
       const urlParams = new URLSearchParams(location.search);
       const API_BASE = (urlParams.get("api") || "/api").replace(/\/+$/, "");
-      const themeParam = urlParams.get("theme");
+      const themeParam = urlParams.get("theme") || "dark";
       if (themeParam === "dark" || themeParam === "light") {
         document.documentElement.style.colorScheme = themeParam;
+        document.documentElement.setAttribute("data-theme", themeParam);
       }
       if (urlParams.get("embed") === "1") {
         document.body.classList.add("embedded");
+      }
+      const backupZipLink = $("btn-guided-backup-all-zip");
+      if (backupZipLink) {
+        backupZipLink.href = `${API_BASE}/njoy32/backup-all.zip`;
       }
       let appState = null;
       let lastScanDevices = [];
@@ -1559,7 +1584,7 @@
               if (c.error) continue;
               items.push({
                 level: "ok",
-                text: `PASS  ${c.product} NVRAM — FW ${c.fw_version || "unknown"}, Profile CRC-16=${c.crc_ok}, ${c.active_buttons} physical btns (+0x800), ${c.active_booleans} booleans (+0x470), ${c.led_events_count} LED rule(s) (+0x3B8${c.led_summary ? ": " + c.led_summary : ""}).`,
+                text: `PASS  ${c.product} NVRAM — FW ${c.fw_version || "unknown"}, Profile CRC-16=${c.crc_ok}, ${c.hw_axes_count ?? 0} HW axes (+0x040), ${c.hw_buttons_count ?? 0} HW button slots (+0x140), ${c.led_events_count} LED rule(s) (+0x3B8${c.led_summary ? ": " + c.led_summary : ""}).`,
               });
               const fc = c.firmware_comparison || {};
               if (fc.status === "up_to_date") {
@@ -2910,13 +2935,29 @@
           const p = document.createElement("div");
           p.style.cssText = "margin-top:4px;font-family:var(--mono);font-size:11.5px;color:var(--dim);";
           p.textContent =
-            `Stats: ${st.active_buttons} physical btns | ${st.active_booleans} booleans/axis2btn | ` +
-            `${st.active_encoders_pov} encoders/POV | ${st.active_hat_axis2btn} hat/a2b | ` +
-            `${st.active_led_events ?? 0} LED events | ` +
-            `${st.active_logical_slots} logical slots | ${Math.round((st.nonzero_ratio || 0) * 100)}% non-zero`;
+            `Stats: ${st.active_hw_axes ?? 0} HW axes (+0x040) | ${st.active_hw_buttons ?? 0} HW btn slots (+0x140) | ` +
+            `${st.active_led_events ?? 0} LED events (+0x3B8) | ` +
+            `${st.active_buttons} NG btns | ${st.active_booleans} booleans | ${Math.round((st.nonzero_ratio || 0) * 100)}% non-zero`;
           sum.appendChild(p);
         }
         wrap.appendChild(sum);
+        if (res.hw_axes && res.hw_axes.some(a => a.active)) {
+          const activeAxes = res.hw_axes.filter(a => a.active);
+          wrap.appendChild(makeSimpleTable(
+            `Decoded Hardware Axes @+0x040 (${activeAxes.length})`,
+            ["Axis", "Offset", "Tag", "DZ Byte", "Res Bits", "Config Hex", "Cal Hex (+0x080)"],
+            activeAxes.map(a => [
+              `Axis ${a.axis_num}`, a.offset, a.axis_id_tag, a.deadzone_byte, a.resolution_bits, a.config_hex, a.cal_hex,
+            ]),
+          ));
+        }
+        if (res.hw_buttons && res.hw_buttons.length) {
+          wrap.appendChild(makeSimpleTable(
+            `Decoded Hardware Button Matrix @+0x140 (${res.hw_buttons.length})`,
+            ["Slot", "Offset", "Logical Btn", "B0", "B1", "Raw Hex"],
+            res.hw_buttons.map(b => [b.slot, b.offset, `B${b.logical_btn}`, b.b0_hex, b.b1_hex, b.raw_hex]),
+          ));
+        }
         if (res.led_events && res.led_events.length) {
           const box = document.createElement("div");
           box.className = "finding-box";

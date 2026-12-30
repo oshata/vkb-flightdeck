@@ -767,6 +767,93 @@ document.getElementById("btn-cal-clear").addEventListener("click", () => {
   updateCalUI();
   showToast("Cleared custom axis calibration — Save & Apply to bridge.");
 });
+
+let autoTuneRunning = false;
+async function runHandsOffAutoTune(triggerBtn) {
+  if (autoTuneRunning) return;
+  autoTuneRunning = true;
+  const origLabel = triggerBtn ? triggerBtn.textContent : "";
+  if (triggerBtn) triggerBtn.disabled = true;
+  showToast("Hands off stick & throttle — sampling rest noise for 2.0s…");
+  const buckets = {};
+  const totalTicks = 20;
+  try {
+    for (let i = 0; i < totalTicks; i++) {
+      if (triggerBtn) {
+        const rem = ((totalTicks - i) * 0.1).toFixed(1);
+        triggerBtn.textContent = `Sampling ${rem}s…`;
+      }
+      const res = await fetch("/api/last-input");
+      if (res.ok) {
+        const d = await res.json();
+        const rawAxes = d.axes_raw || {};
+        for (const side of ["stick", "throttle", "aux"]) {
+          const axMap = rawAxes[side] || {};
+          for (const [ax, info] of Object.entries(axMap)) {
+            if (!info || typeof info.val !== "number" || info.max <= info.min) continue;
+            const k = `${side}:${ax}`;
+            const b = buckets[k] ||= { side, axis: ax, min: info.min, max: info.max, vals: [] };
+            b.vals.push(info.val);
+          }
+        }
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    const entries = Object.values(buckets).filter(b => b.vals.length >= 4);
+    if (!entries.length) {
+      showToast("No live raw axes detected — connect your VKB hardware first.", true);
+      return;
+    }
+    const centeredRoles = new Set(["LX", "LY", "TWIST_YAW", "RUDDER_YAW", "RX", "RY", "STRAFE_X", "STRAFE_Y", "STRAFE_Z"]);
+    cfg.axis_curves ||= {};
+    cfg.axis_cal ||= {};
+    const summary = [];
+    let maxStickDz = 0.02;
+    for (const b of entries) {
+      const role = ((cfg[b.side] && cfg[b.side].axes) || {})[b.axis];
+      if (!role || role === "NONE") continue;
+      const span = Math.max(1, b.max - b.min);
+      const vmin = Math.min(...b.vals);
+      const vmax = Math.max(...b.vals);
+      const avg = b.vals.reduce((a, c) => a + c, 0) / b.vals.length;
+      const p2pFrac = (vmax - vmin) / span;
+      const isCentered = centeredRoles.has(role);
+      const mid = (b.min + b.max) / 2;
+      const driftFrac = isCentered ? Math.abs(avg - mid) / (span / 2) : 0;
+      const dzRaw = p2pFrac * 2.5 + (driftFrac <= 0.05 ? driftFrac * 0.5 : 0);
+      const recDz = Math.round(Math.max(0.02, Math.min(0.15, dzRaw)) * 100) / 100;
+      const curCurve = cfg.axis_curves[role] ||= {
+        deadzone: cfg.settings.deadzone ?? 0.04,
+        expo: cfg.settings.expo ?? 1.25,
+        saturation: 1.0,
+      };
+      curCurve.deadzone = recDz;
+      if (role === "LX" || role === "LY") maxStickDz = Math.max(maxStickDz, recDz);
+      if (isCentered && driftFrac > 0.01 && driftFrac <= 0.12) {
+        cfg.axis_cal[b.side] ||= {};
+        cfg.axis_cal[b.side][b.axis] = { min: b.min, max: b.max, center: Math.round(avg) };
+      }
+      summary.push(`${role}=${Math.round(recDz * 100)}%`);
+    }
+    cfg.settings ||= {};
+    cfg.settings.deadzone = maxStickDz;
+    setDirty(true);
+    renderSettings();
+    updateCalUI();
+    showToast(summary.length ? `Auto-tuned ${summary.length} axis(es): ${summary.join(", ")} — click Save & Apply.` : "Sampled live axes (no mapped roles to update).");
+  } catch (err) {
+    showToast("Auto-tune failed: " + err.message, true);
+  } finally {
+    autoTuneRunning = false;
+    if (triggerBtn) {
+      triggerBtn.textContent = origLabel;
+      triggerBtn.disabled = false;
+    }
+  }
+}
+
+document.getElementById("btn-auto-tune-dz")?.addEventListener("click", (e) => runHandsOffAutoTune(e.currentTarget));
+document.getElementById("btn-mon-auto-tune-dz")?.addEventListener("click", (e) => runHandsOffAutoTune(e.currentTarget));
 function _writeActiveCurveField(field, val) {
   const role = document.getElementById("opt-curve-axis").value;
   if (role === "global") {

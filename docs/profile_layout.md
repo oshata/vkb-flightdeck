@@ -37,6 +37,9 @@ When reading or writing on Next-Gen hardware:
 | Relative Offset | Absolute VA | Byte Size | Notes / Destination | Confidence |
 | --- | --- | --- | --- | --- |
 | `+0x00C` | `0xf0c5f4` | `1` | Profile flags byte; bit `0` sets `DAT_00f08998` | **A** |
+| `+0x040..+0x0BF` | — | `0x80` (128 B) | **8 × 8 B Hardware Axis Config (`+0x040`) + 8 × 8 B Calibration (`+0x080`)** (`cfg[0]` DZ byte, `cfg[4]` axis tag `0xB1..`, `cfg[6]` resolution bits) — verified on live `0xFFFF` dumps (`8` axes on Gladiator EVO R & STECS Mini) | **A (HW verified)** |
+| `+0x0C0..+0x13F` | — | `0x80` (128 B) | **Hardware Response Curve Table** (`0x80` = 1:1 linear default) | **A (HW verified)** |
+| `+0x140..+0x27F` | — | `0x140` (320 B) | **Physical-to-Logical Button Matrix** (`160 × 2 B` slots; `(b0 & 0x80) != 0` active, `logical_btn = (b0 & 0x7F) + 1`: `34` active slots on Gladiator EVO R, `32` on STECS Mini) | **A (HW verified)** |
 | `+0x270` | `0xf0c858` | var (6 B/entry) | Encoders / POV-to-Buttons records (`[+0] & 7` mode, `[+4] & 0x7F` base button index) | **A** (layout) / **C** (fields) |
 | `+0x2B9..+0x2BF` | `0xf0c8a1..0xf0c8a7` | `7` | Trim / SubShift / Global Shift header (`+0x2B9 >> 1` base btn, `+0x2BB & 1` enable, `+0x2BD` secondary mode) | **A** |
 | `+0x2C0` | `0xf0c8a8` | var | HAT / Axis2Btn mapping table (`+0x2C1 >> 1` target button) | **A** |

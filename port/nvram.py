@@ -96,6 +96,67 @@ NJOY32_LED_EVENTS = {
 }
 
 
+def decode_njoy32_hw_axes(buf: bytes) -> list[dict]:
+    """Decode hardware-verified 8 x 8 B axis config (+0x040) paired with 8 x 8 B cal (+0x080)."""
+    out: list[dict] = []
+    if len(buf) < 0x0C0:
+        return out
+    for idx in range(8):
+        cfg_off = 0x040 + idx * 8
+        cal_off = 0x080 + idx * 8
+        cfg_rec = buf[cfg_off:cfg_off + 8]
+        cal_rec = buf[cal_off:cal_off + 8]
+        active = (cfg_rec != b"\x00" * 8 and cfg_rec != b"\xff" * 8) or (
+            cal_rec != b"\x00" * 8 and cal_rec != b"\xff" * 8
+        )
+        out.append({
+            "axis_num": idx + 1,
+            "offset": f"0x{cfg_off:03x}",
+            "active": active,
+            "deadzone_byte": cfg_rec[0],
+            "axis_id_tag": f"0x{cfg_rec[4]:02x}",
+            "resolution_bits": cfg_rec[6],
+            "config_hex": cfg_rec.hex(),
+            "cal_hex": cal_rec.hex(),
+        })
+    return out
+
+
+def decode_njoy32_hw_buttons(buf: bytes) -> list[dict]:
+    """Decode hardware-verified 2-byte physical button matrix slots at +0x140..+0x27F."""
+    out: list[dict] = []
+    if len(buf) < 0x280:
+        return out
+    for slot in range(160):
+        off = 0x140 + slot * 2
+        b0, b1 = buf[off], buf[off + 1]
+        if (b0 & 0x80) == 0 or b0 == 0xFF:
+            continue
+        out.append({
+            "slot": slot + 1,
+            "offset": f"0x{off:03x}",
+            "logical_btn": (b0 & 0x7F) + 1,
+            "b0_hex": f"0x{b0:02x}",
+            "b1_hex": f"0x{b1:02x}",
+            "raw_hex": f"{b0:02x}{b1:02x}",
+        })
+    return out
+
+
+def inspect_njoy32_curve_table(buf: bytes) -> dict:
+    """Inspect the 128-byte hardware response curve table at +0x0C0..+0x13F (0x80 = 1:1 linear)."""
+    if len(buf) < 0x140:
+        return {"linear_bytes": 0, "custom_bytes": 0, "is_linear_default": True}
+    chunk = buf[0x0C0:0x140]
+    linear_bytes = chunk.count(0x80)
+    custom_bytes = sum(1 for b in chunk if b not in (0x00, 0x80, 0xFF))
+    return {
+        "linear_bytes": linear_bytes,
+        "custom_bytes": custom_bytes,
+        "is_linear_default": custom_bytes <= 2,
+    }
+
+
 def decode_njoy32_led_events(buf: bytes, base_offset: int = 0x3B8, max_entries: int = 32) -> list[dict]:
     """Decode hardware-verified 6-byte NJoy32 LED event records at +0x3B8."""
     from .led import unpack_led_entry
@@ -333,9 +394,15 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
     fw_version = parse_njoy32_fw_version(work)
     led_header_hex = ""
     led_events: list[dict] = []
+    hw_axes: list[dict] = []
+    hw_buttons: list[dict] = []
+    hw_curves: dict = {"linear_bytes": 0, "custom_bytes": 0, "is_linear_default": True}
     if len(work) >= 0x478 and work[0:2] == b"\xff\xff":
         led_header_hex = work[0x3B0:0x3B8].hex(" ")
         led_events = decode_njoy32_led_events(work, 0x3B8, 32)
+        hw_axes = decode_njoy32_hw_axes(work)
+        hw_buttons = decode_njoy32_hw_buttons(work)
+        hw_curves = inspect_njoy32_curve_table(work)
         if not axes_classic and len(work) >= 0x3B0:
             for idx in range(8):
                 off = 0x330 + idx * 0x10
@@ -361,6 +428,8 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "active_hat_axis2btn": len(hat_axis2btn_ng),
         "active_logical_slots": len(logical_buttons_ng),
         "active_led_events": len(led_events),
+        "active_hw_axes": sum(1 for a in hw_axes if a.get("active")),
+        "active_hw_buttons": len(hw_buttons),
         "nonzero_ratio": round(1.0 - (zero_bytes / float(len(work))), 3),
     }
 
@@ -381,6 +450,9 @@ def inspect_nvram(blob: bytes, *, ng: bool = True, rc4_key: bytes | None = None)
         "axes_classic": axes_classic,
         "led_header_hex": led_header_hex,
         "led_events": led_events,
+        "hw_axes": hw_axes,
+        "hw_buttons": hw_buttons,
+        "hw_curves": hw_curves,
         "buttons_ng": buttons_ng,
         "booleans_ng": booleans_ng,
         "encoders_pov_ng": encoders_pov_ng,

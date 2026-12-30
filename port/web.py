@@ -1345,6 +1345,9 @@ class WebState:
                         "active_buttons": len(insp.get("buttons_ng") or []),
                         "active_booleans": len(insp.get("booleans_ng") or []),
                         "active_encoders_pov": len(insp.get("encoders_pov_ng") or []),
+                        "hw_axes_count": int((insp.get("profile_stats") or {}).get("active_hw_axes", 0)),
+                        "hw_buttons_count": int((insp.get("profile_stats") or {}).get("active_hw_buttons", 0)),
+                        "hw_curves_linear": bool((insp.get("hw_curves") or {}).get("is_linear_default", True)),
                         "led_events_count": len(led_evts),
                         "led_summary": led_sum,
                         "firmware_comparison": fw_cmp,
@@ -1369,6 +1372,93 @@ class WebState:
             "controllers": controllers,
             "windows_bundles_count": len(win_bundles),
         }
+
+    def backup_all_controllers_zip(self, *, dry_run: bool = False) -> tuple[str, bytes]:
+        """Strictly read-only 4096 B NVRAM backup ZIP of all connected VKB controllers (zero writes)."""
+        import io
+        import os
+        import re
+        import zipfile
+
+        ts = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        fname = f"vkb-controllers-nvram-backup-{ts}.zip"
+        effective_dry = bool(dry_run) or (os.environ.get("VKB_FLIGHTDECK_NO_LIVE_HID") == "1")
+        manifest: dict = {
+            "format": "vkb-flightdeck-nvram-backup",
+            "schema_version": 1,
+            "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "read_only": True,
+            "dry_run": effective_dry,
+            "controllers": [],
+        }
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            if not effective_dry:
+                try:
+                    import hid  # type: ignore
+                except Exception:
+                    hid = None  # type: ignore
+                if hid is not None:
+                    raw_devs = hid.enumerate() or []
+                    seen_paths: set = set()
+                    with self._lock:
+                        for idx, d in enumerate(raw_devs):
+                            if int(d.get("vendor_id") or 0) != 0x231D:
+                                continue
+                            path = d.get("path")
+                            if path in seen_paths:
+                                continue
+                            seen_paths.add(path)
+                            pid = int(d.get("product_id") or 0)
+                            name = str(d.get("product_string") or f"vkb_0x{pid:04x}").strip()
+                            slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or f"vkb_{idx}"
+                            geom = probe_hidraw_feature_geometry(path)
+                            rid, rsize = geom if geom else (0x59, 129)
+                            cfg = Config(vid=0x231D, pid=pid, path=path, report_id=rid, report_size=rsize)
+                            lnk = None
+                            try:
+                                lnk = HidLink.open(cfg)
+                                lnk.drain()
+                                cpuid = njoy32_read_block(lnk, cfg, 0x0B, 0, 0x78)
+                                key15 = derive_njoy32_rc4_key(cpuid.data)
+                                lnk.drain()
+                                prof = njoy32_read_block(lnk, cfg, 0x02, 0x0000, 0x1000)
+                                plain = rc4_crypt(prof.data, key15)
+                                insp = inspect_nvram(prof.data, ng=True, rc4_key=key15)
+                                raw_sha, _raw_crc = _digests(prof.data)
+                                dec_sha, _dec_crc = _digests(plain)
+                                zf.writestr(f"{slug}_raw_4096.bin", prof.data)
+                                zf.writestr(f"{slug}_decrypted_4096.bin", plain)
+                                zf.writestr(f"{slug}_inspection.json", json.dumps(insp, indent=2))
+                                pstats = insp.get("profile_stats") or {}
+                                manifest["controllers"].append({
+                                    "slug": slug,
+                                    "product": name,
+                                    "pid_hex": f"0x{pid:04x}",
+                                    "fw_version": insp.get("fw_version") or "",
+                                    "size": len(prof.data),
+                                    "crc_ok": bool(prof.crc_ok),
+                                    "raw_sha256": raw_sha,
+                                    "decrypted_sha256": dec_sha,
+                                    "led_events_count": int(pstats.get("active_led_events", 0)),
+                                    "hw_axes_count": int(pstats.get("active_hw_axes", 0)),
+                                    "hw_buttons_count": int(pstats.get("active_hw_buttons", 0)),
+                                })
+                            except Exception as exc:
+                                manifest["controllers"].append({
+                                    "slug": slug,
+                                    "product": name,
+                                    "pid_hex": f"0x{pid:04x}",
+                                    "error": str(exc),
+                                })
+                            finally:
+                                if lnk is not None:
+                                    try:
+                                        lnk.close()
+                                    except Exception:
+                                        pass
+            zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+        return fname, buf.getvalue()
 
     def read_njoy32_profile(self, body: dict) -> dict:
         """Strictly read-only NJoy32 Type=6 live profile backup (cmd=0x02, size=0x0C00).
@@ -1727,6 +1817,21 @@ def handle_api_get(handler: BaseHTTPRequestHandler, state: WebState, *,
         _dispatch(handler, state.list_captures)
     elif sub == "/udev-rules":
         _dispatch(handler, lambda: {"rules": udev_rules_text(), "filename": "70-vkb-flightdeck.rules"})
+    elif sub == "/njoy32/backup-all.zip":
+        dry_q = (qs.get("dry_run") or ["0"])[0].lower() in ("1", "true", "yes")
+
+        def run_zip():
+            fname, zbytes = state.backup_all_controllers_zip(dry_run=dry_q)
+            send_bytes(
+                handler,
+                HTTPStatus.OK,
+                "application/zip",
+                zbytes,
+                {"Content-Disposition": f'attachment; filename="{fname}"'},
+            )
+            return zbytes
+
+        _dispatch(handler, run_zip)
     else:
         send_json(handler, HTTPStatus.NOT_FOUND, {
             "error": "not_found", "message": f"unknown route {path}"})
